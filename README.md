@@ -1,6 +1,6 @@
 # Prima
 
-A from-scratch GPT-style transformer language model implementation in C# using TorchSharp. Prima provides a complete pipeline for training, fine-tuning, and running inference on character-level language models.
+A from-scratch GPT-style transformer language model implementation in C# using TorchSharp. Prima provides a complete pipeline for training, fine-tuning, and running inference with multiple tokenization strategies (byte-level, character-level, word-level, and BPE).
 
 ## Table of Contents
 
@@ -18,7 +18,7 @@ A from-scratch GPT-style transformer language model implementation in C# using T
   - [Interactive Test Console](#interactive-test-console)
 - [Architecture](#architecture)
   - [Transformer Model](#transformer-model)
-  - [Tokenizer](#tokenizer)
+  - [Tokenizers](#tokenizers)
   - [Training Pipeline](#training-pipeline)
   - [Generation](#generation)
 - [Configuration](#configuration)
@@ -46,7 +46,7 @@ The project is written entirely in C# and uses [TorchSharp](https://github.com/d
 - **Interactive Console**: Test and experiment with models interactively
 - **Model Serialization**: Save and load trained models with metadata
 - **Configurable Architecture**: Adjust layers, heads, embedding dimensions, and more
-- **Byte-Level Tokenization**: Simple but effective character-level tokenization
+- **Multiple Tokenization Strategies**: Byte-level, character-level, word-level, and BPE subword tokenization
 
 ## Requirements
 
@@ -69,7 +69,13 @@ Prima/
     │   ├── ModelConfiguration.cs # Model hyperparameters
     │   ├── ModelSerializer.cs    # Save/load functionality
     │   ├── TextDataLoader.cs     # Training data loading and batching
-    │   └── Tokenizer.cs          # Byte-level tokenizer
+    │   ├── ITokenizer.cs         # Tokenizer interface
+    │   ├── TokenizerType.cs      # Tokenizer type enumeration
+    │   ├── TokenizerFactory.cs   # Factory for creating tokenizers
+    │   ├── ByteTokenizer.cs      # Byte-level tokenizer
+    │   ├── CharacterTokenizer.cs # Character-level tokenizer
+    │   ├── WordTokenizer.cs      # Word-level tokenizer
+    │   └── BpeTokenizer.cs       # BPE subword tokenizer
     ├── Prima.Training/       # Command-line training application
     │   └── Program.cs
     ├── Prima.Inference/      # Command-line inference application
@@ -145,6 +151,10 @@ dotnet run --project Prima.Training -- MyGPT ./data ./models/mygpt.bin --epochs=
 | `--batch=N` | Batch size | 32 |
 | `--learning-rate=F` | Learning rate | 0.001 |
 | `--dropout=F` | Dropout rate | 0.1 |
+| `--tokenizer=TYPE` | Tokenizer type: byte, character, word, bpe | byte |
+| `--vocab=PATH` | Vocabulary file path (for word/bpe) | - |
+| `--merges=PATH` | Merges file path (for bpe) | - |
+| `--charset=SET` | Character set: ascii, extended, or custom chars | - |
 
 #### Using the API
 
@@ -159,15 +169,15 @@ var config = new ModelConfiguration
     NumberOfLayers = 4,
     NumberOfHeads = 4,
     EmbeddingDimension = 128,
-    ContextSize = 128
+    ContextSize = 128,
+    TokenizerType = TokenizerType.Byte  // Default; also supports Character, Word, Bpe
 };
 
 // Create and train the model
 using var model = new LanguageModel(config);
 var dataLoader = new TextDataLoader("./training-data");
-string text = dataLoader.LoadAllText();
 
-model.Train(dataLoader, text, message => Console.WriteLine(message));
+model.Train(dataLoader, message => Console.WriteLine(message));
 
 // Save the model
 model.Save("./models/mymodel.bin");
@@ -366,15 +376,14 @@ FFN(x) = Linear(GELU(Linear(x)))
 
 The hidden dimension is typically 4× the embedding dimension.
 
-### Tokenizer
+### Tokenizers
 
-Prima uses a byte-level tokenizer that maps each byte (0-255) to a token index. This approach:
+Prima supports multiple tokenization strategies through the `ITokenizer` interface. Select a tokenizer via `ModelConfiguration.TokenizerType`.
 
-- Handles any text without unknown tokens
-- Requires no vocabulary training
-- Works with any language or binary data
+#### Byte Tokenizer (Default)
 
-**Token Layout:**
+Maps each UTF-8 byte (0-255) to a token. No vocabulary training required.
+
 | Token ID | Meaning |
 |----------|---------|
 | 0 | PAD (padding) |
@@ -382,12 +391,75 @@ Prima uses a byte-level tokenizer that maps each byte (0-255) to a token index. 
 | 2 | EOS (end of sequence) |
 | 3-258 | Byte values 0-255 |
 
-Total vocabulary size: 259 tokens
+**Vocabulary size**: 259 tokens
+
+**Pros**: Handles any text, no OOV tokens, works with any language
+**Cons**: Multi-byte characters (e.g., emoji, CJK) become multiple tokens
+
+#### Character Tokenizer
+
+Maps each Unicode grapheme to a token. Vocabulary is built from training data or a predefined set.
+
+| Token ID | Meaning |
+|----------|---------|
+| 0 | PAD (padding) |
+| 1 | BOS (beginning of sequence) |
+| 2 | EOS (end of sequence) |
+| 3 | UNK (unknown character) |
+| 4+ | Characters from vocabulary |
+
+**Vocabulary size**: 4 + number of unique characters
+
+**Options**:
+- `--charset=ascii` - ASCII printable characters (95 chars)
+- `--charset=extended` - Extended ASCII (256 chars)
+- `--charset=<chars>` - Custom character set
+
+**Pros**: One token per visual character, handles emoji correctly
+**Cons**: Out-of-vocabulary characters become UNK
+
+#### Word Tokenizer
+
+Maps each word to a token. Requires a vocabulary file.
+
+| Token ID | Meaning |
+|----------|---------|
+| 0 | PAD (padding) |
+| 1 | BOS (beginning of sequence) |
+| 2 | EOS (end of sequence) |
+| 3 | UNK (unknown word) |
+| 4+ | Words from vocabulary |
+
+**Vocabulary size**: 4 + vocabulary file word count
+
+**Required**: `--vocab=<path>` to vocabulary file (one word per line)
+
+**Pros**: Semantic tokens, compact sequences
+**Cons**: Large vocabulary, OOV words become UNK
+
+#### BPE Tokenizer
+
+Byte Pair Encoding for subword tokenization. Balances vocabulary size with coverage.
+
+| Token ID | Meaning |
+|----------|---------|
+| 0 | PAD (padding) |
+| 1 | BOS (beginning of sequence) |
+| 2 | EOS (end of sequence) |
+| 3 | UNK (unknown token) |
+| 4+ | Subword tokens |
+
+**Vocabulary size**: Configurable (typically 8,000-50,000)
+
+**Required**: `--vocab=<path>` and `--merges=<path>` files
+
+**Pros**: Good balance of vocabulary size and coverage, handles rare words
+**Cons**: Requires training or pre-trained vocabulary/merges files
 
 ### Training Pipeline
 
-1. **Data Loading**: Text files are loaded from a directory and concatenated
-2. **Tokenization**: Text is converted to byte-level tokens
+1. **Data Loading**: Text files are loaded from a directory and processed sequentially
+2. **Tokenization**: Text is converted to tokens using the configured tokenizer
 3. **Batching**: Tokens are split into overlapping sequences of `context_size`
 4. **Forward Pass**: Input sequences are fed through the transformer
 5. **Loss Calculation**: Cross-entropy loss between predictions and targets
@@ -402,7 +474,7 @@ The model uses cross-entropy loss, which measures how well the predicted probabi
 Loss = -Σ log(P(correct_token))
 ```
 
-A random model would have loss ≈ ln(259) ≈ 5.56. As training progresses, loss should decrease.
+A random model would have loss ≈ ln(vocabulary_size). As training progresses, loss should decrease.
 
 ### Generation
 
@@ -427,7 +499,7 @@ Text generation uses autoregressive sampling:
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `ModelName` | string | "PrimaGPT" | Name identifier for the model |
-| `VocabularySize` | int | 259 | Set automatically by tokenizer |
+| `VocabularySize` | int | - | Set automatically by tokenizer |
 | `EmbeddingDimension` | int | 128 | Size of token embeddings |
 | `NumberOfHeads` | int | 4 | Attention heads per layer |
 | `NumberOfLayers` | int | 4 | Number of transformer blocks |
@@ -437,6 +509,10 @@ Text generation uses autoregressive sampling:
 | `LearningRate` | float | 0.001 | AdamW learning rate |
 | `BatchSize` | int | 32 | Training batch size |
 | `Epochs` | int | 10 | Number of training epochs |
+| `TokenizerType` | TokenizerType | Byte | Tokenization strategy |
+| `TokenizerVocabularyPath` | string? | null | Path to vocabulary file (Word/BPE) |
+| `TokenizerMergesPath` | string? | null | Path to merges file (BPE only) |
+| `CharacterSet` | string? | null | Character set for Character tokenizer |
 
 ### Scaling Guidelines
 
@@ -453,16 +529,17 @@ For larger models, consider these relationships:
 ```csharp
 public class LanguageModel : IDisposable
 {
-    // Constructor
+    // Constructors
     public LanguageModel(ModelConfiguration configuration);
+    public LanguageModel(ModelConfiguration configuration, ITokenizer tokenizer);
 
     // Properties
     public ModelConfiguration Configuration { get; }
-    public Tokenizer Tokenizer { get; }
+    public ITokenizer Tokenizer { get; }
     public bool IsInitialized { get; }
 
     // Training
-    public void Train(TextDataLoader dataLoader, string text, Action<string>? progressCallback = null);
+    public void Train(TextDataLoader dataLoader, Action<string>? progressCallback = null);
 
     // Generation (non-streaming)
     public string Generate(string prompt, int maxLength = 1024, float temperature = 1.0f);
@@ -488,15 +565,28 @@ public static class ModelSerializer
 }
 ```
 
+### TokenizerFactory
+
+```csharp
+public static class TokenizerFactory
+{
+    public static ITokenizer Create(ModelConfiguration config);
+    public static ITokenizer Create(ModelMetadata metadata);
+    public static TokenizerData CreateData(ITokenizer tokenizer);
+}
+```
+
 ### TextDataLoader
 
 ```csharp
 public class TextDataLoader
 {
     public TextDataLoader(string directory);
-    public string LoadAllText();
-    public int GetSequenceCount(string text, Tokenizer tokenizer, int contextSize);
-    public IEnumerable<TrainingBatch> CreateTrainingBatches(string text, Tokenizer tokenizer, int contextSize, int batchSize);
+    public FileInfo[] GetTextFiles();
+    public string LoadFile(string filePath);
+    public IEnumerable<(FileInfo File, string Content)> EnumerateFiles();
+    public int GetSequenceCount(string text, ITokenizer tokenizer, int contextSize);
+    public IEnumerable<TrainingBatch> CreateTrainingBatches(string text, ITokenizer tokenizer, int contextSize, int batchSize);
 }
 ```
 
@@ -504,11 +594,30 @@ public class TextDataLoader
 
 ### 1. Text to Tokens
 
-When you provide text like "Hello", the tokenizer converts each character to its UTF-8 byte representation, then adds an offset to avoid special tokens:
+The tokenizer converts text into a sequence of token IDs. The exact tokenization depends on the configured tokenizer:
 
+**Byte tokenizer (default):**
 ```
 "Hello" → [72, 101, 108, 108, 111] (UTF-8 bytes)
-        → [75, 104, 111, 111, 114] (with offset +3)
+        → [75, 104, 111, 111, 114] (with offset +3 for special tokens)
+```
+
+**Character tokenizer:**
+```
+"Hello" → ['H', 'e', 'l', 'l', 'o'] (characters)
+        → [4, 5, 6, 6, 7] (vocabulary indices + 4 special tokens)
+```
+
+**Word tokenizer:**
+```
+"Hello world" → ["Hello", "world"] (words)
+             → [4, 5] (vocabulary indices)
+```
+
+**BPE tokenizer:**
+```
+"Hello" → ["Hel", "lo"] (subword tokens)
+        → [4, 5] (merge-based vocabulary indices)
 ```
 
 ### 2. Embedding Lookup
@@ -551,10 +660,10 @@ Each transformer layer refines the representations:
 
 ### 5. Output Projection
 
-The final layer norm output is projected to vocabulary size:
+The final layer norm output is projected to the vocabulary size:
 
 ```
-[128-dim vector] → Linear → [259-dim logits]
+[embedding_dim vector] → Linear → [vocabulary_size logits]
 ```
 
 ### 6. Sampling
@@ -569,10 +678,13 @@ next_token = sample(probs)  # e.g., token 42
 
 ### 7. Decoding
 
-The sampled token is converted back to text:
+The sampled token is converted back to text using the tokenizer's vocabulary:
 
 ```
-Token 114 → Byte 111 → 'o'
+Byte tokenizer:    Token 114 → Byte 111 → 'o'
+Character tokenizer: Token 7 → Character 'o'
+Word tokenizer:    Token 42 → Word "world"
+BPE tokenizer:     Token 15 → Subword "ing"
 ```
 
 ### Training: Backpropagation
