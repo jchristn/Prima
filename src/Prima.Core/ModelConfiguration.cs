@@ -80,5 +80,19 @@ namespace Prima.Core
         /// Options: "ascii", "extended", "custom", or a string of characters.
         /// </summary>
         public string? CharacterSet { get; set; }
+
+        /// <summary>
+        /// Gets or sets the device preference for training/inference.
+        /// Default: Auto (use GPU if available, fallback to CPU).
+        /// </summary>
+        public DeviceManager.DevicePreference DevicePreference { get; set; }
+            = DeviceManager.DevicePreference.Auto;
+
+        /// <summary>
+        /// Gets or sets the minimum GPU memory required in MB.
+        /// If GPU has less memory, falls back to CPU.
+        /// Default: 512MB.
+        /// </summary>
+        public int MinimumGpuMemoryMb { get; set; } = 512;
     }
 }

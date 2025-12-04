@@ -33,6 +33,17 @@ namespace Test
         Console.WriteLine("Prima Interactive Test Console");
         Console.WriteLine("==============================");
         Console.WriteLine();
+
+        // Initialize and display device information
+        DeviceManager.Initialize(_configuration.DevicePreference);
+        Console.WriteLine("Hardware Configuration:");
+        Console.WriteLine($"  Device: {DeviceManager.DeviceDescription}");
+        Console.WriteLine($"  CUDA Available: {DeviceManager.IsCudaAvailable}");
+        if (DeviceManager.IsCudaAvailable)
+        {
+            Console.WriteLine($"  CUDA Devices: {TorchSharp.torch.cuda.device_count()}");
+        }
+        Console.WriteLine();
         Console.WriteLine("Type '?' for help, 'q' to quit.");
         Console.WriteLine();
 
@@ -65,6 +76,8 @@ namespace Test
                 else if (userInput.Equals("genfinetune")) GenerateFineTuningData();
                 else if (userInput.Equals("tokenize")) TestTokenization();
                 else if (userInput.Equals("vocab")) ShowVocabulary();
+                else if (userInput.Equals("device")) SelectDevice();
+                else if (userInput.Equals("deviceinfo")) ShowDeviceInfo();
                 else Console.WriteLine("Unknown command. Type '?' for help.");
             }
             catch (Exception ex)
@@ -118,6 +131,10 @@ namespace Test
         Console.WriteLine("  tokenize             Test tokenization with current tokenizer");
         Console.WriteLine("  vocab                Show tokenizer vocabulary info");
         Console.WriteLine();
+        Console.WriteLine("Device Management:");
+        Console.WriteLine("  device               Select device (CPU/GPU)");
+        Console.WriteLine("  deviceinfo           Show current device information");
+        Console.WriteLine();
     }
 
     static void ToggleDebug()
@@ -141,6 +158,7 @@ namespace Test
         Console.WriteLine($"  Learning Rate:     {_configuration.LearningRate}");
         Console.WriteLine($"  Dropout Rate:      {_configuration.DropoutRate}");
         Console.WriteLine($"  Tokenizer:         {_configuration.TokenizerType}");
+        Console.WriteLine($"  Device Preference: {_configuration.DevicePreference}");
         Console.WriteLine();
     }
 
@@ -245,9 +263,20 @@ namespace Test
                     Console.WriteLine("Invalid tokenizer type. Options: Byte, Character, Word, Bpe");
                 }
                 break;
+            case "device":
+                if (Enum.TryParse<DeviceManager.DevicePreference>(value, true, out var devPref))
+                {
+                    _configuration.DevicePreference = devPref;
+                    Console.WriteLine($"Device preference set to: {devPref}");
+                }
+                else
+                {
+                    Console.WriteLine("Invalid device preference. Options: Auto, Cuda, Cpu");
+                }
+                break;
             default:
                 Console.WriteLine($"Unknown configuration key: {key}");
-                Console.WriteLine("Valid keys: name, epochs, context, embedding, heads, layers, ff-dim, batch, learning-rate, dropout, tokenizer");
+                Console.WriteLine("Valid keys: name, epochs, context, embedding, heads, layers, ff-dim, batch, learning-rate, dropout, tokenizer, device");
                 break;
         }
     }
@@ -949,6 +978,52 @@ Answer: Fine-tuning is the process of taking a pre-trained model and training it
             Console.WriteLine("Byte tokenizer: 256 byte values + 3 special tokens");
         }
 
+        Console.WriteLine();
+    }
+
+    static void SelectDevice()
+    {
+        Console.WriteLine();
+        Console.WriteLine("Select device:");
+        Console.WriteLine("  1. Auto (GPU if available, fallback to CPU)");
+        Console.WriteLine("  2. CUDA (GPU required)");
+        Console.WriteLine("  3. CPU");
+        Console.WriteLine();
+        Console.Write("Choice [1]: ");
+
+        string? choice = Console.ReadLine();
+        var pref = choice switch
+        {
+            "2" => DeviceManager.DevicePreference.Cuda,
+            "3" => DeviceManager.DevicePreference.Cpu,
+            _ => DeviceManager.DevicePreference.Auto
+        };
+
+        _configuration.DevicePreference = pref;
+
+        // Reset and reinitialize device manager
+        DeviceManager.Reset();
+        try
+        {
+            DeviceManager.Initialize(pref);
+            Console.WriteLine();
+            Console.WriteLine($"Device set to: {DeviceManager.DeviceDescription}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error initializing device: {ex.Message}");
+            Console.WriteLine("Falling back to CPU...");
+            DeviceManager.Reset();
+            DeviceManager.Initialize(DeviceManager.DevicePreference.Cpu);
+            Console.WriteLine($"Device set to: {DeviceManager.DeviceDescription}");
+        }
+        Console.WriteLine();
+    }
+
+    static void ShowDeviceInfo()
+    {
+        Console.WriteLine();
+        DeviceManager.PrintDeviceInfo();
         Console.WriteLine();
     }
     }

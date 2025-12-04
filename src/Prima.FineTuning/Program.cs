@@ -2,6 +2,7 @@ namespace Prima.FineTuning
 {
     using System;
     using System.IO;
+    using System.Linq;
     using Prima.Core;
 
     /// <summary>
@@ -19,6 +20,12 @@ namespace Prima.FineTuning
             Console.WriteLine("=============================");
             Console.WriteLine();
 
+            // Check for --device-info flag first
+            if (args.Contains("--device-info", StringComparer.OrdinalIgnoreCase))
+            {
+                return ShowDeviceInfo(args);
+            }
+
             if (args.Length < 3)
             {
                 PrintUsage();
@@ -32,6 +39,7 @@ namespace Prima.FineTuning
             int epochs = 5;
             float learningRate = 0.0001f;
             int batchSize = 16;
+            DeviceManager.DevicePreference devicePreference = DeviceManager.DevicePreference.Auto;
 
             // Parse optional parameters
             for (int i = 3; i < args.Length; i++)
@@ -62,6 +70,17 @@ namespace Prima.FineTuning
                         batchSize = parsedBatch;
                     }
                 }
+                else if (arg.StartsWith("--device="))
+                {
+                    string value = arg.Substring("--device=".Length).ToLower();
+                    devicePreference = value switch
+                    {
+                        "cuda" or "gpu" => DeviceManager.DevicePreference.Cuda,
+                        "cpu" => DeviceManager.DevicePreference.Cpu,
+                        "auto" => DeviceManager.DevicePreference.Auto,
+                        _ => throw new ArgumentException($"Unknown device: {value}. Use auto, cuda, or cpu.")
+                    };
+                }
             }
 
             Console.WriteLine($"Base Model: {modelPath}");
@@ -70,6 +89,13 @@ namespace Prima.FineTuning
             Console.WriteLine($"Epochs: {epochs}");
             Console.WriteLine($"Learning Rate: {learningRate}");
             Console.WriteLine($"Batch Size: {batchSize}");
+            Console.WriteLine();
+
+            // Initialize and display device information
+            DeviceManager.Initialize(devicePreference);
+            Console.WriteLine("Hardware:");
+            Console.WriteLine($"  Device: {DeviceManager.DeviceDescription}");
+            Console.WriteLine($"  CUDA Available: {DeviceManager.IsCudaAvailable}");
             Console.WriteLine();
 
             try
@@ -95,6 +121,7 @@ namespace Prima.FineTuning
                 metadata.Configuration.Epochs = epochs;
                 metadata.Configuration.LearningRate = learningRate;
                 metadata.Configuration.BatchSize = batchSize;
+                metadata.Configuration.DevicePreference = devicePreference;
 
                 Console.WriteLine($"Model: {metadata.Configuration.ModelName}");
                 Console.WriteLine($"Architecture: {metadata.Architecture}");
@@ -158,14 +185,54 @@ namespace Prima.FineTuning
             Console.WriteLine("  --epochs=N         Number of fine-tuning epochs (default: 5)");
             Console.WriteLine("  --learning-rate=F  Learning rate (default: 0.0001)");
             Console.WriteLine("  --batch=N          Batch size (default: 16)");
+            Console.WriteLine("  --device=TYPE      Device type: auto, cuda, cpu (default: auto)");
+            Console.WriteLine("  --device-info      Display hardware/device information and exit");
             Console.WriteLine();
             Console.WriteLine("Example:");
             Console.WriteLine("  Prima.FineTuning ./models/base.bin ./finetune-data ./models/finetuned.bin");
+            Console.WriteLine("  Prima.FineTuning --device-info");
             Console.WriteLine();
             Console.WriteLine("Notes:");
             Console.WriteLine("  - A metadata JSON file must exist alongside the base model");
             Console.WriteLine("  - Fine-tuning uses a lower learning rate to preserve learned patterns");
             Console.WriteLine("  - Use smaller batch sizes to reduce memory usage");
+        }
+
+        private static int ShowDeviceInfo(string[] args)
+        {
+            // Parse device preference if provided
+            var devicePreference = DeviceManager.DevicePreference.Auto;
+            foreach (string arg in args)
+            {
+                if (arg.StartsWith("--device=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string value = arg.Substring("--device=".Length).ToLower();
+                    devicePreference = value switch
+                    {
+                        "cuda" or "gpu" => DeviceManager.DevicePreference.Cuda,
+                        "cpu" => DeviceManager.DevicePreference.Cpu,
+                        _ => DeviceManager.DevicePreference.Auto
+                    };
+                }
+            }
+
+            try
+            {
+                DeviceManager.Initialize(devicePreference);
+
+                Console.WriteLine("Hardware Configuration:");
+                Console.WriteLine("=======================");
+                DeviceManager.PrintDeviceInfo();
+                Console.WriteLine();
+                Console.WriteLine($"Fine-tuning will use: {DeviceManager.DeviceDescription}");
+
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error initializing device: {ex.Message}");
+                return 1;
+            }
         }
     }
 }

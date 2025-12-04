@@ -59,6 +59,9 @@ namespace Prima.Core
         /// </summary>
         public void Initialize()
         {
+            // Initialize device management first
+            DeviceManager.Initialize(_configuration.DevicePreference, _configuration.MinimumGpuMemoryMb);
+
             _model = new TransformerModel(_configuration, _tokenizer.EosToken);
         }
 
@@ -75,6 +78,7 @@ namespace Prima.Core
             }
 
             progressCallback?.Invoke($"Initializing training for '{_configuration.ModelName}'...");
+            progressCallback?.Invoke($"  Device: {DeviceManager.DeviceDescription}");
             progressCallback?.Invoke($"  Vocabulary size: {_configuration.VocabularySize}");
             progressCallback?.Invoke($"  Embedding dimension: {_configuration.EmbeddingDimension}");
             progressCallback?.Invoke($"  Number of heads: {_configuration.NumberOfHeads}");
@@ -119,9 +123,9 @@ namespace Prima.Core
                     {
                         optimizer.zero_grad();
 
-                        // Create tensors from batch data
-                        Tensor inputs = tensor(batch.Inputs, dtype: ScalarType.Int64);
-                        Tensor targets = tensor(batch.Targets, dtype: ScalarType.Int64);
+                        // Create tensors from batch data on the correct device
+                        Tensor inputs = tensor(batch.Inputs, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
+                        Tensor targets = tensor(batch.Targets, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
 
                         // Forward pass
                         Tensor logits = _model.forward(inputs);
@@ -325,6 +329,9 @@ namespace Prima.Core
             }
 
             _model!.load(filePath);
+
+            // Move model to the current device after loading
+            _model.to(DeviceManager.CurrentDevice);
         }
 
         /// <summary>

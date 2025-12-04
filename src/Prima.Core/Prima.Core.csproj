@@ -6,8 +6,23 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- Core TorchSharp library (always required) -->
   <ItemGroup>
     <PackageReference Include="TorchSharp" Version="0.103.0" />
+  </ItemGroup>
+
+  <!-- Windows: Use CUDA backend (includes CPU fallback) -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <PackageReference Include="TorchSharp-cuda-windows" Version="0.103.0" />
+  </ItemGroup>
+
+  <!-- Linux: Use CUDA backend (includes CPU fallback) -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
+    <PackageReference Include="TorchSharp-cuda-linux" Version="0.103.0" />
+  </ItemGroup>
+
+  <!-- macOS: CPU only (no CUDA support on macOS) -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
     <PackageReference Include="TorchSharp-cpu" Version="0.103.0" />
   </ItemGroup>
 

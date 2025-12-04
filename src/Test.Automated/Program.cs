@@ -35,6 +35,18 @@ namespace Test.Automated
         Console.WriteLine($"Started: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         Console.WriteLine();
 
+        // Display initial hardware configuration
+        DeviceManager.Initialize(DeviceManager.DevicePreference.Auto);
+        Console.WriteLine("Hardware Configuration:");
+        Console.WriteLine($"  Device: {DeviceManager.DeviceDescription}");
+        Console.WriteLine($"  CUDA Available: {DeviceManager.IsCudaAvailable}");
+        if (DeviceManager.IsCudaAvailable)
+        {
+            Console.WriteLine($"  CUDA Devices: {TorchSharp.torch.cuda.device_count()}");
+        }
+        Console.WriteLine();
+        DeviceManager.Reset();  // Reset for subsequent tests
+
         // Check if TestData directory exists and contains files
         if (Directory.Exists(testDirectory))
         {
@@ -63,6 +75,79 @@ namespace Test.Automated
         }
 
         TestRunner runner = new TestRunner();
+
+        // Test DeviceManager
+        runner.RunStep("Test DeviceManager initialization (Auto)", () =>
+        {
+            DeviceManager.Reset();
+            DeviceManager.Initialize(DeviceManager.DevicePreference.Auto);
+
+            Console.WriteLine($"  CUDA Available: {DeviceManager.IsCudaAvailable}");
+            Console.WriteLine($"  Current Device: {DeviceManager.DeviceDescription}");
+            Console.WriteLine($"  Operating System: {DeviceManager.OperatingSystem}");
+
+            if (DeviceManager.CurrentDevice == null)
+            {
+                throw new Exception("CurrentDevice should not be null");
+            }
+
+            Console.WriteLine($"  DeviceManager.Initialize(Auto) passed");
+        });
+
+        runner.RunStep("Test DeviceManager CPU mode", () =>
+        {
+            DeviceManager.Reset();
+            DeviceManager.Initialize(DeviceManager.DevicePreference.Cpu);
+
+            if (DeviceManager.CurrentDevice.type != TorchSharp.DeviceType.CPU)
+            {
+                throw new Exception("Device should be CPU when CPU preference is set");
+            }
+
+            Console.WriteLine($"  Device: {DeviceManager.DeviceDescription}");
+            Console.WriteLine($"  DeviceManager.Initialize(Cpu) passed");
+        });
+
+        runner.RunStep("Test DeviceManager ToDevice", () =>
+        {
+            DeviceManager.Reset();
+            DeviceManager.Initialize(DeviceManager.DevicePreference.Auto);
+
+            using var tensor = TorchSharp.torch.zeros(10);
+            using var movedTensor = DeviceManager.ToDevice(tensor);
+
+            if (movedTensor.device.type != DeviceManager.CurrentDevice.type)
+            {
+                throw new Exception($"Tensor device ({movedTensor.device.type}) doesn't match CurrentDevice ({DeviceManager.CurrentDevice.type})");
+            }
+
+            Console.WriteLine($"  Tensor moved to: {movedTensor.device}");
+            Console.WriteLine($"  DeviceManager.ToDevice passed");
+        });
+
+        runner.RunStep("Test DeviceManager CreateTensor", () =>
+        {
+            DeviceManager.Reset();
+            DeviceManager.Initialize(DeviceManager.DevicePreference.Auto);
+
+            long[] data = new long[] { 1, 2, 3, 4, 5 };
+            using var tensor = DeviceManager.CreateTensor(data);
+
+            if (tensor.device.type != DeviceManager.CurrentDevice.type)
+            {
+                throw new Exception($"Created tensor device ({tensor.device.type}) doesn't match CurrentDevice ({DeviceManager.CurrentDevice.type})");
+            }
+
+            Console.WriteLine($"  Tensor created on: {tensor.device}");
+            Console.WriteLine($"  DeviceManager.CreateTensor passed");
+        });
+
+        // Reset to auto for remaining tests
+        DeviceManager.Reset();
+        DeviceManager.Initialize(DeviceManager.DevicePreference.Auto);
+        Console.WriteLine();
+        Console.WriteLine($"Using device for model tests: {DeviceManager.DeviceDescription}");
+        Console.WriteLine();
 
         // Create test directories
         Directory.CreateDirectory(testDirectory);

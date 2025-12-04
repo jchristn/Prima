@@ -47,6 +47,8 @@ The project is written entirely in C# and uses [TorchSharp](https://github.com/d
 - **Model Serialization**: Save and load trained models with metadata
 - **Configurable Architecture**: Adjust layers, heads, embedding dimensions, and more
 - **Multiple Tokenization Strategies**: Byte-level, character-level, word-level, and BPE subword tokenization
+- **GPU Acceleration**: Automatic CUDA detection with safe CPU fallback
+- **Cross-Platform**: Works on Windows, Linux, and macOS with platform-specific optimizations
 
 ## Requirements
 
@@ -68,6 +70,7 @@ Prima/
     │   ├── TransformerModel.cs   # Transformer architecture implementation
     │   ├── ModelConfiguration.cs # Model hyperparameters
     │   ├── ModelSerializer.cs    # Save/load functionality
+    │   ├── DeviceManager.cs      # GPU/CPU detection and management
     │   ├── TextDataLoader.cs     # Training data loading and batching
     │   ├── ITokenizer.cs         # Tokenizer interface
     │   ├── TokenizerType.cs      # Tokenizer type enumeration
@@ -155,6 +158,8 @@ dotnet run --project Prima.Training -- MyGPT ./data ./models/mygpt.bin --epochs=
 | `--vocab=PATH` | Vocabulary file path (for word/bpe) | - |
 | `--merges=PATH` | Merges file path (for bpe) | - |
 | `--charset=SET` | Character set: ascii, extended, or custom chars | - |
+| `--device=TYPE` | Device: auto, cuda, cpu | auto |
+| `--device-info` | Display hardware info and exit | - |
 
 #### Using the API
 
@@ -200,6 +205,8 @@ dotnet run --project Prima.Inference -- ./models/mygpt.bin "Once upon a time" --
 |--------|-------------|---------|
 | `--length=N` | Maximum tokens to generate | 100 |
 | `--temperature=F` | Sampling temperature | 1.0 |
+| `--device=TYPE` | Device: auto, cuda, cpu | auto |
+| `--device-info` | Display hardware info and exit | - |
 
 #### Using the API
 
@@ -235,6 +242,8 @@ dotnet run --project Prima.FineTuning -- ./models/base.bin ./finetune-data ./mod
 | `--epochs=N` | Number of fine-tuning epochs | 5 |
 | `--learning-rate=F` | Learning rate (lower for fine-tuning) | 0.0001 |
 | `--batch=N` | Batch size | 16 |
+| `--device=TYPE` | Device: auto, cuda, cpu | auto |
+| `--device-info` | Display hardware info and exit | - |
 
 ### Interactive Test Console
 
@@ -266,6 +275,10 @@ dotnet run --project Test
 | `generate` | Generate with options |
 | `gendata` | Generate sample training data |
 | `genfinetune` | Generate sample fine-tuning data |
+| `tokenize` | Test tokenization |
+| `vocab` | Show vocabulary info |
+| `device` | Select device (CPU/GPU) |
+| `deviceinfo` | Show hardware information |
 
 **Configuration Keys:**
 - `name` - Model name
@@ -278,6 +291,8 @@ dotnet run --project Test
 - `batch` - Batch size
 - `learning-rate` - Learning rate
 - `dropout` - Dropout rate
+- `tokenizer` - Tokenizer type (byte, character, word, bpe)
+- `device` - Device preference (auto, cuda, cpu)
 
 ## Architecture
 
@@ -513,6 +528,8 @@ Text generation uses autoregressive sampling:
 | `TokenizerVocabularyPath` | string? | null | Path to vocabulary file (Word/BPE) |
 | `TokenizerMergesPath` | string? | null | Path to merges file (BPE only) |
 | `CharacterSet` | string? | null | Character set for Character tokenizer |
+| `DevicePreference` | DevicePreference | Auto | Device selection: Auto, Cuda, Cpu |
+| `MinimumGpuMemoryMb` | int | 512 | Minimum GPU memory required (MB) |
 
 ### Scaling Guidelines
 
@@ -699,11 +716,15 @@ The model learns to predict the next token given all previous tokens, which teac
 
 ## Performance Tips
 
-1. **GPU Acceleration**: Install CUDA-enabled TorchSharp packages for faster training
-2. **Batch Size**: Larger batches = faster training but more memory
-3. **Context Size**: Smaller context = less memory, faster training
-4. **Gradient Accumulation**: Simulate larger batches on limited memory
-5. **Learning Rate**: Start with 0.001, reduce if training is unstable
+1. **GPU Acceleration**: Prima automatically detects CUDA GPUs. Use `--device-info` to verify:
+   ```bash
+   dotnet run --project Prima.Training -- --device-info
+   ```
+2. **Force CPU**: Use `--device=cpu` if GPU causes issues or for testing
+3. **Batch Size**: Larger batches = faster training but more memory
+4. **Context Size**: Smaller context = less memory, faster training
+5. **Gradient Accumulation**: Simulate larger batches on limited memory
+6. **Learning Rate**: Start with 0.001, reduce if training is unstable
 
 ## Troubleshooting
 
@@ -723,9 +744,21 @@ The model learns to predict the next token given all previous tokens, which teac
 - Reduce model size
 
 **Slow Training:**
-- Ensure GPU is being used
+- Check if GPU is being used with `--device-info`
 - Reduce context size
 - Use smaller model for experimentation
+
+**GPU Not Detected:**
+- Run `--device-info` to check CUDA availability
+- Verify NVIDIA drivers are installed
+- On Windows: Ensure TorchSharp-cuda-windows package is restored
+- On Linux: Ensure TorchSharp-cuda-linux package is restored
+- Try `--device=cuda` to force GPU (will show error if unavailable)
+
+**GPU Out of Memory:**
+- Reduce batch size with `--batch=16` or smaller
+- Reduce context size with `--context=64`
+- Use `--device=cpu` as fallback
 
 ## License
 

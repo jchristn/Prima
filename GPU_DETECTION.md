@@ -9,6 +9,8 @@ This document outlines a comprehensive plan to add **cross-platform GPU accelera
 - **Runtime Device Selection**: TorchSharp automatically detects available GPUs and falls back to CPU if needed
 - **Zero Code Changes for Cross-Platform**: The same C# code runs on Windows, Linux, and macOS without modification
 - **User Override**: CLI arguments allow forcing CPU or GPU mode regardless of detection
+- **Hardware Visibility**: All applications display current device configuration at startup
+- **Device Info Command**: CLI applications support `--device-info` to test and display hardware without running operations
 
 The implementation leverages TorchSharp's native device management while adding robust detection, configuration, and error handling through a new `DeviceManager` class.
 
@@ -726,56 +728,129 @@ public class ModelConfiguration
 
 ### Phase 4: CLI Updates
 
+All CLI applications now support:
+1. **`--device=auto|cuda|cpu`** - Select device preference for the operation
+2. **`--device-info`** - Display hardware configuration and exit (without running the main operation)
+3. **Startup device display** - Shows current device during normal operation
+
 #### 4.4.1 Prima.Training/Program.cs
 
-```csharp
-// Add argument parsing
-var deviceArg = args.FirstOrDefault(a => a.StartsWith("--device="));
-var devicePreference = deviceArg switch
-{
-    "--device=cuda" => DeviceManager.DevicePreference.Cuda,
-    "--device=cpu" => DeviceManager.DevicePreference.Cpu,
-    _ => DeviceManager.DevicePreference.Auto
-};
+**Usage Examples:**
+```bash
+# Display hardware information and exit
+Prima.Training --device-info
 
-config.DevicePreference = devicePreference;
+# Test with specific device preference
+Prima.Training --device-info --device=cuda
+Prima.Training --device-info --device=cpu
 
-// Add to help text
-Console.WriteLine("  --device=auto|cuda|cpu  Device selection (default: auto)");
+# Normal training (shows device info at startup)
+Prima.Training MyModel ./data ./model.bin --device=auto
+Prima.Training MyModel ./data ./model.bin --device=cuda
+Prima.Training MyModel ./data ./model.bin --device=cpu
+```
+
+**Sample `--device-info` Output:**
+```
+Prima Transformer Training
+==========================
+
+Hardware Configuration:
+=======================
+Operating System: Windows
+Runtime: .NET 9.0.0
+Device: CUDA GPU (Device 0 of 1)
+CUDA Available: True
+CUDA Device Count: 1
+
+Training will use: CUDA GPU (Device 0 of 1)
+```
+
+**Sample Normal Operation Output:**
+```
+Prima Transformer Training
+==========================
+
+Model Name: MyModel
+Input Directory: ./data
+Output Path: ./model.bin
+
+Hardware:
+  Device: CUDA GPU (Device 0 of 1)
+  CUDA Available: True
+
+Initializing training for 'MyModel'...
+  Device: CUDA GPU (Device 0 of 1)
+  ...
 ```
 
 #### 4.4.2 Prima.Inference/Program.cs
 
-Same pattern as Training.
+Same pattern as Training. Example:
+```bash
+Prima.Inference --device-info
+Prima.Inference ./model.bin "Hello world" --device=cuda
+```
 
 #### 4.4.3 Prima.FineTuning/Program.cs
 
-Same pattern as Training.
-
-#### 4.4.4 Test/Program.cs
-
-```csharp
-// Add device selection command
-case "device":
-    Console.WriteLine("Select device:");
-    Console.WriteLine("1. Auto (GPU if available)");
-    Console.WriteLine("2. CUDA (GPU required)");
-    Console.WriteLine("3. CPU");
-    var choice = Console.ReadLine();
-    var pref = choice switch
-    {
-        "2" => DeviceManager.DevicePreference.Cuda,
-        "3" => DeviceManager.DevicePreference.Cpu,
-        _ => DeviceManager.DevicePreference.Auto
-    };
-    DeviceManager.Reset();
-    DeviceManager.Initialize(pref);
-    break;
-
-case "info":
-    DeviceManager.PrintDeviceInfo();
-    break;
+Same pattern as Training. Example:
+```bash
+Prima.FineTuning --device-info
+Prima.FineTuning ./base.bin ./data ./finetuned.bin --device=cuda
 ```
+
+#### 4.4.4 Test/Program.cs (Interactive Console)
+
+**Startup Display:**
+The interactive console now displays hardware configuration at startup:
+```
+Prima Interactive Test Console
+==============================
+
+Hardware Configuration:
+  Device: CPU (Reason: CUDA not available)
+  CUDA Available: False
+
+Type '?' for help, 'q' to quit.
+```
+
+**New Commands:**
+```
+device       - Interactive device selection menu
+deviceinfo   - Display detailed hardware information
+config device=auto|cuda|cpu - Set device preference via config
+```
+
+**Device Selection Menu:**
+```
+Command: device
+
+Select device:
+  1. Auto (GPU if available, fallback to CPU)
+  2. CUDA (GPU required)
+  3. CPU
+
+Choice [1]:
+```
+
+#### 4.4.5 Test.Automated/Program.cs
+
+The automated test suite displays hardware configuration at startup before running tests:
+```
+Prima Automated Test Suite
+==========================
+
+Test Directory: ./TestData
+Skip Cleanup: False
+Started: 2025-12-03 12:00:00
+
+Hardware Configuration:
+  Device: CPU (Reason: CUDA not available)
+  CUDA Available: False
+```
+
+This ensures test results clearly indicate which hardware was used during testing.
 
 ---
 
@@ -798,32 +873,31 @@ case "info":
 
 | File | Change Type | Description |
 |------|-------------|-------------|
-| `Program.cs` | Modify | Add --device CLI argument parsing |
+| `Program.cs` | Modify | Add `--device` CLI argument, `--device-info` flag, and startup device display |
 
 ### 5.3 Prima.Inference
 
 | File | Change Type | Description |
 |------|-------------|-------------|
-| `Program.cs` | Modify | Add --device CLI argument parsing |
+| `Program.cs` | Modify | Add `--device` CLI argument, `--device-info` flag, and startup device display |
 
 ### 5.4 Prima.FineTuning
 
 | File | Change Type | Description |
 |------|-------------|-------------|
-| `Program.cs` | Modify | Add --device CLI argument parsing |
+| `Program.cs` | Modify | Add `--device` CLI argument, `--device-info` flag, and startup device display |
 
 ### 5.5 Test
 
 | File | Change Type | Description |
 |------|-------------|-------------|
-| `Program.cs` | Modify | Add device selection command and info command |
+| `Program.cs` | Modify | Add startup device display, `device` command, `deviceinfo` command, and `config device=` setting |
 
 ### 5.6 Test.Automated
 
 | File | Change Type | Description |
 |------|-------------|-------------|
-| `DeviceManagerTests.cs` | Create | Unit tests for DeviceManager |
-| `GpuFallbackTests.cs` | Create | Integration tests for GPU fallback |
+| `Program.cs` | Modify | Add startup device display and DeviceManager tests |
 
 ---
 
@@ -1071,6 +1145,21 @@ public class GpuFallbackTests
 
 ### 7.3 Manual Testing Checklist
 
+**Device Info Command (`--device-info`):**
+- [ ] Run `Prima.Training --device-info` - should display hardware info and exit
+- [ ] Run `Prima.Inference --device-info` - should display hardware info and exit
+- [ ] Run `Prima.FineTuning --device-info` - should display hardware info and exit
+- [ ] Run `Prima.Training --device-info --device=cuda` on CPU machine - should fail with clear error
+- [ ] Run `Prima.Training --device-info --device=cpu` on GPU machine - should show CPU selected
+- [ ] Verify output includes: OS, Runtime, Device description, CUDA availability
+
+**Startup Device Display:**
+- [ ] Run Test interactive console - should show "Hardware Configuration" at startup
+- [ ] Run Test.Automated - should show "Hardware Configuration" before tests
+- [ ] Run Prima.Training with valid args - should show "Hardware:" section before training
+- [ ] Run Prima.Inference with valid args - should show "Hardware:" section before inference
+- [ ] Run Prima.FineTuning with valid args - should show "Hardware:" section before fine-tuning
+
 **Basic Functionality:**
 - [ ] Run training on CPU-only machine - should work
 - [ ] Run training on NVIDIA GPU machine - should use GPU
@@ -1081,6 +1170,12 @@ public class GpuFallbackTests
 - [ ] Test with low GPU memory (reduce batch size automatically)
 - [ ] Test model save/load across device types
 - [ ] Verify no memory leaks during training (monitor GPU memory)
+
+**Interactive Test Console Commands:**
+- [ ] Run `device` command - should show device selection menu
+- [ ] Run `deviceinfo` command - should display detailed hardware info
+- [ ] Run `config device=cuda` - should update device preference
+- [ ] Run `config` - should show current device preference in configuration
 
 **Cross-Platform Testing:**
 - [ ] Build on Windows - should restore TorchSharp-cuda-windows

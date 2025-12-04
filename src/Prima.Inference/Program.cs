@@ -2,6 +2,7 @@ namespace Prima.Inference
 {
     using System;
     using System.IO;
+    using System.Linq;
     using Prima.Core;
 
     /// <summary>
@@ -19,6 +20,12 @@ namespace Prima.Inference
             Console.WriteLine("===========================");
             Console.WriteLine();
 
+            // Check for --device-info flag first
+            if (args.Contains("--device-info", StringComparer.OrdinalIgnoreCase))
+            {
+                return ShowDeviceInfo(args);
+            }
+
             if (args.Length < 2)
             {
                 PrintUsage();
@@ -30,6 +37,7 @@ namespace Prima.Inference
 
             int maxLength = 100;
             float temperature = 1.0f;
+            DeviceManager.DevicePreference devicePreference = DeviceManager.DevicePreference.Auto;
 
             // Parse optional parameters
             for (int i = 2; i < args.Length; i++)
@@ -52,11 +60,29 @@ namespace Prima.Inference
                         temperature = parsedTemp;
                     }
                 }
+                else if (arg.StartsWith("--device="))
+                {
+                    string value = arg.Substring("--device=".Length).ToLower();
+                    devicePreference = value switch
+                    {
+                        "cuda" or "gpu" => DeviceManager.DevicePreference.Cuda,
+                        "cpu" => DeviceManager.DevicePreference.Cpu,
+                        "auto" => DeviceManager.DevicePreference.Auto,
+                        _ => throw new ArgumentException($"Unknown device: {value}. Use auto, cuda, or cpu.")
+                    };
+                }
             }
 
             Console.WriteLine($"Model: {modelPath}");
             Console.WriteLine($"Max Length: {maxLength}");
             Console.WriteLine($"Temperature: {temperature}");
+            Console.WriteLine();
+
+            // Initialize and display device information
+            DeviceManager.Initialize(devicePreference);
+            Console.WriteLine("Hardware:");
+            Console.WriteLine($"  Device: {DeviceManager.DeviceDescription}");
+            Console.WriteLine($"  CUDA Available: {DeviceManager.IsCudaAvailable}");
             Console.WriteLine();
 
             try
@@ -78,6 +104,9 @@ namespace Prima.Inference
                 Console.WriteLine("Loading model metadata...");
                 ModelMetadata metadata = ModelSerializer.LoadMetadata(metadataPath);
 
+                // Apply device preference
+                metadata.Configuration.DevicePreference = devicePreference;
+
                 Console.WriteLine($"Model: {metadata.Configuration.ModelName}");
                 Console.WriteLine($"Architecture: {metadata.Architecture}");
                 Console.WriteLine($"Context Size: {metadata.Configuration.ContextSize}");
@@ -88,6 +117,7 @@ namespace Prima.Inference
                 using (LanguageModel model = ModelSerializer.CreateModelFromMetadata(metadata))
                 {
                     Console.WriteLine("Loading trained model...");
+                    Console.WriteLine($"Device: {DeviceManager.DeviceDescription}");
                     model.Load(modelPath);
 
                     Console.WriteLine();
@@ -129,15 +159,55 @@ namespace Prima.Inference
             Console.WriteLine("  --length=N       Maximum number of tokens to generate (default: 100)");
             Console.WriteLine("  --temperature=F  Sampling temperature (default: 1.0)");
             Console.WriteLine("                   Higher = more random, Lower = more deterministic");
+            Console.WriteLine("  --device=TYPE    Device type: auto, cuda, cpu (default: auto)");
+            Console.WriteLine("  --device-info    Display hardware/device information and exit");
             Console.WriteLine();
             Console.WriteLine("Example:");
             Console.WriteLine("  Prima.Inference ./models/mygpt.bin \"Once upon a time\" --length=200");
+            Console.WriteLine("  Prima.Inference --device-info");
             Console.WriteLine();
             Console.WriteLine("Notes:");
             Console.WriteLine("  - A metadata JSON file must exist alongside the model");
             Console.WriteLine("  - Enclose prompts with spaces in quotes");
             Console.WriteLine("  - Temperature of 0.7-0.9 often gives good creative results");
             Console.WriteLine("  - Temperature < 0.5 is more focused but repetitive");
+        }
+
+        private static int ShowDeviceInfo(string[] args)
+        {
+            // Parse device preference if provided
+            var devicePreference = DeviceManager.DevicePreference.Auto;
+            foreach (string arg in args)
+            {
+                if (arg.StartsWith("--device=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string value = arg.Substring("--device=".Length).ToLower();
+                    devicePreference = value switch
+                    {
+                        "cuda" or "gpu" => DeviceManager.DevicePreference.Cuda,
+                        "cpu" => DeviceManager.DevicePreference.Cpu,
+                        _ => DeviceManager.DevicePreference.Auto
+                    };
+                }
+            }
+
+            try
+            {
+                DeviceManager.Initialize(devicePreference);
+
+                Console.WriteLine("Hardware Configuration:");
+                Console.WriteLine("=======================");
+                DeviceManager.PrintDeviceInfo();
+                Console.WriteLine();
+                Console.WriteLine($"Inference will use: {DeviceManager.DeviceDescription}");
+
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error initializing device: {ex.Message}");
+                return 1;
+            }
         }
     }
 }

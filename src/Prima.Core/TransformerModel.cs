@@ -63,7 +63,15 @@ namespace Prima.Core
                 hasBias: false);
 
             RegisterComponents();
+
+            // Move entire model to the current device
+            this.to(DeviceManager.CurrentDevice);
         }
+
+        /// <summary>
+        /// Gets the device this model is running on.
+        /// </summary>
+        public Device Device => DeviceManager.CurrentDevice;
 
         /// <summary>
         /// Forward pass through the transformer model.
@@ -178,8 +186,8 @@ namespace Prima.Core
             int startIdx = Math.Max(0, currentTokens.Count - _contextSize);
             long[] contextTokens = currentTokens.Skip(startIdx).ToArray();
 
-            // Create input tensor
-            Tensor input = tensor(contextTokens, dtype: ScalarType.Int64).unsqueeze(0);
+            // Create input tensor on the correct device
+            Tensor input = tensor(contextTokens, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice).unsqueeze(0);
 
             // Get logits
             Tensor logits = this.forward(input);
