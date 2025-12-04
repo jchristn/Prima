@@ -1,0 +1,63 @@
+namespace Prima.Core
+{
+    /// <summary>
+    /// Configuration settings for creating and training a transformer language model.
+    /// </summary>
+    public class ModelConfiguration
+    {
+        /// <summary>
+        /// Gets or sets the name of the model.
+        /// </summary>
+        public string ModelName { get; set; } = "PrimaGPT";
+
+        /// <summary>
+        /// Gets or sets the size of the vocabulary (number of unique tokens).
+        /// </summary>
+        public int VocabularySize { get; set; } = 256;
+
+        /// <summary>
+        /// Gets or sets the embedding dimension size.
+        /// </summary>
+        public int EmbeddingDimension { get; set; } = 128;
+
+        /// <summary>
+        /// Gets or sets the number of attention heads.
+        /// </summary>
+        public int NumberOfHeads { get; set; } = 4;
+
+        /// <summary>
+        /// Gets or sets the number of transformer layers.
+        /// </summary>
+        public int NumberOfLayers { get; set; } = 4;
+
+        /// <summary>
+        /// Gets or sets the feed-forward hidden dimension.
+        /// </summary>
+        public int FeedForwardDimension { get; set; } = 512;
+
+        /// <summary>
+        /// Gets or sets the context window size (maximum sequence length).
+        /// </summary>
+        public int ContextSize { get; set; } = 128;
+
+        /// <summary>
+        /// Gets or sets the dropout rate for regularization.
+        /// </summary>
+        public float DropoutRate { get; set; } = 0.1f;
+
+        /// <summary>
+        /// Gets or sets the number of training epochs.
+        /// </summary>
+        public int Epochs { get; set; } = 10;
+
+        /// <summary>
+        /// Gets or sets the learning rate for training.
+        /// </summary>
+        public float LearningRate { get; set; } = 0.001f;
+
+        /// <summary>
+        /// Gets or sets the batch size for training.
+        /// </summary>
+        public int BatchSize { get; set; } = 32;
+    }
+}

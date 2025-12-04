@@ -1,0 +1,177 @@
+namespace Prima.FineTuning
+{
+    using System;
+    using System.IO;
+    using Prima.Core;
+
+    /// <summary>
+    /// Console application for fine-tuning existing transformer language models.
+    /// </summary>
+    public class Program
+    {
+        /// <summary>
+        /// Entry point for the fine-tuning application.
+        /// </summary>
+        /// <param name="args">Command line arguments.</param>
+        public static int Main(string[] args)
+        {
+            Console.WriteLine("Prima Transformer Fine-Tuning");
+            Console.WriteLine("=============================");
+            Console.WriteLine();
+
+            if (args.Length < 3)
+            {
+                PrintUsage();
+                return 1;
+            }
+
+            string modelPath = args[0];
+            string inputDirectory = args[1];
+            string outputPath = args[2];
+
+            int epochs = 5;
+            float learningRate = 0.0001f;
+            int batchSize = 16;
+
+            // Parse optional parameters
+            for (int i = 3; i < args.Length; i++)
+            {
+                string arg = args[i];
+
+                if (arg.StartsWith("--epochs="))
+                {
+                    string value = arg.Substring("--epochs=".Length);
+                    if (int.TryParse(value, out int parsedEpochs))
+                    {
+                        epochs = parsedEpochs;
+                    }
+                }
+                else if (arg.StartsWith("--learning-rate="))
+                {
+                    string value = arg.Substring("--learning-rate=".Length);
+                    if (float.TryParse(value, out float parsedRate))
+                    {
+                        learningRate = parsedRate;
+                    }
+                }
+                else if (arg.StartsWith("--batch="))
+                {
+                    string value = arg.Substring("--batch=".Length);
+                    if (int.TryParse(value, out int parsedBatch))
+                    {
+                        batchSize = parsedBatch;
+                    }
+                }
+            }
+
+            Console.WriteLine($"Base Model: {modelPath}");
+            Console.WriteLine($"Fine-Tuning Data: {inputDirectory}");
+            Console.WriteLine($"Output Path: {outputPath}");
+            Console.WriteLine($"Epochs: {epochs}");
+            Console.WriteLine($"Learning Rate: {learningRate}");
+            Console.WriteLine($"Batch Size: {batchSize}");
+            Console.WriteLine();
+
+            try
+            {
+                string metadataPath = Path.ChangeExtension(modelPath, ".json");
+
+                if (!File.Exists(modelPath))
+                {
+                    Console.WriteLine($"Error: Model file not found: {modelPath}");
+                    return 1;
+                }
+
+                if (!File.Exists(metadataPath))
+                {
+                    Console.WriteLine($"Error: Metadata file not found: {metadataPath}");
+                    return 1;
+                }
+
+                Console.WriteLine("Loading model metadata...");
+                ModelMetadata metadata = ModelSerializer.LoadMetadata(metadataPath);
+
+                // Override training parameters for fine-tuning
+                metadata.Configuration.Epochs = epochs;
+                metadata.Configuration.LearningRate = learningRate;
+                metadata.Configuration.BatchSize = batchSize;
+
+                Console.WriteLine($"Model: {metadata.Configuration.ModelName}");
+                Console.WriteLine($"Architecture: {metadata.Architecture}");
+                Console.WriteLine($"Context Size: {metadata.Configuration.ContextSize}");
+                Console.WriteLine($"Layers: {metadata.Configuration.NumberOfLayers}");
+                Console.WriteLine($"Heads: {metadata.Configuration.NumberOfHeads}");
+
+                TextDataLoader dataLoader = new TextDataLoader(inputDirectory);
+
+                Console.WriteLine();
+                Console.WriteLine("Loading fine-tuning data...");
+                string text = dataLoader.LoadAllText();
+                Console.WriteLine($"Loaded {text.Length:N0} characters of fine-tuning data.");
+                Console.WriteLine();
+
+                using (LanguageModel model = ModelSerializer.CreateModelFromMetadata(metadata))
+                {
+                    Console.WriteLine("Loading pre-trained weights...");
+                    model.Load(modelPath);
+
+                    Console.WriteLine();
+                    Console.WriteLine("Fine-tuning model...");
+                    model.Train(dataLoader, text, message => Console.WriteLine(message));
+
+                    Console.WriteLine();
+                    Console.WriteLine("Saving fine-tuned model...");
+
+                    string outputModelPath = outputPath;
+                    string outputMetadataPath = Path.ChangeExtension(outputPath, ".json");
+
+                    model.Save(outputModelPath);
+                    Console.WriteLine($"Model saved to: {outputModelPath}");
+
+                    ModelSerializer.SaveMetadata(model, outputMetadataPath);
+                    Console.WriteLine($"Metadata saved to: {outputMetadataPath}");
+
+                    Console.WriteLine();
+                    Console.WriteLine("Fine-tuning complete!");
+
+                    // Generate a sample
+                    Console.WriteLine();
+                    Console.WriteLine("Sample generation:");
+                    string sample = model.Generate("The ", maxLength: 50, temperature: 0.8f);
+                    Console.WriteLine(sample);
+                }
+
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine();
+                Console.WriteLine($"Error: {ex.Message}");
+                return 1;
+            }
+        }
+
+        private static void PrintUsage()
+        {
+            Console.WriteLine("Usage: Prima.FineTuning <model-path> <input-directory> <output-path> [options]");
+            Console.WriteLine();
+            Console.WriteLine("Arguments:");
+            Console.WriteLine("  model-path       Path to the base model file (.bin)");
+            Console.WriteLine("  input-directory  Directory containing text files for fine-tuning");
+            Console.WriteLine("  output-path      Path for the fine-tuned model file (.bin)");
+            Console.WriteLine();
+            Console.WriteLine("Options:");
+            Console.WriteLine("  --epochs=N         Number of fine-tuning epochs (default: 5)");
+            Console.WriteLine("  --learning-rate=F  Learning rate (default: 0.0001)");
+            Console.WriteLine("  --batch=N          Batch size (default: 16)");
+            Console.WriteLine();
+            Console.WriteLine("Example:");
+            Console.WriteLine("  Prima.FineTuning ./models/base.bin ./finetune-data ./models/finetuned.bin");
+            Console.WriteLine();
+            Console.WriteLine("Notes:");
+            Console.WriteLine("  - A metadata JSON file must exist alongside the base model");
+            Console.WriteLine("  - Fine-tuning uses a lower learning rate to preserve learned patterns");
+            Console.WriteLine("  - Use smaller batch sizes to reduce memory usage");
+        }
+    }
+}

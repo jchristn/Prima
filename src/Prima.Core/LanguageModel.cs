@@ -1,0 +1,318 @@
+namespace Prima.Core
+{
+    using System;
+    using System.Collections.Generic;
+    using System.IO;
+    using System.Text;
+    using TorchSharp;
+    using static TorchSharp.torch;
+
+    /// <summary>
+    /// A GPT-style language model using TorchSharp for text generation.
+    /// </summary>
+    public class LanguageModel : IDisposable
+    {
+        private readonly ModelConfiguration _configuration;
+        private readonly Tokenizer _tokenizer;
+        private TransformerModel? _model;
+        private bool _disposed;
+
+        /// <summary>
+        /// Gets the model configuration.
+        /// </summary>
+        public ModelConfiguration Configuration => _configuration;
+
+        /// <summary>
+        /// Gets the tokenizer used by this model.
+        /// </summary>
+        public Tokenizer Tokenizer => _tokenizer;
+
+        /// <summary>
+        /// Gets a value indicating whether the model has been initialized.
+        /// </summary>
+        public bool IsInitialized => _model != null;
+
+        /// <summary>
+        /// Initializes a new instance of the LanguageModel class.
+        /// </summary>
+        /// <param name="configuration">The model configuration.</param>
+        public LanguageModel(ModelConfiguration configuration)
+        {
+            _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+            _tokenizer = new Tokenizer();
+            _configuration.VocabularySize = _tokenizer.VocabularySize;
+        }
+
+        /// <summary>
+        /// Initializes the transformer model.
+        /// </summary>
+        public void Initialize()
+        {
+            _model = new TransformerModel(_configuration);
+        }
+
+        /// <summary>
+        /// Trains the model using the provided training data.
+        /// </summary>
+        /// <param name="dataLoader">The data loader for training data.</param>
+        /// <param name="text">The training text.</param>
+        /// <param name="progressCallback">Optional callback for reporting training progress.</param>
+        public void Train(TextDataLoader dataLoader, string text, Action<string>? progressCallback = null)
+        {
+            if (_model == null)
+            {
+                Initialize();
+            }
+
+            progressCallback?.Invoke($"Initializing training for '{_configuration.ModelName}'...");
+            progressCallback?.Invoke($"  Vocabulary size: {_configuration.VocabularySize}");
+            progressCallback?.Invoke($"  Embedding dimension: {_configuration.EmbeddingDimension}");
+            progressCallback?.Invoke($"  Number of heads: {_configuration.NumberOfHeads}");
+            progressCallback?.Invoke($"  Number of layers: {_configuration.NumberOfLayers}");
+            progressCallback?.Invoke($"  Context size: {_configuration.ContextSize}");
+
+            int totalSequences = dataLoader.GetSequenceCount(text, _tokenizer, _configuration.ContextSize);
+            int batchesPerEpoch = (totalSequences + _configuration.BatchSize - 1) / _configuration.BatchSize;
+
+            progressCallback?.Invoke($"  Total sequences: {totalSequences}");
+            progressCallback?.Invoke($"  Batches per epoch: {batchesPerEpoch}");
+            progressCallback?.Invoke("");
+
+            optim.Optimizer optimizer = optim.AdamW(_model!.parameters(), lr: _configuration.LearningRate);
+
+            _model.train();
+
+            for (int epoch = 0; epoch < _configuration.Epochs; epoch++)
+            {
+                double epochLoss = 0.0;
+                int batchCount = 0;
+
+                foreach (TrainingBatch batch in dataLoader.CreateTrainingBatches(
+                    text, _tokenizer, _configuration.ContextSize, _configuration.BatchSize))
+                {
+                    optimizer.zero_grad();
+
+                    // Create tensors from batch data
+                    Tensor inputs = tensor(batch.Inputs, dtype: ScalarType.Int64);
+                    Tensor targets = tensor(batch.Targets, dtype: ScalarType.Int64);
+
+                    // Forward pass
+                    Tensor logits = _model.forward(inputs);
+
+                    // Reshape for cross-entropy loss
+                    // logits: [batch, seq, vocab] -> [batch * seq, vocab]
+                    // targets: [batch, seq] -> [batch * seq]
+                    long batchSize = logits.shape[0];
+                    long seqLen = logits.shape[1];
+                    long vocabSize = logits.shape[2];
+
+                    Tensor logitsFlat = logits.view(batchSize * seqLen, vocabSize);
+                    Tensor targetsFlat = targets.view(batchSize * seqLen);
+
+                    // Compute cross-entropy loss
+                    Tensor loss = nn.functional.cross_entropy(logitsFlat, targetsFlat);
+
+                    // Backward pass
+                    loss.backward();
+                    optimizer.step();
+
+                    epochLoss += loss.item<float>();
+                    batchCount++;
+
+                    // Dispose tensors to free memory
+                    inputs.Dispose();
+                    targets.Dispose();
+                    logits.Dispose();
+                    logitsFlat.Dispose();
+                    targetsFlat.Dispose();
+                    loss.Dispose();
+                }
+
+                double avgLoss = epochLoss / batchCount;
+                progressCallback?.Invoke($"Epoch {epoch + 1}/{_configuration.Epochs} - Loss: {avgLoss:F4}");
+            }
+
+            progressCallback?.Invoke("");
+            progressCallback?.Invoke("Training complete.");
+        }
+
+        /// <summary>
+        /// Generates text based on a prompt.
+        /// </summary>
+        /// <param name="prompt">The input prompt text.</param>
+        /// <param name="maxLength">The maximum number of tokens to generate.</param>
+        /// <param name="temperature">Sampling temperature (higher = more random).</param>
+        /// <returns>The generated text.</returns>
+        public string Generate(string prompt, int maxLength = 1024, float temperature = 1.0f)
+        {
+            if (_model == null)
+            {
+                throw new InvalidOperationException("Model has not been initialized. Call Initialize() or Train() first.");
+            }
+
+            if (string.IsNullOrEmpty(prompt))
+            {
+                throw new ArgumentNullException(nameof(prompt));
+            }
+
+            long[] promptTokens = _tokenizer.Encode(prompt);
+            long[] generatedTokens = _model.Generate(promptTokens, maxLength, temperature);
+
+            return _tokenizer.Decode(generatedTokens);
+        }
+
+        /// <summary>
+        /// Generates text based on a prompt with streaming output.
+        /// </summary>
+        /// <param name="prompt">The input prompt text.</param>
+        /// <param name="maxLength">The maximum number of tokens to generate.</param>
+        /// <param name="temperature">Sampling temperature (higher = more random).</param>
+        /// <returns>An enumerable of generated token strings as they are produced.</returns>
+        public IEnumerable<string> GenerateStreaming(string prompt, int maxLength = 1024, float temperature = 1.0f)
+        {
+            if (_model == null)
+            {
+                throw new InvalidOperationException("Model has not been initialized. Call Initialize() or Train() first.");
+            }
+
+            if (string.IsNullOrEmpty(prompt))
+            {
+                throw new ArgumentNullException(nameof(prompt));
+            }
+
+            long[] promptTokens = _tokenizer.Encode(prompt);
+            int promptLength = promptTokens.Length;
+            int tokenIndex = 0;
+
+            foreach (long token in _model.GenerateStreaming(promptTokens, maxLength, temperature))
+            {
+                tokenIndex++;
+                // Skip prompt tokens
+                if (tokenIndex <= promptLength)
+                {
+                    continue;
+                }
+
+                string s = _tokenizer.DecodeToken(token);
+                yield return s;
+            }
+        }
+
+        /// <summary>
+        /// Generates text based on a prompt with a callback for each token.
+        /// </summary>
+        /// <param name="prompt">The input prompt text.</param>
+        /// <param name="onToken">Callback invoked for each generated token string.</param>
+        /// <param name="maxLength">The maximum number of tokens to generate.</param>
+        /// <param name="temperature">Sampling temperature (higher = more random).</param>
+        /// <returns>The complete generated text.</returns>
+        public string GenerateWithCallback(string prompt, Action<string> onToken, int maxLength = 1024, float temperature = 1.0f)
+        {
+            if (_model == null)
+            {
+                throw new InvalidOperationException("Model has not been initialized. Call Initialize() or Train() first.");
+            }
+
+            if (string.IsNullOrEmpty(prompt))
+            {
+                throw new ArgumentNullException(nameof(prompt));
+            }
+
+            long[] promptTokens = _tokenizer.Encode(prompt);
+            StringBuilder result = new StringBuilder(prompt);
+            int promptLength = promptTokens.Length;
+            int tokenIndex = 0;
+
+            foreach (long token in _model.GenerateStreaming(promptTokens, maxLength, temperature))
+            {
+                tokenIndex++;
+                // Skip prompt tokens
+                if (tokenIndex <= promptLength)
+                {
+                    continue;
+                }
+
+                string s = _tokenizer.DecodeToken(token);
+                result.Append(s);
+                onToken(s);
+            }
+
+            return result.ToString();
+        }
+
+        /// <summary>
+        /// Saves the trained model to the specified file path.
+        /// </summary>
+        /// <param name="filePath">The path where the model should be saved.</param>
+        public void Save(string filePath)
+        {
+            if (_model == null)
+            {
+                throw new InvalidOperationException("Model has not been initialized.");
+            }
+
+            if (string.IsNullOrEmpty(filePath))
+            {
+                throw new ArgumentNullException(nameof(filePath));
+            }
+
+            string? directory = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            _model.save(filePath);
+        }
+
+        /// <summary>
+        /// Loads a trained model from the specified file path.
+        /// </summary>
+        /// <param name="filePath">The path to the saved model.</param>
+        public void Load(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath))
+            {
+                throw new ArgumentNullException(nameof(filePath));
+            }
+
+            if (!File.Exists(filePath))
+            {
+                throw new FileNotFoundException($"Model file not found: {filePath}");
+            }
+
+            if (_model == null)
+            {
+                Initialize();
+            }
+
+            _model!.load(filePath);
+        }
+
+        /// <summary>
+        /// Disposes the model and releases resources.
+        /// </summary>
+        public void Dispose()
+        {
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        /// <summary>
+        /// Disposes the model and releases resources.
+        /// </summary>
+        /// <param name="disposing">True if disposing managed resources.</param>
+        protected virtual void Dispose(bool disposing)
+        {
+            if (!_disposed)
+            {
+                if (disposing)
+                {
+                    _model?.Dispose();
+                }
+
+                _disposed = true;
+            }
+        }
+    }
+}

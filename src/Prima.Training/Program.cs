@@ -1,0 +1,190 @@
+namespace Prima.Training
+{
+    using System;
+    using System.IO;
+    using Prima.Core;
+
+    /// <summary>
+    /// Console application for training transformer language models.
+    /// </summary>
+    public class Program
+    {
+        /// <summary>
+        /// Entry point for the training application.
+        /// </summary>
+        /// <param name="args">Command line arguments.</param>
+        public static int Main(string[] args)
+        {
+            Console.WriteLine("Prima Transformer Training");
+            Console.WriteLine("==========================");
+            Console.WriteLine();
+
+            if (args.Length < 3)
+            {
+                PrintUsage();
+                return 1;
+            }
+
+            string modelName = args[0];
+            string inputDirectory = args[1];
+            string outputPath = args[2];
+
+            ModelConfiguration configuration = new ModelConfiguration
+            {
+                ModelName = modelName
+            };
+
+            // Parse optional parameters
+            for (int i = 3; i < args.Length; i++)
+            {
+                string arg = args[i];
+
+                if (arg.StartsWith("--epochs="))
+                {
+                    string value = arg.Substring("--epochs=".Length);
+                    if (int.TryParse(value, out int epochs))
+                    {
+                        configuration.Epochs = epochs;
+                    }
+                }
+                else if (arg.StartsWith("--context="))
+                {
+                    string value = arg.Substring("--context=".Length);
+                    if (int.TryParse(value, out int contextSize))
+                    {
+                        configuration.ContextSize = contextSize;
+                    }
+                }
+                else if (arg.StartsWith("--embedding="))
+                {
+                    string value = arg.Substring("--embedding=".Length);
+                    if (int.TryParse(value, out int embeddingDim))
+                    {
+                        configuration.EmbeddingDimension = embeddingDim;
+                    }
+                }
+                else if (arg.StartsWith("--heads="))
+                {
+                    string value = arg.Substring("--heads=".Length);
+                    if (int.TryParse(value, out int heads))
+                    {
+                        configuration.NumberOfHeads = heads;
+                    }
+                }
+                else if (arg.StartsWith("--layers="))
+                {
+                    string value = arg.Substring("--layers=".Length);
+                    if (int.TryParse(value, out int layers))
+                    {
+                        configuration.NumberOfLayers = layers;
+                    }
+                }
+                else if (arg.StartsWith("--ff-dim="))
+                {
+                    string value = arg.Substring("--ff-dim=".Length);
+                    if (int.TryParse(value, out int ffDim))
+                    {
+                        configuration.FeedForwardDimension = ffDim;
+                    }
+                }
+                else if (arg.StartsWith("--batch="))
+                {
+                    string value = arg.Substring("--batch=".Length);
+                    if (int.TryParse(value, out int batchSize))
+                    {
+                        configuration.BatchSize = batchSize;
+                    }
+                }
+                else if (arg.StartsWith("--learning-rate="))
+                {
+                    string value = arg.Substring("--learning-rate=".Length);
+                    if (float.TryParse(value, out float learningRate))
+                    {
+                        configuration.LearningRate = learningRate;
+                    }
+                }
+                else if (arg.StartsWith("--dropout="))
+                {
+                    string value = arg.Substring("--dropout=".Length);
+                    if (float.TryParse(value, out float dropout))
+                    {
+                        configuration.DropoutRate = dropout;
+                    }
+                }
+            }
+
+            Console.WriteLine($"Model Name: {configuration.ModelName}");
+            Console.WriteLine($"Input Directory: {inputDirectory}");
+            Console.WriteLine($"Output Path: {outputPath}");
+            Console.WriteLine();
+
+            try
+            {
+                TextDataLoader dataLoader = new TextDataLoader(inputDirectory);
+
+                Console.WriteLine("Loading training data...");
+                string text = dataLoader.LoadAllText();
+                Console.WriteLine($"Loaded {text.Length:N0} characters of training data.");
+                Console.WriteLine();
+
+                using (LanguageModel model = new LanguageModel(configuration))
+                {
+                    model.Train(dataLoader, text, message => Console.WriteLine(message));
+
+                    Console.WriteLine();
+                    Console.WriteLine("Saving model...");
+
+                    string modelPath = outputPath;
+                    string metadataPath = Path.ChangeExtension(outputPath, ".json");
+
+                    model.Save(modelPath);
+                    Console.WriteLine($"Model saved to: {modelPath}");
+
+                    ModelSerializer.SaveMetadata(model, metadataPath);
+                    Console.WriteLine($"Metadata saved to: {metadataPath}");
+
+                    Console.WriteLine();
+                    Console.WriteLine("Training complete!");
+
+                    // Generate a sample
+                    Console.WriteLine();
+                    Console.WriteLine("Sample generation:");
+                    string sample = model.Generate("The ", maxLength: 50, temperature: 0.8f);
+                    Console.WriteLine(sample);
+                }
+
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine();
+                Console.WriteLine($"Error: {ex.Message}");
+                return 1;
+            }
+        }
+
+        private static void PrintUsage()
+        {
+            Console.WriteLine("Usage: Prima.Training <model-name> <input-directory> <output-path> [options]");
+            Console.WriteLine();
+            Console.WriteLine("Arguments:");
+            Console.WriteLine("  model-name       Name for the trained model");
+            Console.WriteLine("  input-directory  Directory containing text files for training");
+            Console.WriteLine("  output-path      Path for the output model file (.bin)");
+            Console.WriteLine();
+            Console.WriteLine("Options:");
+            Console.WriteLine("  --epochs=N         Number of training epochs (default: 10)");
+            Console.WriteLine("  --context=N        Context window size (default: 128)");
+            Console.WriteLine("  --embedding=N      Embedding dimension (default: 128)");
+            Console.WriteLine("  --heads=N          Number of attention heads (default: 4)");
+            Console.WriteLine("  --layers=N         Number of transformer layers (default: 4)");
+            Console.WriteLine("  --ff-dim=N         Feed-forward dimension (default: 512)");
+            Console.WriteLine("  --batch=N          Batch size (default: 32)");
+            Console.WriteLine("  --learning-rate=F  Learning rate (default: 0.001)");
+            Console.WriteLine("  --dropout=F        Dropout rate (default: 0.1)");
+            Console.WriteLine();
+            Console.WriteLine("Example:");
+            Console.WriteLine("  Prima.Training MyGPT ./data ./models/mygpt.bin --epochs=20 --layers=6");
+        }
+    }
+}
