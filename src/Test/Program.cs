@@ -313,7 +313,7 @@ namespace Test
 
         // Get output model path
         string defaultModelPath = $"./models/{_configuration.ModelName}.bin";
-        string? outputPath = Inputty.GetString($"Output model path [{defaultModelPath}]:", defaultModelPath, true);
+        string? outputPath = Inputty.GetString("Output model path:", defaultModelPath, true);
         if (string.IsNullOrWhiteSpace(outputPath))
         {
             outputPath = defaultModelPath;
@@ -445,7 +445,7 @@ namespace Test
         }
 
         string? defaultPath = _modelPath ?? $"./{_configuration.ModelName}.bin";
-        string? savePath = Inputty.GetString($"Save path [{defaultPath}]:", defaultPath, true);
+        string? savePath = Inputty.GetString("Save path:", defaultPath, true);
         if (string.IsNullOrWhiteSpace(savePath))
         {
             savePath = defaultPath;
@@ -515,9 +515,9 @@ namespace Test
             return;
         }
 
-        int maxLength = Inputty.GetInteger("Max tokens [1024]:", 1024, true, true);
-        float temperature = (float)Inputty.GetDouble("Temperature [0.8]:", 0.8, true, true);
-        bool streaming = Inputty.GetBoolean("Stream output? [y/N]:", false);
+        int maxLength = Inputty.GetInteger("Max tokens:", 1024, true, true);
+        float temperature = (float)Inputty.GetDouble("Temperature:", 0.8, true, true);
+        bool streaming = Inputty.GetBoolean("Stream output?", false);
 
         Console.WriteLine();
 

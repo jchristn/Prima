@@ -15,6 +15,7 @@ A from-scratch GPT-style transformer language model implementation in C# using T
   - [Training a Model](#training-a-model)
   - [Running Inference](#running-inference)
   - [Fine-Tuning](#fine-tuning)
+  - [Exporting Models](#exporting-models)
   - [Interactive Test Console](#interactive-test-console)
 - [Architecture](#architecture)
   - [Transformer Model](#transformer-model)
@@ -45,6 +46,7 @@ The project is written entirely in C# and uses [TorchSharp](https://github.com/d
 - **Streaming Generation**: Real-time token-by-token output during inference
 - **Interactive Console**: Test and experiment with models interactively
 - **Model Serialization**: Save and load trained models with metadata
+- **Model Export**: Export to GGUF (llama.cpp compatible) and ONNX formats with quantization support
 - **Configurable Architecture**: Adjust layers, heads, embedding dimensions, and more
 - **Multiple Tokenization Strategies**: Byte-level, character-level, word-level, and BPE subword tokenization
 - **GPU Acceleration**: Automatic CUDA detection with safe CPU fallback
@@ -78,7 +80,11 @@ Prima/
     │   ├── ByteTokenizer.cs      # Byte-level tokenizer
     │   ├── CharacterTokenizer.cs # Character-level tokenizer
     │   ├── WordTokenizer.cs      # Word-level tokenizer
-    │   └── BpeTokenizer.cs       # BPE subword tokenizer
+    │   ├── BpeTokenizer.cs       # BPE subword tokenizer
+    │   └── Export/               # Model export functionality
+    │       ├── GgufExporter.cs   # GGUF format export with quantization
+    │       ├── GgufConstants.cs  # GGUF format constants and types
+    │       └── OnnxExporter.cs   # ONNX format export
     ├── Prima.Training/       # Command-line training application
     │   └── Program.cs
     ├── Prima.Inference/      # Command-line inference application
@@ -87,7 +93,10 @@ Prima/
     │   └── Program.cs
     ├── Test/                 # Interactive test console
     │   └── Program.cs
-    └── Test.Automated/       # Automated tests
+    ├── Test.Automated/       # Automated tests
+    │   └── Program.cs
+    └── Test.Export/          # Export functionality tests
+        └── Program.cs
 ```
 
 ## Getting Started
@@ -244,6 +253,67 @@ dotnet run --project Prima.FineTuning -- ./models/base.bin ./finetune-data ./mod
 | `--batch=N` | Batch size | 16 |
 | `--device=TYPE` | Device: auto, cuda, cpu | auto |
 | `--device-info` | Display hardware info and exit | - |
+
+### Exporting Models
+
+Prima supports exporting trained models to GGUF and ONNX formats for use with external inference engines.
+
+#### GGUF Export (llama.cpp compatible)
+
+GGUF is the format used by llama.cpp and compatible inference engines. Prima supports multiple quantization levels:
+
+| Quantization | Description | Size Reduction |
+|--------------|-------------|----------------|
+| F32 | Full 32-bit float | 1x (baseline) |
+| F16 | 16-bit float | ~2x smaller |
+| Q8_0 | 8-bit quantization | ~4x smaller |
+| Q4_0 | 4-bit quantization | ~8x smaller |
+
+**Using the API:**
+
+```csharp
+using Prima.Core;
+using Prima.Core.Export;
+
+// Load or train a model
+using var model = new LanguageModel(config);
+model.Load("./models/mymodel.bin");
+
+// Export to GGUF with different quantization levels
+model.ExportToGguf("./exports/model-f16.gguf", GgufConstants.GgmlType.F16);
+model.ExportToGguf("./exports/model-q8.gguf", GgufConstants.GgmlType.Q8_0);
+model.ExportToGguf("./exports/model-q4.gguf", GgufConstants.GgmlType.Q4_0);
+```
+
+#### ONNX Export
+
+Export models for use with ONNX Runtime and other ONNX-compatible inference engines:
+
+```csharp
+// Export to ONNX format
+model.ExportToOnnx("./exports/model.onnx");
+
+// With specific opset version
+model.ExportToOnnx("./exports/model.onnx", opsetVersion: 14);
+```
+
+#### Running Export Tests
+
+The Test.Export project validates export functionality:
+
+```bash
+# From src directory
+dotnet run --project Test.Export
+```
+
+This runs comprehensive tests including:
+- GGUF export with all quantization types (F32, F16, Q8_0, Q4_0)
+- File size ordering validation (F32 > F16 > Q8 > Q4)
+- Tensor name and shape validation
+- Metadata correctness
+- ONNX export and configuration round-trip
+- Quantization accuracy bounds (Q8: <2% error, Q4: <15% error)
+- Forward pass determinism
 
 ### Interactive Test Console
 
@@ -568,6 +638,11 @@ public class LanguageModel : IDisposable
     // Persistence
     public void Save(string filePath);
     public void Load(string filePath);
+
+    // Export
+    public void ExportToGguf(string outputPath, GgufConstants.GgmlType quantization = GgufConstants.GgmlType.F16);
+    public void ExportToOnnx(string outputPath, int opsetVersion = 14);
+    public TransformerModel GetTransformerModel();
 }
 ```
 
@@ -604,6 +679,60 @@ public class TextDataLoader
     public IEnumerable<(FileInfo File, string Content)> EnumerateFiles();
     public int GetSequenceCount(string text, ITokenizer tokenizer, int contextSize);
     public IEnumerable<TrainingBatch> CreateTrainingBatches(string text, ITokenizer tokenizer, int contextSize, int batchSize);
+}
+```
+
+### GgufExporter
+
+```csharp
+public class GgufExporter
+{
+    public GgufExporter(TransformerModel model, ModelConfiguration config, GgufConstants.GgmlType quantizationType = GgufConstants.GgmlType.F16);
+    public void Export(string outputPath);
+
+    // Static quantization utilities
+    public static byte[] QuantizeQ8_0(float[] data);
+    public static float[] DequantizeQ8_0(byte[] data, int originalLength);
+    public static byte[] QuantizeQ4_0(float[] data);
+    public static float[] DequantizeQ4_0(byte[] data, int originalLength);
+    public static string ConvertTensorName(string torchName);
+}
+```
+
+### OnnxExporter
+
+```csharp
+public class OnnxExporter
+{
+    public OnnxExporter(TransformerModel model, ModelConfiguration config);
+    public void Export(string outputPath, int opsetVersion = 14);
+    public void ExportParameters(string outputPath);
+    public Dictionary<string, ParameterData> ExtractParameters();
+
+    public static bool ValidateExport(string filePath);
+    public static ModelConfiguration? ReadConfiguration(string filePath);
+}
+```
+
+### GgufConstants
+
+```csharp
+public static class GgufConstants
+{
+    public const uint Magic = 0x46554747;  // "GGUF"
+    public const uint Version = 3;
+
+    public enum GgmlType : uint
+    {
+        F32 = 0,
+        F16 = 1,
+        Q4_0 = 2,
+        Q8_0 = 8,
+        // ... additional types
+    }
+
+    public static float GetBytesPerElement(GgmlType type);
+    public static int GetBlockSize(GgmlType type);
 }
 ```
 
