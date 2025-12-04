@@ -328,13 +328,20 @@ namespace Test
             Directory.CreateDirectory(outputDir);
         }
 
+        // Get training parameters
+        int epochs = Inputty.GetInteger("Number of epochs:", _configuration.Epochs, true, true);
+        _configuration.Epochs = epochs;
+
+        float learningRate = (float)Inputty.GetDouble("Learning rate:", _configuration.LearningRate, true, true);
+        _configuration.LearningRate = learningRate;
+
         // Dispose existing model if any
         _model?.Dispose();
         _model = null;
         _modelPath = null;
 
         Console.WriteLine();
-        Console.WriteLine("Starting training...");
+        Console.WriteLine($"Starting training with {epochs} epochs at learning rate {learningRate}...");
         Console.WriteLine();
 
         TextDataLoader dataLoader = new TextDataLoader(dataDirectory);
@@ -379,8 +386,19 @@ namespace Test
             return;
         }
 
+        // Get fine-tuning parameters (use lower defaults than training)
+        int defaultEpochs = Math.Max(1, _model.Configuration.Epochs / 2); // Default to fewer epochs for fine-tuning
+        int epochs = Inputty.GetInteger("Number of epochs:", defaultEpochs, true, true);
+
+        float defaultLearningRate = _model.Configuration.LearningRate * 0.1f; // Default to 10x lower learning rate
+        float learningRate = (float)Inputty.GetDouble("Learning rate:", defaultLearningRate, true, true);
+
+        // Update configuration for fine-tuning
+        _model.Configuration.Epochs = epochs;
+        _model.Configuration.LearningRate = learningRate;
+
         Console.WriteLine();
-        Console.WriteLine("Starting fine-tuning...");
+        Console.WriteLine($"Starting fine-tuning with {epochs} epochs at learning rate {learningRate}...");
         Console.WriteLine();
 
         TextDataLoader dataLoader = new TextDataLoader(dataDirectory);
