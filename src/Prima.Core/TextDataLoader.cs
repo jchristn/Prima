@@ -32,26 +32,55 @@ namespace Prima.Core
         }
 
         /// <summary>
-        /// Loads all text content from text files in the data directory.
+        /// Gets information about all text files in the data directory.
         /// </summary>
-        /// <returns>The concatenated text content from all files.</returns>
-        public string LoadAllText()
+        /// <returns>Array of FileInfo objects for each text file.</returns>
+        public FileInfo[] GetTextFiles()
         {
-            List<string> allText = new List<string>();
-            string[] textFiles = Directory.GetFiles(_dataDirectory, "*.txt");
+            string[] filePaths = Directory.GetFiles(_dataDirectory, "*.txt");
 
-            if (textFiles.Length == 0)
+            if (filePaths.Length == 0)
             {
                 throw new InvalidOperationException($"No text files found in directory: {_dataDirectory}");
             }
 
-            foreach (string filePath in textFiles)
+            FileInfo[] files = new FileInfo[filePaths.Length];
+            for (int i = 0; i < filePaths.Length; i++)
             {
-                string content = File.ReadAllText(filePath);
-                allText.Add(content);
+                files[i] = new FileInfo(filePaths[i]);
             }
 
-            return string.Join("\n", allText);
+            return files;
+        }
+
+        /// <summary>
+        /// Loads text content from a specific file.
+        /// </summary>
+        /// <param name="filePath">The path to the file to load.</param>
+        /// <returns>The text content of the file.</returns>
+        public string LoadFile(string filePath)
+        {
+            if (!File.Exists(filePath))
+            {
+                throw new FileNotFoundException($"File not found: {filePath}");
+            }
+
+            return File.ReadAllText(filePath);
+        }
+
+        /// <summary>
+        /// Enumerates text files and their content one at a time.
+        /// </summary>
+        /// <returns>An enumerable of tuples containing file info and content.</returns>
+        public IEnumerable<(FileInfo File, string Content)> EnumerateFiles()
+        {
+            FileInfo[] files = GetTextFiles();
+
+            foreach (FileInfo file in files)
+            {
+                string content = File.ReadAllText(file.FullName);
+                yield return (file, content);
+            }
         }
 
         /// <summary>
@@ -64,7 +93,7 @@ namespace Prima.Core
         /// <returns>An enumerable of training batches (input tokens, target tokens).</returns>
         public IEnumerable<TrainingBatch> CreateTrainingBatches(
             string text,
-            Tokenizer tokenizer,
+            ITokenizer tokenizer,
             int contextSize,
             int batchSize)
         {
@@ -72,8 +101,7 @@ namespace Prima.Core
 
             if (allTokens.Length <= contextSize)
             {
-                throw new InvalidOperationException(
-                    $"Text is too short. Need at least {contextSize + 1} tokens, but only have {allTokens.Length}.");
+                yield break;
             }
 
             int numSequences = allTokens.Length - contextSize;
@@ -129,7 +157,7 @@ namespace Prima.Core
         /// <param name="tokenizer">The tokenizer to use.</param>
         /// <param name="contextSize">The context window size.</param>
         /// <returns>The number of training sequences.</returns>
-        public int GetSequenceCount(string text, Tokenizer tokenizer, int contextSize)
+        public int GetSequenceCount(string text, ITokenizer tokenizer, int contextSize)
         {
             long[] tokens = tokenizer.Encode(text);
             return Math.Max(0, tokens.Length - contextSize);

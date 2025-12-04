@@ -111,6 +111,30 @@ namespace Prima.Training
                         configuration.DropoutRate = dropout;
                     }
                 }
+                else if (arg.StartsWith("--tokenizer="))
+                {
+                    string value = arg.Substring("--tokenizer=".Length).ToLower();
+                    configuration.TokenizerType = value switch
+                    {
+                        "byte" => TokenizerType.Byte,
+                        "character" or "char" => TokenizerType.Character,
+                        "word" => TokenizerType.Word,
+                        "bpe" => TokenizerType.Bpe,
+                        _ => throw new ArgumentException($"Unknown tokenizer: {value}")
+                    };
+                }
+                else if (arg.StartsWith("--vocab="))
+                {
+                    configuration.TokenizerVocabularyPath = arg.Substring("--vocab=".Length);
+                }
+                else if (arg.StartsWith("--merges="))
+                {
+                    configuration.TokenizerMergesPath = arg.Substring("--merges=".Length);
+                }
+                else if (arg.StartsWith("--charset="))
+                {
+                    configuration.CharacterSet = arg.Substring("--charset=".Length);
+                }
             }
 
             Console.WriteLine($"Model Name: {configuration.ModelName}");
@@ -122,14 +146,9 @@ namespace Prima.Training
             {
                 TextDataLoader dataLoader = new TextDataLoader(inputDirectory);
 
-                Console.WriteLine("Loading training data...");
-                string text = dataLoader.LoadAllText();
-                Console.WriteLine($"Loaded {text.Length:N0} characters of training data.");
-                Console.WriteLine();
-
                 using (LanguageModel model = new LanguageModel(configuration))
                 {
-                    model.Train(dataLoader, text, message => Console.WriteLine(message));
+                    model.Train(dataLoader, message => Console.WriteLine(message));
 
                     Console.WriteLine();
                     Console.WriteLine("Saving model...");
@@ -183,8 +202,15 @@ namespace Prima.Training
             Console.WriteLine("  --learning-rate=F  Learning rate (default: 0.001)");
             Console.WriteLine("  --dropout=F        Dropout rate (default: 0.1)");
             Console.WriteLine();
+            Console.WriteLine("Tokenization:");
+            Console.WriteLine("  --tokenizer=TYPE   Tokenizer type: byte, character, word, bpe (default: byte)");
+            Console.WriteLine("  --vocab=PATH       Vocabulary file path (for word/bpe tokenizers)");
+            Console.WriteLine("  --merges=PATH      Merges file path (for bpe tokenizer)");
+            Console.WriteLine("  --charset=SET      Character set: ascii, extended, or characters (for character tokenizer)");
+            Console.WriteLine();
             Console.WriteLine("Example:");
             Console.WriteLine("  Prima.Training MyGPT ./data ./models/mygpt.bin --epochs=20 --layers=6");
+            Console.WriteLine("  Prima.Training MyGPT ./data ./models/mygpt.bin --tokenizer=character --charset=ascii");
         }
     }
 }

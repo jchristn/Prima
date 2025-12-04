@@ -1,5 +1,7 @@
 namespace Prima.Core
 {
+    using System.Collections.Generic;
+
     /// <summary>
     /// Metadata for a saved transformer language model.
     /// </summary>
@@ -13,11 +15,42 @@ namespace Prima.Core
         /// <summary>
         /// Gets or sets the model version.
         /// </summary>
-        public string Version { get; set; } = "1.0";
+        public string Version { get; set; } = "1.1";
 
         /// <summary>
         /// Gets or sets the architecture type.
         /// </summary>
         public string Architecture { get; set; } = "Transformer";
+
+        /// <summary>
+        /// Gets or sets the tokenizer type used by this model.
+        /// </summary>
+        public TokenizerType TokenizerType { get; set; } = TokenizerType.Byte;
+
+        /// <summary>
+        /// Gets or sets embedded tokenizer data (vocabulary, etc.).
+        /// </summary>
+        public TokenizerData? Tokenizer { get; set; }
+    }
+
+    /// <summary>
+    /// Embedded tokenizer data for serialization.
+    /// </summary>
+    public class TokenizerData
+    {
+        /// <summary>
+        /// Character vocabulary (for Character tokenizer).
+        /// </summary>
+        public string? Characters { get; set; }
+
+        /// <summary>
+        /// Word vocabulary (for Word tokenizer).
+        /// </summary>
+        public List<string>? Vocabulary { get; set; }
+
+        /// <summary>
+        /// BPE merge rules (for BPE tokenizer).
+        /// </summary>
+        public List<string>? Merges { get; set; }
     }
 }

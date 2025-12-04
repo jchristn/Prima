@@ -4,48 +4,38 @@ namespace Prima.Core
     using System.Text;
 
     /// <summary>
-    /// A byte-level tokenizer for text processing.
-    /// Each byte (0-255) maps directly to a token, plus special tokens.
+    /// Byte-level tokenizer. Each UTF-8 byte (0-255) maps to a token.
     /// </summary>
-    public class Tokenizer
+    public class ByteTokenizer : ITokenizer
     {
-        /// <summary>
-        /// Special token index for padding.
-        /// </summary>
-        public const int PadToken = 0;
-
-        /// <summary>
-        /// Special token index for beginning of sequence.
-        /// </summary>
-        public const int BosToken = 1;
-
-        /// <summary>
-        /// Special token index for end of sequence.
-        /// </summary>
-        public const int EosToken = 2;
-
         /// <summary>
         /// Offset for byte values to account for special tokens.
         /// </summary>
         private const int ByteOffset = 3;
 
-        /// <summary>
-        /// Gets the total vocabulary size (256 bytes + special tokens).
-        /// </summary>
+        /// <inheritdoc />
+        public int PadToken => 0;
+
+        /// <inheritdoc />
+        public int BosToken => 1;
+
+        /// <inheritdoc />
+        public int EosToken => 2;
+
+        /// <inheritdoc />
         public int VocabularySize => 256 + ByteOffset;
 
+        /// <inheritdoc />
+        public TokenizerType Type => TokenizerType.Byte;
+
         /// <summary>
-        /// Initializes a new instance of the Tokenizer class.
+        /// Initializes a new instance of the ByteTokenizer class.
         /// </summary>
-        public Tokenizer()
+        public ByteTokenizer()
         {
         }
 
-        /// <summary>
-        /// Encodes a string into a sequence of token indices.
-        /// </summary>
-        /// <param name="text">The text to encode.</param>
-        /// <returns>An array of token indices.</returns>
+        /// <inheritdoc />
         public long[] Encode(string text)
         {
             byte[] bytes = Encoding.UTF8.GetBytes(text);
@@ -59,11 +49,7 @@ namespace Prima.Core
             return tokens;
         }
 
-        /// <summary>
-        /// Encodes a string with beginning and end of sequence tokens.
-        /// </summary>
-        /// <param name="text">The text to encode.</param>
-        /// <returns>An array of token indices with BOS and EOS tokens.</returns>
+        /// <inheritdoc />
         public long[] EncodeWithSpecialTokens(string text)
         {
             byte[] bytes = Encoding.UTF8.GetBytes(text);
@@ -81,11 +67,7 @@ namespace Prima.Core
             return tokens;
         }
 
-        /// <summary>
-        /// Decodes a sequence of token indices back into a string.
-        /// </summary>
-        /// <param name="tokens">The token indices to decode.</param>
-        /// <returns>The decoded string.</returns>
+        /// <inheritdoc />
         public string Decode(long[] tokens)
         {
             List<byte> bytes = new List<byte>();
@@ -101,11 +83,7 @@ namespace Prima.Core
             return Encoding.UTF8.GetString(bytes.ToArray());
         }
 
-        /// <summary>
-        /// Decodes a single token index to its string representation.
-        /// </summary>
-        /// <param name="token">The token index to decode.</param>
-        /// <returns>The decoded character or special token representation.</returns>
+        /// <inheritdoc />
         public string DecodeToken(long token)
         {
             if (token == PadToken)

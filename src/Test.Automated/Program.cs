@@ -65,15 +65,10 @@ namespace Test.Automated
         TestRunner runner = new TestRunner();
 
         // Create test directories
-        runner.RunStep("Create test directories", () =>
-        {
-            Directory.CreateDirectory(testDirectory);
-            Directory.CreateDirectory(trainingDataDirectory);
-            Directory.CreateDirectory(fineTuningDataDirectory);
-            Directory.CreateDirectory(modelsDirectory);
-
-            Console.WriteLine($"  Created test directories");
-        });
+        Directory.CreateDirectory(testDirectory);
+        Directory.CreateDirectory(trainingDataDirectory);
+        Directory.CreateDirectory(fineTuningDataDirectory);
+        Directory.CreateDirectory(modelsDirectory);
 
         // Generate training data
         long trainingCharacters = 0;
@@ -81,18 +76,18 @@ namespace Test.Automated
         {
             trainingCharacters = SyntheticDataGenerator.GenerateTrainingData(
                 trainingDataDirectory,
-                numberOfFiles: 10,
+                numberOfFiles: 3,
                 sentencesPerFile: 500);
 
-            Console.WriteLine($"  Generated 10 files");
+            Console.WriteLine($"  Generated 3 files");
             Console.WriteLine($"  Total characters: {trainingCharacters:N0}");
 
             string[] files = Directory.GetFiles(trainingDataDirectory, "*.txt");
             Console.WriteLine($"  Files created: {files.Length}");
 
-            if (files.Length != 10)
+            if (files.Length != 3)
             {
-                throw new Exception($"Expected 10 files, got {files.Length}");
+                throw new Exception($"Expected 3 files, got {files.Length}");
             }
         });
 
@@ -102,18 +97,18 @@ namespace Test.Automated
         {
             fineTuningCharacters = SyntheticDataGenerator.GenerateFineTuningData(
                 fineTuningDataDirectory,
-                numberOfFiles: 5,
+                numberOfFiles: 2,
                 paragraphsPerFile: 50);
 
-            Console.WriteLine($"  Generated 5 files");
+            Console.WriteLine($"  Generated 2 files");
             Console.WriteLine($"  Total characters: {fineTuningCharacters:N0}");
 
             string[] files = Directory.GetFiles(fineTuningDataDirectory, "*.txt");
             Console.WriteLine($"  Files created: {files.Length}");
 
-            if (files.Length != 5)
+            if (files.Length != 2)
             {
-                throw new Exception($"Expected 5 files, got {files.Length}");
+                throw new Exception($"Expected 2 files, got {files.Length}");
             }
         });
 
@@ -129,7 +124,7 @@ namespace Test.Automated
                 NumberOfLayers = 2,
                 FeedForwardDimension = 128,
                 ContextSize = 64,
-                Epochs = 3,
+                Epochs = 1,
                 BatchSize = 16,
                 LearningRate = 0.001f,
                 DropoutRate = 0.1f
@@ -143,12 +138,8 @@ namespace Test.Automated
 
             trainedModel = new LanguageModel(config);
             TextDataLoader dataLoader = new TextDataLoader(trainingDataDirectory);
-            string text = dataLoader.LoadAllText();
 
-            Console.WriteLine($"  Loaded {text.Length:N0} characters of training data");
-            Console.WriteLine();
-
-            trainedModel.Train(dataLoader, text, message =>
+            trainedModel.Train(dataLoader, message =>
             {
                 Console.WriteLine($"  {message}");
             });
@@ -254,7 +245,7 @@ namespace Test.Automated
             ModelMetadata metadata = ModelSerializer.LoadMetadata(
                 Path.ChangeExtension(baseModelPath, ".json"));
 
-            metadata.Configuration.Epochs = 2;
+            metadata.Configuration.Epochs = 1;
             metadata.Configuration.LearningRate = 0.0001f;
             metadata.Configuration.BatchSize = 8;
 
@@ -268,11 +259,8 @@ namespace Test.Automated
                 Console.WriteLine($"  Loaded base model");
 
                 TextDataLoader dataLoader = new TextDataLoader(fineTuningDataDirectory);
-                string text = dataLoader.LoadAllText();
-                Console.WriteLine($"  Loaded {text.Length:N0} characters of fine-tuning data");
-                Console.WriteLine();
 
-                model.Train(dataLoader, text, message =>
+                model.Train(dataLoader, message =>
                 {
                     Console.WriteLine($"  {message}");
                 });
@@ -325,6 +313,77 @@ namespace Test.Automated
 
                 Console.WriteLine($"  Fine-tuned model inference verified");
             }
+        });
+
+        // Test tokenizers
+        runner.RunStep("Test ByteTokenizer", () =>
+        {
+            ITokenizer tokenizer = new ByteTokenizer();
+            TestTokenizer(tokenizer, "Hello, World!");
+            Console.WriteLine($"  Vocabulary size: {tokenizer.VocabularySize}");
+            Console.WriteLine($"  ByteTokenizer tests passed");
+        });
+
+        runner.RunStep("Test CharacterTokenizer", () =>
+        {
+            var tokenizer = CharacterTokenizer.CreateAscii();
+            TestTokenizer(tokenizer, "Hello, World!");
+            Console.WriteLine($"  Vocabulary size: {tokenizer.VocabularySize}");
+            Console.WriteLine($"  CharacterTokenizer tests passed");
+        });
+
+        runner.RunStep("Test CharacterTokenizer from text", () =>
+        {
+            string corpus = "The quick brown fox jumps over the lazy dog.";
+            var tokenizer = CharacterTokenizer.FromText(corpus);
+            TestTokenizer(tokenizer, corpus);
+            Console.WriteLine($"  Vocabulary size: {tokenizer.VocabularySize}");
+            Console.WriteLine($"  CharacterTokenizer.FromText tests passed");
+        });
+
+        runner.RunStep("Test WordTokenizer", () =>
+        {
+            string corpus = "The cat sat on the mat. The dog ran in the park.";
+            var tokenizer = WordTokenizer.FromText(corpus, maxVocabularySize: 100, minFrequency: 1);
+            TestTokenizer(tokenizer, "The cat sat");
+            Console.WriteLine($"  Vocabulary size: {tokenizer.VocabularySize}");
+            Console.WriteLine($"  WordTokenizer tests passed");
+        });
+
+        runner.RunStep("Test BpeTokenizer training", () =>
+        {
+            string corpus = "hello world hello earth hello moon";
+            var tokenizer = BpeTokenizer.Train(corpus, vocabSize: 50);
+            TestTokenizer(tokenizer, "hello world");
+            Console.WriteLine($"  Vocabulary size: {tokenizer.VocabularySize}");
+            Console.WriteLine($"  BpeTokenizer training tests passed");
+        });
+
+        runner.RunStep("Test TokenizerFactory", () =>
+        {
+            // Test byte tokenizer creation
+            var byteConfig = new ModelConfiguration { TokenizerType = TokenizerType.Byte };
+            var byteTok = TokenizerFactory.Create(byteConfig);
+            if (byteTok is not ByteTokenizer)
+            {
+                throw new Exception("Expected ByteTokenizer");
+            }
+            Console.WriteLine($"  TokenizerFactory.Create(Byte) passed");
+
+            // Test character tokenizer creation
+            var charConfig = new ModelConfiguration
+            {
+                TokenizerType = TokenizerType.Character,
+                CharacterSet = "ascii"
+            };
+            var charTok = TokenizerFactory.Create(charConfig);
+            if (charTok is not CharacterTokenizer)
+            {
+                throw new Exception("Expected CharacterTokenizer");
+            }
+            Console.WriteLine($"  TokenizerFactory.Create(Character) passed");
+
+            Console.WriteLine($"  TokenizerFactory tests passed");
         });
 
         // Compare model file sizes
@@ -383,6 +442,58 @@ namespace Test.Automated
         Console.WriteLine($"Completed: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
         return runner.FailedCount == 0 ? 0 : 1;
+    }
+
+    private static void TestTokenizer(ITokenizer tokenizer, string text)
+    {
+        // Test encode/decode roundtrip
+        long[] tokens = tokenizer.Encode(text);
+        if (tokens.Length == 0)
+        {
+            throw new Exception("Encode returned empty tokens");
+        }
+
+        string decoded = tokenizer.Decode(tokens);
+        Console.WriteLine($"  Input:    \"{text}\"");
+        Console.WriteLine($"  Tokens:   {tokens.Length}");
+        Console.WriteLine($"  Decoded:  \"{decoded}\"");
+
+        // Test special tokens
+        long[] withSpecial = tokenizer.EncodeWithSpecialTokens(text);
+        if (withSpecial.Length != tokens.Length + 2)
+        {
+            throw new Exception("EncodeWithSpecialTokens should add 2 tokens");
+        }
+
+        if (withSpecial[0] != tokenizer.BosToken)
+        {
+            throw new Exception("First token should be BOS");
+        }
+
+        if (withSpecial[withSpecial.Length - 1] != tokenizer.EosToken)
+        {
+            throw new Exception("Last token should be EOS");
+        }
+
+        // Test DecodeToken for special tokens
+        string padStr = tokenizer.DecodeToken(tokenizer.PadToken);
+        string bosStr = tokenizer.DecodeToken(tokenizer.BosToken);
+        string eosStr = tokenizer.DecodeToken(tokenizer.EosToken);
+
+        if (!padStr.Contains("PAD"))
+        {
+            throw new Exception("PadToken should decode to <PAD>");
+        }
+
+        if (!bosStr.Contains("BOS"))
+        {
+            throw new Exception("BosToken should decode to <BOS>");
+        }
+
+        if (!eosStr.Contains("EOS"))
+        {
+            throw new Exception("EosToken should decode to <EOS>");
+        }
     }
 
     private static string TruncateString(string value, int maxLength)

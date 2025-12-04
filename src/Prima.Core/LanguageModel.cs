@@ -6,6 +6,7 @@ namespace Prima.Core
     using System.Text;
     using TorchSharp;
     using static TorchSharp.torch;
+    using FileInfo = System.IO.FileInfo;
 
     /// <summary>
     /// A GPT-style language model using TorchSharp for text generation.
@@ -13,7 +14,7 @@ namespace Prima.Core
     public class LanguageModel : IDisposable
     {
         private readonly ModelConfiguration _configuration;
-        private readonly Tokenizer _tokenizer;
+        private readonly ITokenizer _tokenizer;
         private TransformerModel? _model;
         private bool _disposed;
 
@@ -25,7 +26,7 @@ namespace Prima.Core
         /// <summary>
         /// Gets the tokenizer used by this model.
         /// </summary>
-        public Tokenizer Tokenizer => _tokenizer;
+        public ITokenizer Tokenizer => _tokenizer;
 
         /// <summary>
         /// Gets a value indicating whether the model has been initialized.
@@ -37,9 +38,19 @@ namespace Prima.Core
         /// </summary>
         /// <param name="configuration">The model configuration.</param>
         public LanguageModel(ModelConfiguration configuration)
+            : this(configuration, TokenizerFactory.Create(configuration))
+        {
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the LanguageModel class with an explicit tokenizer.
+        /// </summary>
+        /// <param name="configuration">The model configuration.</param>
+        /// <param name="tokenizer">The tokenizer to use.</param>
+        public LanguageModel(ModelConfiguration configuration, ITokenizer tokenizer)
         {
             _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-            _tokenizer = new Tokenizer();
+            _tokenizer = tokenizer ?? throw new ArgumentNullException(nameof(tokenizer));
             _configuration.VocabularySize = _tokenizer.VocabularySize;
         }
 
@@ -48,16 +59,15 @@ namespace Prima.Core
         /// </summary>
         public void Initialize()
         {
-            _model = new TransformerModel(_configuration);
+            _model = new TransformerModel(_configuration, _tokenizer.EosToken);
         }
 
         /// <summary>
-        /// Trains the model using the provided training data.
+        /// Trains the model using the provided training data, processing files sequentially.
         /// </summary>
         /// <param name="dataLoader">The data loader for training data.</param>
-        /// <param name="text">The training text.</param>
         /// <param name="progressCallback">Optional callback for reporting training progress.</param>
-        public void Train(TextDataLoader dataLoader, string text, Action<string>? progressCallback = null)
+        public void Train(TextDataLoader dataLoader, Action<string>? progressCallback = null)
         {
             if (_model == null)
             {
@@ -70,12 +80,10 @@ namespace Prima.Core
             progressCallback?.Invoke($"  Number of heads: {_configuration.NumberOfHeads}");
             progressCallback?.Invoke($"  Number of layers: {_configuration.NumberOfLayers}");
             progressCallback?.Invoke($"  Context size: {_configuration.ContextSize}");
+            progressCallback?.Invoke("");
 
-            int totalSequences = dataLoader.GetSequenceCount(text, _tokenizer, _configuration.ContextSize);
-            int batchesPerEpoch = (totalSequences + _configuration.BatchSize - 1) / _configuration.BatchSize;
-
-            progressCallback?.Invoke($"  Total sequences: {totalSequences}");
-            progressCallback?.Invoke($"  Batches per epoch: {batchesPerEpoch}");
+            FileInfo[] files = dataLoader.GetTextFiles();
+            progressCallback?.Invoke($"Found {files.Length} training file(s)");
             progressCallback?.Invoke("");
 
             optim.Optimizer optimizer = optim.AdamW(_model!.parameters(), lr: _configuration.LearningRate);
@@ -85,54 +93,84 @@ namespace Prima.Core
             for (int epoch = 0; epoch < _configuration.Epochs; epoch++)
             {
                 double epochLoss = 0.0;
-                int batchCount = 0;
+                int totalBatchCount = 0;
 
-                foreach (TrainingBatch batch in dataLoader.CreateTrainingBatches(
-                    text, _tokenizer, _configuration.ContextSize, _configuration.BatchSize))
+                progressCallback?.Invoke($"Epoch {epoch + 1}/{_configuration.Epochs}");
+
+                for (int fileIndex = 0; fileIndex < files.Length; fileIndex++)
                 {
-                    optimizer.zero_grad();
+                    FileInfo file = files[fileIndex];
+                    string text = dataLoader.LoadFile(file.FullName);
 
-                    // Create tensors from batch data
-                    Tensor inputs = tensor(batch.Inputs, dtype: ScalarType.Int64);
-                    Tensor targets = tensor(batch.Targets, dtype: ScalarType.Int64);
+                    int sequenceCount = dataLoader.GetSequenceCount(text, _tokenizer, _configuration.ContextSize);
+                    if (sequenceCount == 0)
+                    {
+                        progressCallback?.Invoke($"  [{fileIndex + 1}/{files.Length}] {file.Name} - skipped (too short)");
+                        continue;
+                    }
 
-                    // Forward pass
-                    Tensor logits = _model.forward(inputs);
+                    progressCallback?.Invoke($"  [{fileIndex + 1}/{files.Length}] {file.Name} ({file.Length:N0} bytes, {sequenceCount:N0} sequences)");
 
-                    // Reshape for cross-entropy loss
-                    // logits: [batch, seq, vocab] -> [batch * seq, vocab]
-                    // targets: [batch, seq] -> [batch * seq]
-                    long batchSize = logits.shape[0];
-                    long seqLen = logits.shape[1];
-                    long vocabSize = logits.shape[2];
+                    double fileLoss = 0.0;
+                    int fileBatchCount = 0;
 
-                    Tensor logitsFlat = logits.view(batchSize * seqLen, vocabSize);
-                    Tensor targetsFlat = targets.view(batchSize * seqLen);
+                    foreach (TrainingBatch batch in dataLoader.CreateTrainingBatches(
+                        text, _tokenizer, _configuration.ContextSize, _configuration.BatchSize))
+                    {
+                        optimizer.zero_grad();
 
-                    // Compute cross-entropy loss
-                    Tensor loss = nn.functional.cross_entropy(logitsFlat, targetsFlat);
+                        // Create tensors from batch data
+                        Tensor inputs = tensor(batch.Inputs, dtype: ScalarType.Int64);
+                        Tensor targets = tensor(batch.Targets, dtype: ScalarType.Int64);
 
-                    // Backward pass
-                    loss.backward();
-                    optimizer.step();
+                        // Forward pass
+                        Tensor logits = _model.forward(inputs);
 
-                    epochLoss += loss.item<float>();
-                    batchCount++;
+                        // Reshape for cross-entropy loss
+                        // logits: [batch, seq, vocab] -> [batch * seq, vocab]
+                        // targets: [batch, seq] -> [batch * seq]
+                        long batchSize = logits.shape[0];
+                        long seqLen = logits.shape[1];
+                        long vocabSize = logits.shape[2];
 
-                    // Dispose tensors to free memory
-                    inputs.Dispose();
-                    targets.Dispose();
-                    logits.Dispose();
-                    logitsFlat.Dispose();
-                    targetsFlat.Dispose();
-                    loss.Dispose();
+                        Tensor logitsFlat = logits.view(batchSize * seqLen, vocabSize);
+                        Tensor targetsFlat = targets.view(batchSize * seqLen);
+
+                        // Compute cross-entropy loss
+                        Tensor loss = nn.functional.cross_entropy(logitsFlat, targetsFlat);
+
+                        // Backward pass
+                        loss.backward();
+                        optimizer.step();
+
+                        fileLoss += loss.item<float>();
+                        fileBatchCount++;
+
+                        // Dispose tensors to free memory
+                        inputs.Dispose();
+                        targets.Dispose();
+                        logits.Dispose();
+                        logitsFlat.Dispose();
+                        targetsFlat.Dispose();
+                        loss.Dispose();
+                    }
+
+                    epochLoss += fileLoss;
+                    totalBatchCount += fileBatchCount;
+
+                    double avgFileLoss = fileLoss / fileBatchCount;
+                    progressCallback?.Invoke($"       Loss: {avgFileLoss:F4}");
                 }
 
-                double avgLoss = epochLoss / batchCount;
-                progressCallback?.Invoke($"Epoch {epoch + 1}/{_configuration.Epochs} - Loss: {avgLoss:F4}");
+                if (totalBatchCount > 0)
+                {
+                    double avgEpochLoss = epochLoss / totalBatchCount;
+                    progressCallback?.Invoke($"  Epoch {epoch + 1} complete - Average Loss: {avgEpochLoss:F4}");
+                }
+
+                progressCallback?.Invoke("");
             }
 
-            progressCallback?.Invoke("");
             progressCallback?.Invoke("Training complete.");
         }
 

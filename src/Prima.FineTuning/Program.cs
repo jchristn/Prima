@@ -104,12 +104,6 @@ namespace Prima.FineTuning
 
                 TextDataLoader dataLoader = new TextDataLoader(inputDirectory);
 
-                Console.WriteLine();
-                Console.WriteLine("Loading fine-tuning data...");
-                string text = dataLoader.LoadAllText();
-                Console.WriteLine($"Loaded {text.Length:N0} characters of fine-tuning data.");
-                Console.WriteLine();
-
                 using (LanguageModel model = ModelSerializer.CreateModelFromMetadata(metadata))
                 {
                     Console.WriteLine("Loading pre-trained weights...");
@@ -117,7 +111,7 @@ namespace Prima.FineTuning
 
                     Console.WriteLine();
                     Console.WriteLine("Fine-tuning model...");
-                    model.Train(dataLoader, text, message => Console.WriteLine(message));
+                    model.Train(dataLoader, message => Console.WriteLine(message));
 
                     Console.WriteLine();
                     Console.WriteLine("Saving fine-tuned model...");

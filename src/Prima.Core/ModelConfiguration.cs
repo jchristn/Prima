@@ -59,5 +59,26 @@ namespace Prima.Core
         /// Gets or sets the batch size for training.
         /// </summary>
         public int BatchSize { get; set; } = 32;
+
+        /// <summary>
+        /// Gets or sets the tokenizer type to use.
+        /// </summary>
+        public TokenizerType TokenizerType { get; set; } = TokenizerType.Byte;
+
+        /// <summary>
+        /// Gets or sets the path to tokenizer vocabulary file (for Word/BPE).
+        /// </summary>
+        public string? TokenizerVocabularyPath { get; set; }
+
+        /// <summary>
+        /// Gets or sets the path to tokenizer merges file (for BPE).
+        /// </summary>
+        public string? TokenizerMergesPath { get; set; }
+
+        /// <summary>
+        /// Gets or sets the character set for character tokenizer.
+        /// Options: "ascii", "extended", "custom", or a string of characters.
+        /// </summary>
+        public string? CharacterSet { get; set; }
     }
 }

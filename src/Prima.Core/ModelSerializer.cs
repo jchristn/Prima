@@ -29,8 +29,10 @@ namespace Prima.Core
             ModelMetadata metadata = new ModelMetadata
             {
                 Configuration = model.Configuration,
-                Version = "1.0",
-                Architecture = "Transformer"
+                Version = "1.1",
+                Architecture = "Transformer",
+                TokenizerType = model.Tokenizer.Type,
+                Tokenizer = TokenizerFactory.CreateData(model.Tokenizer)
             };
 
             JsonSerializerOptions options = new JsonSerializerOptions
@@ -89,7 +91,8 @@ namespace Prima.Core
                 throw new ArgumentNullException(nameof(metadata));
             }
 
-            return new LanguageModel(metadata.Configuration);
+            ITokenizer tokenizer = TokenizerFactory.Create(metadata);
+            return new LanguageModel(metadata.Configuration, tokenizer);
         }
     }
 }

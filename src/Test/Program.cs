@@ -24,21 +24,24 @@ namespace Test
     {
         Console.CancelKeyPress += (sender, e) =>
         {
-            e.Cancel = true;
-            _runForever = false;
+            // Don't cancel - let the process terminate
             Console.WriteLine();
+            Cleanup();
+            Environment.Exit(0);
         };
 
         Console.WriteLine("Prima Interactive Test Console");
         Console.WriteLine("==============================");
         Console.WriteLine();
-        Console.WriteLine("Type '?' for help.");
+        Console.WriteLine("Type '?' for help, 'q' to quit.");
         Console.WriteLine();
 
         while (_runForever)
         {
-            string userInput = Inputty.GetString("Command [? for help]:", null, false);
+            Console.Write("Command [? for help]: ");
+            string? userInput = Console.ReadLine();
 
+            if (!_runForever) break;
             if (string.IsNullOrWhiteSpace(userInput)) continue;
 
             try
@@ -60,6 +63,8 @@ namespace Test
                 else if (userInput.Equals("reset")) ResetModel();
                 else if (userInput.Equals("gendata")) GenerateTrainingData();
                 else if (userInput.Equals("genfinetune")) GenerateFineTuningData();
+                else if (userInput.Equals("tokenize")) TestTokenization();
+                else if (userInput.Equals("vocab")) ShowVocabulary();
                 else Console.WriteLine("Unknown command. Type '?' for help.");
             }
             catch (Exception ex)
@@ -89,7 +94,8 @@ namespace Test
         Console.WriteLine("  config               Show current model configuration");
         Console.WriteLine("  config <key>=<value> Set a configuration value");
         Console.WriteLine("                       Keys: name, epochs, context, embedding, heads,");
-        Console.WriteLine("                             layers, ff-dim, batch, learning-rate, dropout");
+        Console.WriteLine("                             layers, ff-dim, batch, learning-rate, dropout,");
+        Console.WriteLine("                             tokenizer");
         Console.WriteLine();
         Console.WriteLine("Model Operations:");
         Console.WriteLine("  status               Show model status");
@@ -107,6 +113,10 @@ namespace Test
         Console.WriteLine("Test Data Generation:");
         Console.WriteLine("  gendata              Generate sample training data to a directory");
         Console.WriteLine("  genfinetune          Generate sample fine-tuning data to a directory");
+        Console.WriteLine();
+        Console.WriteLine("Tokenization:");
+        Console.WriteLine("  tokenize             Test tokenization with current tokenizer");
+        Console.WriteLine("  vocab                Show tokenizer vocabulary info");
         Console.WriteLine();
     }
 
@@ -130,6 +140,7 @@ namespace Test
         Console.WriteLine($"  Batch Size:        {_configuration.BatchSize}");
         Console.WriteLine($"  Learning Rate:     {_configuration.LearningRate}");
         Console.WriteLine($"  Dropout Rate:      {_configuration.DropoutRate}");
+        Console.WriteLine($"  Tokenizer:         {_configuration.TokenizerType}");
         Console.WriteLine();
     }
 
@@ -223,9 +234,20 @@ namespace Test
                 }
                 else Console.WriteLine("Invalid float value for dropout.");
                 break;
+            case "tokenizer":
+                if (Enum.TryParse<TokenizerType>(value, true, out var tokType))
+                {
+                    _configuration.TokenizerType = tokType;
+                    Console.WriteLine($"Tokenizer type set to: {tokType}");
+                }
+                else
+                {
+                    Console.WriteLine("Invalid tokenizer type. Options: Byte, Character, Word, Bpe");
+                }
+                break;
             default:
                 Console.WriteLine($"Unknown configuration key: {key}");
-                Console.WriteLine("Valid keys: name, epochs, context, embedding, heads, layers, ff-dim, batch, learning-rate, dropout");
+                Console.WriteLine("Valid keys: name, epochs, context, embedding, heads, layers, ff-dim, batch, learning-rate, dropout, tokenizer");
                 break;
         }
     }
@@ -286,28 +308,10 @@ namespace Test
         Console.WriteLine("Starting training...");
         Console.WriteLine();
 
-        // List files being used for training
-        string[] trainingFiles = Directory.GetFiles(dataDirectory, "*.txt");
-        if (trainingFiles.Length == 0)
-        {
-            Console.WriteLine("No .txt files found in the directory.");
-            return;
-        }
-
-        foreach (string file in trainingFiles)
-        {
-            FileInfo fileInfo = new FileInfo(file);
-            Console.WriteLine($"Training using file {fileInfo.Name} ({fileInfo.Length:N0} bytes)");
-        }
-        Console.WriteLine();
-
         TextDataLoader dataLoader = new TextDataLoader(dataDirectory);
-        string text = dataLoader.LoadAllText();
-        Console.WriteLine($"Total: {text.Length:N0} characters of training data.");
-        Console.WriteLine();
 
         _model = new LanguageModel(_configuration);
-        _model.Train(dataLoader, text, message => Console.WriteLine(message));
+        _model.Train(dataLoader, message => Console.WriteLine(message));
 
         Console.WriteLine();
         Console.WriteLine("Saving model...");
@@ -351,11 +355,7 @@ namespace Test
         Console.WriteLine();
 
         TextDataLoader dataLoader = new TextDataLoader(dataDirectory);
-        string text = dataLoader.LoadAllText();
-        Console.WriteLine($"Loaded {text.Length:N0} characters of fine-tuning data.");
-        Console.WriteLine();
-
-        _model.Train(dataLoader, text, message => Console.WriteLine(message));
+        _model.Train(dataLoader, message => Console.WriteLine(message));
 
         Console.WriteLine();
         Console.WriteLine("Fine-tuning complete. Use 'save' to save the model.");
@@ -869,5 +869,87 @@ Answer: Fine-tuning is the process of taking a pre-trained model and training it
 
 ";
         }
+
+    static void TestTokenization()
+    {
+        string? text = Inputty.GetString("Enter text to tokenize:", null, true);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            Console.WriteLine("Operation cancelled.");
+            return;
+        }
+
+        ITokenizer tokenizer = _model?.Tokenizer ?? TokenizerFactory.Create(_configuration);
+
+        Console.WriteLine();
+        Console.WriteLine($"Tokenizer: {tokenizer.Type}");
+        Console.WriteLine($"Vocabulary size: {tokenizer.VocabularySize}");
+        Console.WriteLine();
+
+        long[] tokens = tokenizer.Encode(text);
+        Console.WriteLine($"Input: \"{text}\"");
+        Console.WriteLine($"Token count: {tokens.Length}");
+        Console.WriteLine();
+
+        Console.WriteLine("Tokens:");
+        for (int i = 0; i < tokens.Length; i++)
+        {
+            string decoded = tokenizer.DecodeToken(tokens[i]);
+            Console.WriteLine($"  [{i}] ID={tokens[i],-5} -> \"{decoded}\"");
+        }
+        Console.WriteLine();
+
+        string reconstructed = tokenizer.Decode(tokens);
+        Console.WriteLine($"Reconstructed: \"{reconstructed}\"");
+        Console.WriteLine($"Match: {text == reconstructed}");
+        Console.WriteLine();
+    }
+
+    static void ShowVocabulary()
+    {
+        ITokenizer tokenizer = _model?.Tokenizer ?? TokenizerFactory.Create(_configuration);
+
+        Console.WriteLine();
+        Console.WriteLine($"Tokenizer: {tokenizer.Type}");
+        Console.WriteLine($"Vocabulary size: {tokenizer.VocabularySize}");
+        Console.WriteLine();
+
+        Console.WriteLine("Special tokens:");
+        Console.WriteLine($"  PAD: {tokenizer.PadToken}");
+        Console.WriteLine($"  BOS: {tokenizer.BosToken}");
+        Console.WriteLine($"  EOS: {tokenizer.EosToken}");
+        Console.WriteLine();
+
+        if (tokenizer is CharacterTokenizer charTok)
+        {
+            string vocab = charTok.GetVocabulary();
+            Console.WriteLine($"Character vocabulary ({vocab.Length} chars):");
+            Console.WriteLine($"  {vocab}");
+        }
+        else if (tokenizer is WordTokenizer wordTok)
+        {
+            var vocab = wordTok.GetVocabularyList();
+            Console.WriteLine($"Word vocabulary (first 50 of {vocab.Count}):");
+            for (int i = 0; i < Math.Min(50, vocab.Count); i++)
+            {
+                Console.WriteLine($"  [{i + 4}] {vocab[i]}");
+            }
+        }
+        else if (tokenizer is BpeTokenizer bpeTok)
+        {
+            var vocab = bpeTok.GetVocabularyList();
+            Console.WriteLine($"BPE vocabulary (first 50 of {vocab.Count}):");
+            for (int i = 0; i < Math.Min(50, vocab.Count); i++)
+            {
+                Console.WriteLine($"  [{i}] {vocab[i]}");
+            }
+        }
+        else
+        {
+            Console.WriteLine("Byte tokenizer: 256 byte values + 3 special tokens");
+        }
+
+        Console.WriteLine();
+    }
     }
 }

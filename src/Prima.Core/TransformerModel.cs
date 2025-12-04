@@ -21,13 +21,16 @@ namespace Prima.Core
         private readonly Dropout _dropout;
         private readonly int _contextSize;
         private readonly int _vocabularySize;
+        private readonly int _eosToken;
 
         /// <summary>
         /// Initializes a new instance of the TransformerModel class.
         /// </summary>
         /// <param name="configuration">The model configuration.</param>
-        public TransformerModel(ModelConfiguration configuration) : base("TransformerModel")
+        /// <param name="eosToken">End of sequence token ID (default: 2).</param>
+        public TransformerModel(ModelConfiguration configuration, int eosToken = 2) : base("TransformerModel")
         {
+            _eosToken = eosToken;
             _contextSize = configuration.ContextSize;
             _vocabularySize = configuration.VocabularySize;
 
@@ -114,7 +117,7 @@ namespace Prima.Core
                 for (int i = 0; i < maxNewTokens; i++)
                 {
                     long? nextToken = GenerateNextToken(result, temperature);
-                    if (nextToken == null || nextToken == Tokenizer.EosToken)
+                    if (nextToken == null || nextToken == _eosToken)
                     {
                         break;
                     }
@@ -151,7 +154,7 @@ namespace Prima.Core
                 for (int i = 0; i < maxNewTokens; i++)
                 {
                     long? nextToken = GenerateNextToken(result, temperature);
-                    if (nextToken == null || nextToken == Tokenizer.EosToken)
+                    if (nextToken == null || nextToken == _eosToken)
                     {
                         break;
                     }
