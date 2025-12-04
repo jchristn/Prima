@@ -336,6 +336,53 @@ namespace Prima.Core
         }
 
         /// <summary>
+        /// Gets the internal transformer model for direct access.
+        /// </summary>
+        /// <returns>The transformer model.</returns>
+        /// <exception cref="InvalidOperationException">Thrown if the model has not been initialized.</exception>
+        public TransformerModel GetTransformerModel()
+        {
+            if (_model == null)
+            {
+                throw new InvalidOperationException("Model has not been initialized. Call Initialize() or Train() first.");
+            }
+
+            return _model;
+        }
+
+        /// <summary>
+        /// Exports the model to GGUF format for use with llama.cpp and compatible inference engines.
+        /// </summary>
+        /// <param name="outputPath">The path for the output .gguf file.</param>
+        /// <param name="quantization">The quantization type (default: F16).</param>
+        public void ExportToGguf(string outputPath, Export.GgufConstants.GgmlType quantization = Export.GgufConstants.GgmlType.F16)
+        {
+            if (_model == null)
+            {
+                throw new InvalidOperationException("Model has not been initialized. Call Initialize() or Train() first.");
+            }
+
+            var exporter = new Export.GgufExporter(_model, _configuration, quantization);
+            exporter.Export(outputPath);
+        }
+
+        /// <summary>
+        /// Exports the model to ONNX format.
+        /// </summary>
+        /// <param name="outputPath">The path for the output .onnx file.</param>
+        /// <param name="opsetVersion">The ONNX opset version (default: 14).</param>
+        public void ExportToOnnx(string outputPath, int opsetVersion = 14)
+        {
+            if (_model == null)
+            {
+                throw new InvalidOperationException("Model has not been initialized. Call Initialize() or Train() first.");
+            }
+
+            var exporter = new Export.OnnxExporter(_model, _configuration);
+            exporter.Export(outputPath, opsetVersion);
+        }
+
+        /// <summary>
         /// Disposes the model and releases resources.
         /// </summary>
         public void Dispose()
