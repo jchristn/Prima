@@ -2,6 +2,7 @@ namespace Prima.Core
 {
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics;
     using System.IO;
     using System.Text;
     using TorchSharp;
@@ -113,8 +114,7 @@ namespace Prima.Core
                         continue;
                     }
 
-                    progressCallback?.Invoke($"  [{fileIndex + 1}/{files.Length}] {file.Name} ({file.Length:N0} bytes, {sequenceCount:N0} sequences)");
-
+                    Stopwatch fileStopwatch = Stopwatch.StartNew();
                     double fileLoss = 0.0;
                     int fileBatchCount = 0;
 
@@ -159,11 +159,12 @@ namespace Prima.Core
                         loss.Dispose();
                     }
 
+                    fileStopwatch.Stop();
                     epochLoss += fileLoss;
                     totalBatchCount += fileBatchCount;
 
                     double avgFileLoss = fileLoss / fileBatchCount;
-                    progressCallback?.Invoke($"       Loss: {avgFileLoss:F4}");
+                    progressCallback?.Invoke($"  [{fileIndex + 1}/{files.Length}] {file.Name} | {file.Length:N0} bytes | {sequenceCount:N0} seq | loss: {avgFileLoss:F4} | {fileStopwatch.ElapsedMilliseconds:N0}ms");
                 }
 
                 if (totalBatchCount > 0)
