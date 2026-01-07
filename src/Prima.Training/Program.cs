@@ -153,6 +153,18 @@ namespace Prima.Training
                         _ => throw new ArgumentException($"Unknown device: {value}. Use auto, cuda, or cpu.")
                     };
                 }
+                else if (arg.Equals("--streaming", StringComparison.OrdinalIgnoreCase))
+                {
+                    configuration.UseStreamingBatches = true;
+                }
+                else if (arg.StartsWith("--overlap="))
+                {
+                    string value = arg.Substring("--overlap=".Length);
+                    if (int.TryParse(value, out int overlap))
+                    {
+                        configuration.SlidingWindowOverlap = overlap;
+                    }
+                }
             }
 
             Console.WriteLine($"Model Name: {configuration.ModelName}");
@@ -232,6 +244,10 @@ namespace Prima.Training
             Console.WriteLine("  --vocab=PATH       Vocabulary file path (for word/bpe tokenizers)");
             Console.WriteLine("  --merges=PATH      Merges file path (for bpe tokenizer)");
             Console.WriteLine("  --charset=SET      Character set: ascii, extended, or characters (for character tokenizer)");
+            Console.WriteLine();
+            Console.WriteLine("Batching:");
+            Console.WriteLine("  --streaming        Use streaming batches with a sliding window");
+            Console.WriteLine("  --overlap=N        Sliding window overlap (default: 0)");
             Console.WriteLine();
             Console.WriteLine("Device Selection:");
             Console.WriteLine("  --device=TYPE      Device type: auto, cuda, cpu (default: auto)");

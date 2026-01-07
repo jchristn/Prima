@@ -471,6 +471,41 @@ namespace Test.Automated
             Console.WriteLine($"  TokenizerFactory tests passed");
         });
 
+        runner.RunStep("Test training batches include BOS/EOS", () =>
+        {
+            ITokenizer tokenizer = new ByteTokenizer();
+            string text = "a";
+
+            TextDataLoader loader = new TextDataLoader(trainingDataDirectory);
+            var batch = loader.CreateTrainingBatches(text, tokenizer, contextSize: 2, batchSize: 1).First();
+
+            long bos = tokenizer.BosToken;
+            long eos = tokenizer.EosToken;
+            long aToken = tokenizer.Encode("a")[0];
+
+            if (batch.Inputs[0, 0] != bos)
+            {
+                throw new Exception("Expected BOS at the start of the first input sequence");
+            }
+
+            if (batch.Inputs[0, 1] != aToken)
+            {
+                throw new Exception("Expected tokenized 'a' after BOS in the input sequence");
+            }
+
+            if (batch.Targets[0, 0] != aToken)
+            {
+                throw new Exception("Expected tokenized 'a' at the start of the target sequence");
+            }
+
+            if (batch.Targets[0, 1] != eos)
+            {
+                throw new Exception("Expected EOS at the end of the target sequence");
+            }
+
+            Console.WriteLine("  BOS/EOS training batch coverage passed");
+        });
+
         // Compare model file sizes
         runner.RunStep("Compare model artifacts", () =>
         {

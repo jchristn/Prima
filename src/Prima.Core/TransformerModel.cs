@@ -118,22 +118,31 @@ namespace Prima.Core
         {
             List<long> result = new List<long>(startTokens);
 
+            bool wasTraining = this.training;
             this.eval();
 
-            using (no_grad())
+            try
             {
-                for (int i = 0; i < maxNewTokens; i++)
+                using (no_grad())
                 {
-                    long? nextToken = GenerateNextToken(result, temperature);
-                    if (nextToken == null || nextToken == _eosToken)
+                    for (int i = 0; i < maxNewTokens; i++)
                     {
-                        break;
+                        long? nextToken = GenerateNextToken(result, temperature);
+                        if (nextToken == null || nextToken == _eosToken)
+                        {
+                            break;
+                        }
+                        result.Add(nextToken.Value);
                     }
-                    result.Add(nextToken.Value);
                 }
             }
-
-            this.train();
+            finally
+            {
+                if (wasTraining)
+                {
+                    this.train();
+                }
+            }
 
             return result.ToArray();
         }
@@ -155,23 +164,32 @@ namespace Prima.Core
                 yield return token;
             }
 
+            bool wasTraining = this.training;
             this.eval();
 
-            using (no_grad())
+            try
             {
-                for (int i = 0; i < maxNewTokens; i++)
+                using (no_grad())
                 {
-                    long? nextToken = GenerateNextToken(result, temperature);
-                    if (nextToken == null || nextToken == _eosToken)
+                    for (int i = 0; i < maxNewTokens; i++)
                     {
-                        break;
+                        long? nextToken = GenerateNextToken(result, temperature);
+                        if (nextToken == null || nextToken == _eosToken)
+                        {
+                            break;
+                        }
+                        result.Add(nextToken.Value);
+                        yield return nextToken.Value;
                     }
-                    result.Add(nextToken.Value);
-                    yield return nextToken.Value;
                 }
             }
-
-            this.train();
+            finally
+            {
+                if (wasTraining)
+                {
+                    this.train();
+                }
+            }
         }
 
         /// <summary>

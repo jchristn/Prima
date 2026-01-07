@@ -33,6 +33,18 @@ namespace Prima.Core
             float dropoutRate,
             int contextSize) : base("MultiHeadAttention")
         {
+            if (numHeads <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(numHeads), "Number of heads must be positive.");
+            }
+
+            if (embeddingDim % numHeads != 0)
+            {
+                throw new ArgumentException(
+                    $"Embedding dimension ({embeddingDim}) must be divisible by number of heads ({numHeads}).",
+                    nameof(embeddingDim));
+            }
+
             _numHeads = numHeads;
             _headDim = embeddingDim / numHeads;
             _contextSize = contextSize;

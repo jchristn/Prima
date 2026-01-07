@@ -13,6 +13,9 @@ namespace Prima.Core
     public class BpeTokenizer : ITokenizer
     {
         private const int SpecialTokenCount = 4; // PAD, BOS, EOS, UNK
+        private static readonly Regex DefaultPreTokenizePattern = new Regex(
+            @"'s|'t|'re|'ve|'m|'ll|'d| ?\w+| ?\d+| ?[^\s\w\d]+|\s+(?!\S)|\s+",
+            RegexOptions.Compiled);
 
         private readonly Dictionary<string, int> _tokenToId;
         private readonly Dictionary<int, string> _idToToken;
@@ -61,9 +64,7 @@ namespace Prima.Core
             }
 
             // GPT-2 style pre-tokenization pattern
-            _preTokenizePattern = new Regex(
-                @"'s|'t|'re|'ve|'m|'ll|'d| ?\w+| ?\d+| ?[^\s\w\d]+|\s+(?!\S)|\s+",
-                RegexOptions.Compiled);
+            _preTokenizePattern = DefaultPreTokenizePattern;
 
             VocabularySize = vocabulary.Count;
         }
@@ -98,10 +99,9 @@ namespace Prima.Core
             }
 
             // Pre-tokenize into words
-            var pattern = new Regex(@"\w+|[^\w\s]|\s+", RegexOptions.Compiled);
             var wordFreqs = new Dictionary<string, int>();
 
-            foreach (Match match in pattern.Matches(text))
+            foreach (Match match in DefaultPreTokenizePattern.Matches(text))
             {
                 string word = match.Value;
                 wordFreqs[word] = wordFreqs.GetValueOrDefault(word) + 1;

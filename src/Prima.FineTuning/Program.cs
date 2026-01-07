@@ -40,6 +40,8 @@ namespace Prima.FineTuning
             float learningRate = 0.0001f;
             int batchSize = 16;
             DeviceManager.DevicePreference devicePreference = DeviceManager.DevicePreference.Auto;
+            bool useStreamingBatches = false;
+            int slidingWindowOverlap = 0;
 
             // Parse optional parameters
             for (int i = 3; i < args.Length; i++)
@@ -81,6 +83,18 @@ namespace Prima.FineTuning
                         _ => throw new ArgumentException($"Unknown device: {value}. Use auto, cuda, or cpu.")
                     };
                 }
+                else if (arg.Equals("--streaming", StringComparison.OrdinalIgnoreCase))
+                {
+                    useStreamingBatches = true;
+                }
+                else if (arg.StartsWith("--overlap="))
+                {
+                    string value = arg.Substring("--overlap=".Length);
+                    if (int.TryParse(value, out int overlap))
+                    {
+                        slidingWindowOverlap = overlap;
+                    }
+                }
             }
 
             Console.WriteLine($"Base Model: {modelPath}");
@@ -118,10 +132,12 @@ namespace Prima.FineTuning
                 ModelMetadata metadata = ModelSerializer.LoadMetadata(metadataPath);
 
                 // Override training parameters for fine-tuning
-                metadata.Configuration.Epochs = epochs;
-                metadata.Configuration.LearningRate = learningRate;
-                metadata.Configuration.BatchSize = batchSize;
-                metadata.Configuration.DevicePreference = devicePreference;
+            metadata.Configuration.Epochs = epochs;
+            metadata.Configuration.LearningRate = learningRate;
+            metadata.Configuration.BatchSize = batchSize;
+            metadata.Configuration.DevicePreference = devicePreference;
+            metadata.Configuration.UseStreamingBatches = useStreamingBatches;
+            metadata.Configuration.SlidingWindowOverlap = slidingWindowOverlap;
 
                 Console.WriteLine($"Model: {metadata.Configuration.ModelName}");
                 Console.WriteLine($"Architecture: {metadata.Architecture}");
@@ -186,6 +202,8 @@ namespace Prima.FineTuning
             Console.WriteLine("  --learning-rate=F  Learning rate (default: 0.0001)");
             Console.WriteLine("  --batch=N          Batch size (default: 16)");
             Console.WriteLine("  --device=TYPE      Device type: auto, cuda, cpu (default: auto)");
+            Console.WriteLine("  --streaming        Use streaming batches with a sliding window");
+            Console.WriteLine("  --overlap=N        Sliding window overlap (default: 0)");
             Console.WriteLine("  --device-info      Display hardware/device information and exit");
             Console.WriteLine();
             Console.WriteLine("Example:");

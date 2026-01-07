@@ -97,7 +97,7 @@ namespace Prima.Core
             int contextSize,
             int batchSize)
         {
-            long[] allTokens = tokenizer.Encode(text);
+            long[] allTokens = tokenizer.EncodeWithSpecialTokens(text);
 
             if (allTokens.Length <= contextSize)
             {
@@ -151,6 +151,65 @@ namespace Prima.Core
         }
 
         /// <summary>
+        /// Creates training batches using a sliding window with configurable overlap.
+        /// </summary>
+        /// <param name="text">The source text.</param>
+        /// <param name="tokenizer">The tokenizer to use.</param>
+        /// <param name="contextSize">The context window size.</param>
+        /// <param name="batchSize">The batch size.</param>
+        /// <param name="overlap">Number of tokens shared between consecutive windows.</param>
+        /// <returns>An enumerable of training batches (input tokens, target tokens).</returns>
+        public IEnumerable<TrainingBatch> CreateStreamingTrainingBatches(
+            string text,
+            ITokenizer tokenizer,
+            int contextSize,
+            int batchSize,
+            int overlap)
+        {
+            if (overlap < 0 || overlap >= contextSize)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(overlap),
+                    $"Overlap must be between 0 and {contextSize - 1}.");
+            }
+
+            long[] allTokens = tokenizer.EncodeWithSpecialTokens(text);
+
+            if (allTokens.Length <= contextSize)
+            {
+                yield break;
+            }
+
+            int stride = contextSize - overlap;
+            int maxStart = allTokens.Length - contextSize - 1;
+            if (maxStart < 0)
+            {
+                yield break;
+            }
+
+            int totalSequences = (maxStart / stride) + 1;
+
+            for (int sequenceIndex = 0; sequenceIndex < totalSequences; sequenceIndex += batchSize)
+            {
+                int currentBatchSize = Math.Min(batchSize, totalSequences - sequenceIndex);
+                long[,] batchInputs = new long[currentBatchSize, contextSize];
+                long[,] batchTargets = new long[currentBatchSize, contextSize];
+
+                for (int i = 0; i < currentBatchSize; i++)
+                {
+                    int start = (sequenceIndex + i) * stride;
+                    for (int j = 0; j < contextSize; j++)
+                    {
+                        batchInputs[i, j] = allTokens[start + j];
+                        batchTargets[i, j] = allTokens[start + j + 1];
+                    }
+                }
+
+                yield return new TrainingBatch(batchInputs, batchTargets);
+            }
+        }
+
+        /// <summary>
         /// Gets the total number of sequences that can be created from the text.
         /// </summary>
         /// <param name="text">The source text.</param>
@@ -159,8 +218,41 @@ namespace Prima.Core
         /// <returns>The number of training sequences.</returns>
         public int GetSequenceCount(string text, ITokenizer tokenizer, int contextSize)
         {
-            long[] tokens = tokenizer.Encode(text);
-            return Math.Max(0, tokens.Length - contextSize);
+            return GetSequenceCount(text, tokenizer, contextSize, overlap: 0);
+        }
+
+        /// <summary>
+        /// Gets the total number of sequences that can be created from the text
+        /// using a sliding window with overlap.
+        /// </summary>
+        /// <param name="text">The source text.</param>
+        /// <param name="tokenizer">The tokenizer to use.</param>
+        /// <param name="contextSize">The context window size.</param>
+        /// <param name="overlap">Number of tokens shared between consecutive windows.</param>
+        /// <returns>The number of training sequences.</returns>
+        public int GetSequenceCount(string text, ITokenizer tokenizer, int contextSize, int overlap)
+        {
+            if (overlap < 0 || overlap >= contextSize)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(overlap),
+                    $"Overlap must be between 0 and {contextSize - 1}.");
+            }
+
+            long[] tokens = tokenizer.EncodeWithSpecialTokens(text);
+            if (tokens.Length <= contextSize)
+            {
+                return 0;
+            }
+
+            int stride = contextSize - overlap;
+            int maxStart = tokens.Length - contextSize - 1;
+            if (maxStart < 0)
+            {
+                return 0;
+            }
+
+            return (maxStart / stride) + 1;
         }
     }
 }

@@ -91,6 +91,24 @@ namespace Prima.Core
                     return false;
                 }
 
+                long minMemoryBytes = (long)minMemoryMb * 1024 * 1024;
+                long totalMemoryBytes = GetCudaTotalMemoryBytes();
+
+                if (totalMemoryBytes > 0 && totalMemoryBytes < minMemoryBytes)
+                {
+                    if (preference == DevicePreference.Cuda)
+                    {
+                        throw new InvalidOperationException(
+                            $"CUDA was explicitly requested but GPU memory ({totalMemoryBytes / (1024 * 1024)} MB) " +
+                            $"is below the minimum required ({minMemoryMb} MB).");
+                    }
+
+                    SetCpuDevice(
+                        $"GPU memory below minimum ({totalMemoryBytes / (1024 * 1024)} MB < {minMemoryMb} MB)");
+                    _initialized = true;
+                    return false;
+                }
+
                 // CUDA is available - verify it works
                 try
                 {
@@ -101,7 +119,16 @@ namespace Prima.Core
                     // GPU is good to use
                     CurrentDevice = CUDA;
                     int deviceCount = cuda.device_count();
-                    DeviceDescription = $"CUDA GPU (Device 0 of {deviceCount})";
+                    if (totalMemoryBytes > 0)
+                    {
+                        GpuMemoryBytes = totalMemoryBytes;
+                        DeviceDescription = $"CUDA GPU (Device 0 of {deviceCount}, {totalMemoryBytes / (1024 * 1024)} MB)";
+                    }
+                    else
+                    {
+                        DeviceDescription = $"CUDA GPU (Device 0 of {deviceCount})";
+                        GpuMemoryBytes = 0;
+                    }
                     _initialized = true;
                     return true;
                 }
@@ -119,6 +146,55 @@ namespace Prima.Core
             CurrentDevice = CPU;
             DeviceDescription = $"CPU (Reason: {reason})";
             GpuMemoryBytes = 0;
+        }
+
+        private static long GetCudaTotalMemoryBytes()
+        {
+            try
+            {
+                var startInfo = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "nvidia-smi",
+                    Arguments = "--query-gpu=memory.total --format=csv,noheader,nounits",
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+
+                using var process = System.Diagnostics.Process.Start(startInfo);
+                if (process == null)
+                {
+                    return 0;
+                }
+
+                string output = process.StandardOutput.ReadToEnd();
+                process.WaitForExit(2000);
+
+                if (process.ExitCode != 0)
+                {
+                    return 0;
+                }
+
+                string line = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                    .FirstOrDefault();
+
+                if (string.IsNullOrWhiteSpace(line))
+                {
+                    return 0;
+                }
+
+                if (long.TryParse(line.Trim(), out long memoryMb))
+                {
+                    return memoryMb * 1024 * 1024;
+                }
+
+                return 0;
+            }
+            catch
+            {
+                return 0;
+            }
         }
 
         /// <summary>

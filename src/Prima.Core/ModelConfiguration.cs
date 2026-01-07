@@ -61,6 +61,17 @@ namespace Prima.Core
         public int BatchSize { get; set; } = 32;
 
         /// <summary>
+        /// Gets or sets whether to use streaming batches with a sliding window.
+        /// </summary>
+        public bool UseStreamingBatches { get; set; } = false;
+
+        /// <summary>
+        /// Gets or sets the overlap between consecutive sliding windows.
+        /// Must be less than ContextSize.
+        /// </summary>
+        public int SlidingWindowOverlap { get; set; } = 0;
+
+        /// <summary>
         /// Gets or sets the tokenizer type to use.
         /// </summary>
         public TokenizerType TokenizerType { get; set; } = TokenizerType.Byte;

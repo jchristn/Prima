@@ -107,7 +107,10 @@ namespace Prima.Core
                     FileInfo file = files[fileIndex];
                     string text = dataLoader.LoadFile(file.FullName);
 
-                    int sequenceCount = dataLoader.GetSequenceCount(text, _tokenizer, _configuration.ContextSize);
+                    int sequenceCount = _configuration.UseStreamingBatches
+                        ? dataLoader.GetSequenceCount(
+                            text, _tokenizer, _configuration.ContextSize, _configuration.SlidingWindowOverlap)
+                        : dataLoader.GetSequenceCount(text, _tokenizer, _configuration.ContextSize);
                     if (sequenceCount == 0)
                     {
                         progressCallback?.Invoke($"  [{fileIndex + 1}/{files.Length}] {file.Name} - skipped (too short)");
@@ -118,8 +121,20 @@ namespace Prima.Core
                     double fileLoss = 0.0;
                     int fileBatchCount = 0;
 
-                    foreach (TrainingBatch batch in dataLoader.CreateTrainingBatches(
-                        text, _tokenizer, _configuration.ContextSize, _configuration.BatchSize))
+                    IEnumerable<TrainingBatch> batches = _configuration.UseStreamingBatches
+                        ? dataLoader.CreateStreamingTrainingBatches(
+                            text,
+                            _tokenizer,
+                            _configuration.ContextSize,
+                            _configuration.BatchSize,
+                            _configuration.SlidingWindowOverlap)
+                        : dataLoader.CreateTrainingBatches(
+                            text,
+                            _tokenizer,
+                            _configuration.ContextSize,
+                            _configuration.BatchSize);
+
+                    foreach (TrainingBatch batch in batches)
                     {
                         optimizer.zero_grad();
 
