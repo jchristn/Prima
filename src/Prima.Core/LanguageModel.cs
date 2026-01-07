@@ -195,6 +195,145 @@ namespace Prima.Core
         }
 
         /// <summary>
+        /// Trains the model using structured JSONL records.
+        /// </summary>
+        /// <param name="dataLoader">The structured data loader.</param>
+        /// <param name="options">Structured training options.</param>
+        /// <param name="progressCallback">Optional callback for reporting training progress.</param>
+        public void Train(
+            StructuredDataLoader dataLoader,
+            StructuredTrainingOptions options,
+            Action<string>? progressCallback = null)
+        {
+            if (dataLoader == null)
+            {
+                throw new ArgumentNullException(nameof(dataLoader));
+            }
+
+            if (options == null)
+            {
+                throw new ArgumentNullException(nameof(options));
+            }
+
+            if (_model == null)
+            {
+                Initialize();
+            }
+
+            progressCallback?.Invoke($"Initializing training for '{_configuration.ModelName}'...");
+            progressCallback?.Invoke($"  Device: {DeviceManager.DeviceDescription}");
+            progressCallback?.Invoke($"  Vocabulary size: {_configuration.VocabularySize}");
+            progressCallback?.Invoke($"  Embedding dimension: {_configuration.EmbeddingDimension}");
+            progressCallback?.Invoke($"  Number of heads: {_configuration.NumberOfHeads}");
+            progressCallback?.Invoke($"  Number of layers: {_configuration.NumberOfLayers}");
+            progressCallback?.Invoke($"  Context size: {_configuration.ContextSize}");
+            progressCallback?.Invoke($"  Structured split: {options.Split ?? "all"}");
+            progressCallback?.Invoke("");
+
+            int recordCount = dataLoader.GetRecordCount(options.Split);
+            progressCallback?.Invoke($"Found {recordCount} record(s)");
+            progressCallback?.Invoke("");
+
+            optim.Optimizer optimizer = optim.AdamW(_model!.parameters(), lr: _configuration.LearningRate);
+
+            _model.train();
+
+            for (int epoch = 0; epoch < _configuration.Epochs; epoch++)
+            {
+                double epochLoss = 0.0;
+                int totalBatchCount = 0;
+
+                progressCallback?.Invoke($"Epoch {epoch + 1}/{_configuration.Epochs}");
+
+                int recordIndex = 0;
+                foreach (StructuredRecord record in dataLoader.EnumerateRecords(options.Split))
+                {
+                    string recordName = record.Id ?? record.Source ?? $"record {recordIndex + 1}";
+                    int sequenceCount = dataLoader.GetSequenceCount(
+                        record,
+                        options,
+                        _tokenizer,
+                        _configuration.ContextSize,
+                        _configuration.UseStreamingBatches,
+                        _configuration.SlidingWindowOverlap);
+
+                    if (sequenceCount == 0)
+                    {
+                        progressCallback?.Invoke(
+                            $"  [{recordIndex + 1}/{recordCount}] {recordName} - skipped (too short)");
+                        recordIndex++;
+                        continue;
+                    }
+
+                    Stopwatch recordStopwatch = Stopwatch.StartNew();
+                    double recordLoss = 0.0;
+                    int recordBatchCount = 0;
+
+                    IEnumerable<TrainingBatch> batches = dataLoader.CreateTrainingBatchesForRecord(
+                        record,
+                        options,
+                        _tokenizer,
+                        _configuration.ContextSize,
+                        _configuration.BatchSize,
+                        _configuration.UseStreamingBatches,
+                        _configuration.SlidingWindowOverlap);
+
+                    foreach (TrainingBatch batch in batches)
+                    {
+                        optimizer.zero_grad();
+
+                        Tensor inputs = tensor(batch.Inputs, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
+                        Tensor targets = tensor(batch.Targets, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
+
+                        Tensor logits = _model.forward(inputs);
+
+                        long batchSize = logits.shape[0];
+                        long seqLen = logits.shape[1];
+                        long vocabSize = logits.shape[2];
+
+                        Tensor logitsFlat = logits.view(batchSize * seqLen, vocabSize);
+                        Tensor targetsFlat = targets.view(batchSize * seqLen);
+
+                        Tensor loss = nn.functional.cross_entropy(logitsFlat, targetsFlat);
+
+                        loss.backward();
+                        optimizer.step();
+
+                        recordLoss += loss.item<float>();
+                        recordBatchCount++;
+
+                        inputs.Dispose();
+                        targets.Dispose();
+                        logits.Dispose();
+                        logitsFlat.Dispose();
+                        targetsFlat.Dispose();
+                        loss.Dispose();
+                    }
+
+                    recordStopwatch.Stop();
+                    epochLoss += recordLoss;
+                    totalBatchCount += recordBatchCount;
+
+                    double avgRecordLoss = recordLoss / recordBatchCount;
+                    progressCallback?.Invoke(
+                        $"  [{recordIndex + 1}/{recordCount}] {recordName} | {sequenceCount:N0} seq | loss: {avgRecordLoss:F4} | {recordStopwatch.ElapsedMilliseconds:N0}ms");
+
+                    recordIndex++;
+                }
+
+                if (totalBatchCount > 0)
+                {
+                    double avgEpochLoss = epochLoss / totalBatchCount;
+                    progressCallback?.Invoke($"  Epoch {epoch + 1} complete - Average Loss: {avgEpochLoss:F4}");
+                }
+
+                progressCallback?.Invoke("");
+            }
+
+            progressCallback?.Invoke("Training complete.");
+        }
+
+        /// <summary>
         /// Generates text based on a prompt.
         /// </summary>
         /// <param name="prompt">The input prompt text.</param>

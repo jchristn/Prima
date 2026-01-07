@@ -41,6 +41,12 @@ namespace Prima.Training
                 ModelName = modelName
             };
 
+            bool useJsonl = false;
+            string? jsonlSplit = "train";
+            bool includeMetadata = true;
+            bool includeFeatures = false;
+            bool includeAnnotations = false;
+
             // Parse optional parameters
             for (int i = 3; i < args.Length; i++)
             {
@@ -165,6 +171,26 @@ namespace Prima.Training
                         configuration.SlidingWindowOverlap = overlap;
                     }
                 }
+                else if (arg.Equals("--jsonl", StringComparison.OrdinalIgnoreCase))
+                {
+                    useJsonl = true;
+                }
+                else if (arg.StartsWith("--jsonl-split="))
+                {
+                    jsonlSplit = arg.Substring("--jsonl-split=".Length);
+                }
+                else if (arg.Equals("--jsonl-no-metadata", StringComparison.OrdinalIgnoreCase))
+                {
+                    includeMetadata = false;
+                }
+                else if (arg.Equals("--jsonl-features", StringComparison.OrdinalIgnoreCase))
+                {
+                    includeFeatures = true;
+                }
+                else if (arg.Equals("--jsonl-annotations", StringComparison.OrdinalIgnoreCase))
+                {
+                    includeAnnotations = true;
+                }
             }
 
             Console.WriteLine($"Model Name: {configuration.ModelName}");
@@ -181,11 +207,26 @@ namespace Prima.Training
 
             try
             {
-                TextDataLoader dataLoader = new TextDataLoader(inputDirectory);
-
                 using (LanguageModel model = new LanguageModel(configuration))
                 {
-                    model.Train(dataLoader, message => Console.WriteLine(message));
+                    if (useJsonl)
+                    {
+                        StructuredDataLoader dataLoader = new StructuredDataLoader(inputDirectory);
+                        StructuredTrainingOptions options = new StructuredTrainingOptions
+                        {
+                            Split = jsonlSplit,
+                            IncludeMetadata = includeMetadata,
+                            IncludeFeatures = includeFeatures,
+                            IncludeAnnotations = includeAnnotations
+                        };
+
+                        model.Train(dataLoader, options, message => Console.WriteLine(message));
+                    }
+                    else
+                    {
+                        TextDataLoader dataLoader = new TextDataLoader(inputDirectory);
+                        model.Train(dataLoader, message => Console.WriteLine(message));
+                    }
 
                     Console.WriteLine();
                     Console.WriteLine("Saving model...");
@@ -248,6 +289,13 @@ namespace Prima.Training
             Console.WriteLine("Batching:");
             Console.WriteLine("  --streaming        Use streaming batches with a sliding window");
             Console.WriteLine("  --overlap=N        Sliding window overlap (default: 0)");
+            Console.WriteLine();
+            Console.WriteLine("JSONL:");
+            Console.WriteLine("  --jsonl            Treat input-directory as JSONL files");
+            Console.WriteLine("  --jsonl-split=S    Split filter (default: train, use empty for all)");
+            Console.WriteLine("  --jsonl-no-metadata  Do not inject metadata lines");
+            Console.WriteLine("  --jsonl-features     Inject feature lines");
+            Console.WriteLine("  --jsonl-annotations  Inject annotation lines");
             Console.WriteLine();
             Console.WriteLine("Device Selection:");
             Console.WriteLine("  --device=TYPE      Device type: auto, cuda, cpu (default: auto)");
