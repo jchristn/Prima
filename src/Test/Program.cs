@@ -311,6 +311,13 @@ namespace Test
             return;
         }
 
+        bool useJsonl = Inputty.GetBoolean("Use JSONL files?", false);
+        StructuredTrainingOptions? structuredOptions = null;
+        if (useJsonl)
+        {
+            structuredOptions = GetStructuredTrainingOptions();
+        }
+
         // Get output model path
         string defaultModelPath = $"./models/{_configuration.ModelName}.bin";
         string? outputPath = Inputty.GetString("Output model path:", defaultModelPath, true);
@@ -344,10 +351,17 @@ namespace Test
         Console.WriteLine($"Starting training with {epochs} epochs at learning rate {learningRate}...");
         Console.WriteLine();
 
-        TextDataLoader dataLoader = new TextDataLoader(dataDirectory);
-
         _model = new LanguageModel(_configuration);
-        _model.Train(dataLoader, message => Console.WriteLine(message));
+        if (useJsonl)
+        {
+            StructuredDataLoader dataLoader = new StructuredDataLoader(dataDirectory);
+            _model.Train(dataLoader, structuredOptions!, message => Console.WriteLine(message));
+        }
+        else
+        {
+            TextDataLoader dataLoader = new TextDataLoader(dataDirectory);
+            _model.Train(dataLoader, message => Console.WriteLine(message));
+        }
 
         Console.WriteLine();
         Console.WriteLine("Saving model...");
@@ -386,6 +400,13 @@ namespace Test
             return;
         }
 
+        bool useJsonl = Inputty.GetBoolean("Use JSONL files?", false);
+        StructuredTrainingOptions? structuredOptions = null;
+        if (useJsonl)
+        {
+            structuredOptions = GetStructuredTrainingOptions();
+        }
+
         // Get fine-tuning parameters (use lower defaults than training)
         int defaultEpochs = Math.Max(1, _model.Configuration.Epochs / 2); // Default to fewer epochs for fine-tuning
         int epochs = Inputty.GetInteger("Number of epochs:", defaultEpochs, true, true);
@@ -401,8 +422,16 @@ namespace Test
         Console.WriteLine($"Starting fine-tuning with {epochs} epochs at learning rate {learningRate}...");
         Console.WriteLine();
 
-        TextDataLoader dataLoader = new TextDataLoader(dataDirectory);
-        _model.Train(dataLoader, message => Console.WriteLine(message));
+        if (useJsonl)
+        {
+            StructuredDataLoader dataLoader = new StructuredDataLoader(dataDirectory);
+            _model.Train(dataLoader, structuredOptions!, message => Console.WriteLine(message));
+        }
+        else
+        {
+            TextDataLoader dataLoader = new TextDataLoader(dataDirectory);
+            _model.Train(dataLoader, message => Console.WriteLine(message));
+        }
 
         Console.WriteLine();
         Console.WriteLine("Fine-tuning complete. Use 'save' to save the model.");
@@ -1043,6 +1072,27 @@ Answer: Fine-tuning is the process of taking a pre-trained model and training it
         Console.WriteLine();
         DeviceManager.PrintDeviceInfo();
         Console.WriteLine();
+    }
+
+    static StructuredTrainingOptions GetStructuredTrainingOptions()
+    {
+        string? split = Inputty.GetString("JSONL split (train/val/test, empty for all):", "train", true);
+        if (string.IsNullOrWhiteSpace(split))
+        {
+            split = null;
+        }
+
+        bool includeMetadata = Inputty.GetBoolean("Include metadata?", true);
+        bool includeFeatures = Inputty.GetBoolean("Include features?", false);
+        bool includeAnnotations = Inputty.GetBoolean("Include annotations?", false);
+
+        return new StructuredTrainingOptions
+        {
+            Split = split,
+            IncludeMetadata = includeMetadata,
+            IncludeFeatures = includeFeatures,
+            IncludeAnnotations = includeAnnotations
+        };
     }
     }
 }

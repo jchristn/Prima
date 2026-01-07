@@ -259,6 +259,23 @@ The fine-tuning data should be:
 - Domain-specific content you want the model to learn
 - Typically smaller than original training data
 
+### JSONL with Metadata/Features (Optional)
+
+If you fine-tune from JSONL, each record can include `metadata`, `features`,
+and `annotations` alongside `text`. Prima injects these as tagged lines
+before the text, for example:
+
+```
+<META:author=Mark Twain>
+<FEAT:language=en>
+<ANN:instruction=Rewrite in a single sentence.>
+Actual text starts here...
+```
+
+This lets the model learn conditional behavior. At inference time, you can
+include the same tags in your prompt to steer outputs toward a specific author,
+style, or task.
+
 ### Step 6: Run Training Loop
 
 **Code**: `Prima.FineTuning/Program.cs:113-114`

@@ -151,6 +151,32 @@ dotnet run --project Prima.Training -- <model-name> <input-directory> <output-pa
 dotnet run --project Prima.Training -- MyGPT ./data ./models/mygpt.bin --epochs=20 --layers=6
 ```
 
+#### JSONL / ND-JSON (Optional)
+
+Prima can train from JSONL (ND-JSON) where each line is a JSON object with `text`
+and optional `metadata`, `features`, and `annotations`. These fields are injected as
+tag lines before the text, which allows conditioning the model later.
+
+Example JSONL line:
+
+```json
+{"id":"doc-001","split":"train","text":"The river was quiet at dusk.","metadata":{"author":"Mark Twain"},"features":{"language":"en"}}
+```
+
+CLI example:
+
+```bash
+dotnet run --project Prima.Training -- MyGPT ./sample/JSONL ./models/mygpt.bin --jsonl --jsonl-features
+```
+
+Prompt conditioning example:
+
+```text
+<META:author=Mark Twain>
+<FEAT:language=en>
+Write a paragraph about a river town.
+```
+
 **Options:**
 | Option | Description | Default |
 |--------|-------------|---------|

@@ -92,6 +92,35 @@ public string LoadFile(string filePath)
 }
 ```
 
+### JSONL with Metadata/Features (Optional)
+
+If you train from JSONL, each record has `text` plus optional `metadata`, `features`,
+and `annotations`. Prima converts these fields into lines that are prepended to the
+record text before tokenization. The lines look like this:
+
+```
+<META:author=Mark Twain>
+<META:source=book>
+<FEAT:language=en>
+<ANN:instruction=Summarize in one sentence.>
+Actual text starts here...
+```
+
+This means metadata and features become part of the token stream. The model learns
+associations between those tags and the following text.
+
+### Using Metadata During Inference
+
+To condition generation, include the same tags in your prompt:
+
+```
+<META:author=Mark Twain>
+<FEAT:language=en>
+Write a paragraph about the Mississippi River.
+```
+
+If you omit tags at inference time, the model behaves like a plain language model.
+
 ---
 
 ## Phase 2: Tokenization

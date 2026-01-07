@@ -23,6 +23,7 @@ namespace Test.Automated
         string testDirectory = Path.Combine(executableDirectory, "TestData");
         string trainingDataDirectory = Path.Combine(testDirectory, "training_data");
         string fineTuningDataDirectory = Path.Combine(testDirectory, "finetune_data");
+        string jsonlDataDirectory = Path.Combine(testDirectory, "jsonl_data");
         string modelsDirectory = Path.Combine(testDirectory, "models");
         string baseModelPath = Path.Combine(modelsDirectory, "base_model.bin");
         string fineTunedModelPath = Path.Combine(modelsDirectory, "finetuned_model.bin");
@@ -153,6 +154,7 @@ namespace Test.Automated
         Directory.CreateDirectory(testDirectory);
         Directory.CreateDirectory(trainingDataDirectory);
         Directory.CreateDirectory(fineTuningDataDirectory);
+        Directory.CreateDirectory(jsonlDataDirectory);
         Directory.CreateDirectory(modelsDirectory);
 
         // Generate training data
@@ -197,6 +199,26 @@ namespace Test.Automated
             }
         });
 
+        runner.RunStep("Generate JSONL training data", () =>
+        {
+            string jsonlPath = Path.Combine(jsonlDataDirectory, "sample.jsonl");
+            string[] lines = new[]
+            {
+                "{\"id\":\"jsonl-001\",\"source\":\"synthetic\",\"split\":\"train\",\"text\":\"The river was quiet at dusk.\",\"metadata\":{\"author\":\"Mark Twain\"},\"features\":{\"language\":\"en\"}}",
+                "{\"id\":\"jsonl-002\",\"source\":\"synthetic\",\"split\":\"train\",\"text\":\"A lantern swayed in the wind.\",\"metadata\":{\"author\":\"Mark Twain\"},\"features\":{\"language\":\"en\"},\"annotations\":{\"instruction\":\"Rewrite as a single sentence.\"}}",
+                "{\"id\":\"jsonl-003\",\"source\":\"synthetic\",\"split\":\"val\",\"text\":\"The raft drifted downstream.\",\"metadata\":{\"author\":\"Mark Twain\"},\"features\":{\"language\":\"en\"}}"
+            };
+
+            File.WriteAllLines(jsonlPath, lines);
+
+            if (!File.Exists(jsonlPath))
+            {
+                throw new Exception("JSONL file was not created");
+            }
+
+            Console.WriteLine($"  JSONL file created: {jsonlPath}");
+        });
+
         // Train a new model
         LanguageModel? trainedModel = null;
         runner.RunStep("Train new transformer model", () =>
@@ -228,6 +250,39 @@ namespace Test.Automated
             {
                 Console.WriteLine($"  {message}");
             });
+        });
+
+        runner.RunStep("Train model from JSONL data", () =>
+        {
+            ModelConfiguration config = new ModelConfiguration
+            {
+                ModelName = "JsonlTestModel",
+                EmbeddingDimension = 32,
+                NumberOfHeads = 2,
+                NumberOfLayers = 1,
+                FeedForwardDimension = 64,
+                ContextSize = 32,
+                Epochs = 1,
+                BatchSize = 4,
+                LearningRate = 0.001f,
+                DropoutRate = 0.1f
+            };
+
+            StructuredTrainingOptions options = new StructuredTrainingOptions
+            {
+                Split = "train",
+                IncludeMetadata = true,
+                IncludeFeatures = true,
+                IncludeAnnotations = true
+            };
+
+            using (LanguageModel jsonlModel = new LanguageModel(config))
+            {
+                StructuredDataLoader jsonlLoader = new StructuredDataLoader(jsonlDataDirectory);
+                jsonlModel.Train(jsonlLoader, options, message => Console.WriteLine($"  {message}"));
+            }
+
+            Console.WriteLine("  JSONL training test passed");
         });
 
         // Save the trained model
