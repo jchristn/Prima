@@ -205,6 +205,21 @@ namespace Prima.Training
             Console.WriteLine($"  CUDA Available: {DeviceManager.IsCudaAvailable}");
             Console.WriteLine();
 
+            ProgressWriter progressWriter = new ProgressWriter();
+            System.Threading.CancellationTokenSource cancelSource = new System.Threading.CancellationTokenSource();
+            Console.CancelKeyPress += (_, e) =>
+            {
+                if (cancelSource.IsCancellationRequested)
+                {
+                    progressWriter.Write("Second Ctrl-C received. Exiting immediately.");
+                    Environment.Exit(1);
+                }
+
+                e.Cancel = true;
+                progressWriter.Write("Cancellation requested. Stopping after the current batch...");
+                cancelSource.Cancel();
+            };
+
             try
             {
                 using (LanguageModel model = new LanguageModel(configuration))
@@ -220,12 +235,12 @@ namespace Prima.Training
                             IncludeAnnotations = includeAnnotations
                         };
 
-                        model.Train(dataLoader, options, message => Console.WriteLine(message));
+                        model.Train(dataLoader, options, progressWriter.Write, cancelSource.Token);
                     }
                     else
                     {
                         TextDataLoader dataLoader = new TextDataLoader(inputDirectory);
-                        model.Train(dataLoader, message => Console.WriteLine(message));
+                        model.Train(dataLoader, progressWriter.Write, cancelSource.Token);
                     }
 
                     Console.WriteLine();
@@ -257,6 +272,57 @@ namespace Prima.Training
                 Console.WriteLine();
                 Console.WriteLine($"Error: {ex.Message}");
                 return 1;
+            }
+        }
+
+        private sealed class ProgressWriter
+        {
+            private int _lastInlineLength;
+
+            public void Write(string message)
+            {
+                if (message == null)
+                {
+                    return;
+                }
+
+                if (message.StartsWith("\r", StringComparison.Ordinal))
+                {
+                    WriteInline(message.Substring(1));
+                    return;
+                }
+
+                if (_lastInlineLength > 0)
+                {
+                    Console.WriteLine();
+                    _lastInlineLength = 0;
+                }
+
+                Console.WriteLine(message);
+            }
+
+            private void WriteInline(string content)
+            {
+                bool endsWithNewline = content.EndsWith("\n", StringComparison.Ordinal);
+                if (endsWithNewline)
+                {
+                    content = content.Substring(0, content.Length - 1);
+                }
+
+                if (content.Length < _lastInlineLength)
+                {
+                    content = content.PadRight(_lastInlineLength);
+                }
+
+                Console.Write("\r");
+                Console.Write(content);
+                _lastInlineLength = content.Length;
+
+                if (endsWithNewline)
+                {
+                    Console.WriteLine();
+                    _lastInlineLength = 0;
+                }
             }
         }
 

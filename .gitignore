@@ -166,6 +166,7 @@ models/
 # Training data (may be large)
 training-data/
 finetune-data/
+training/
 
 # Generated test data
 test-data/
