@@ -46,6 +46,7 @@ namespace Prima.Training
             bool includeMetadata = true;
             bool includeFeatures = false;
             bool includeAnnotations = false;
+            int progressIntervalMs = 1000;
 
             // Parse optional parameters
             for (int i = 3; i < args.Length; i++)
@@ -191,6 +192,22 @@ namespace Prima.Training
                 {
                     includeAnnotations = true;
                 }
+                else if (arg.StartsWith("--progress-interval-ms="))
+                {
+                    string value = arg.Substring("--progress-interval-ms=".Length);
+                    if (int.TryParse(value, out int parsedInterval))
+                    {
+                        progressIntervalMs = parsedInterval;
+                    }
+                }
+                else if (arg.StartsWith("--progress-ms="))
+                {
+                    string value = arg.Substring("--progress-ms=".Length);
+                    if (int.TryParse(value, out int parsedInterval))
+                    {
+                        progressIntervalMs = parsedInterval;
+                    }
+                }
             }
 
             Console.WriteLine($"Model Name: {configuration.ModelName}");
@@ -235,12 +252,21 @@ namespace Prima.Training
                             IncludeAnnotations = includeAnnotations
                         };
 
-                        model.Train(dataLoader, options, progressWriter.Write, cancelSource.Token);
+                        model.Train(
+                            dataLoader,
+                            options,
+                            progressWriter.Write,
+                            cancelSource.Token,
+                            progressIntervalMs: progressIntervalMs);
                     }
                     else
                     {
                         TextDataLoader dataLoader = new TextDataLoader(inputDirectory);
-                        model.Train(dataLoader, progressWriter.Write, cancelSource.Token);
+                        model.Train(
+                            dataLoader,
+                            progressWriter.Write,
+                            cancelSource.Token,
+                            progressIntervalMs: progressIntervalMs);
                     }
 
                     Console.WriteLine();
@@ -362,6 +388,10 @@ namespace Prima.Training
             Console.WriteLine("  --jsonl-no-metadata  Do not inject metadata lines");
             Console.WriteLine("  --jsonl-features     Inject feature lines");
             Console.WriteLine("  --jsonl-annotations  Inject annotation lines");
+            Console.WriteLine();
+            Console.WriteLine("Progress:");
+            Console.WriteLine("  --progress-interval-ms=N  Progress update interval in milliseconds (default: 1000)");
+            Console.WriteLine("  --progress-ms=N           Alias for --progress-interval-ms");
             Console.WriteLine();
             Console.WriteLine("Device Selection:");
             Console.WriteLine("  --device=TYPE      Device type: auto, cuda, cpu (default: auto)");

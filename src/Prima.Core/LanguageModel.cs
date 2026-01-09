@@ -74,26 +74,42 @@ namespace Prima.Core
         public void Train(
             TextDataLoader dataLoader,
             Action<string>? progressCallback = null,
-            System.Threading.CancellationToken cancellationToken = default)
+            System.Threading.CancellationToken cancellationToken = default,
+            int progressIntervalMs = 1000)
         {
             if (_model == null)
             {
                 Initialize();
             }
 
+            object progressLock = new object();
+            Action<string> report = message =>
+            {
+                if (progressCallback == null)
+                {
+                    return;
+                }
+
+                lock (progressLock)
+                {
+                    progressCallback(message);
+                }
+            };
+
+            int progressInterval = Math.Max(100, progressIntervalMs);
             Stopwatch totalStopwatch = Stopwatch.StartNew();
-            progressCallback?.Invoke($"Initializing training for '{_configuration.ModelName}'...");
-            progressCallback?.Invoke($"  Device: {DeviceManager.DeviceDescription}");
-            progressCallback?.Invoke($"  Vocabulary size: {_configuration.VocabularySize}");
-            progressCallback?.Invoke($"  Embedding dimension: {_configuration.EmbeddingDimension}");
-            progressCallback?.Invoke($"  Number of heads: {_configuration.NumberOfHeads}");
-            progressCallback?.Invoke($"  Number of layers: {_configuration.NumberOfLayers}");
-            progressCallback?.Invoke($"  Context size: {_configuration.ContextSize}");
-            progressCallback?.Invoke("");
+            report($"Initializing training for '{_configuration.ModelName}'...");
+            report($"  Device: {DeviceManager.DeviceDescription}");
+            report($"  Vocabulary size: {_configuration.VocabularySize}");
+            report($"  Embedding dimension: {_configuration.EmbeddingDimension}");
+            report($"  Number of heads: {_configuration.NumberOfHeads}");
+            report($"  Number of layers: {_configuration.NumberOfLayers}");
+            report($"  Context size: {_configuration.ContextSize}");
+            report("");
 
             FileInfo[] files = dataLoader.GetTextFiles();
-            progressCallback?.Invoke($"Found {files.Length} training file(s)");
-            progressCallback?.Invoke("");
+            report($"Found {files.Length} training file(s)");
+            report("");
 
             optim.Optimizer optimizer = optim.AdamW(_model!.parameters(), lr: _configuration.LearningRate);
 
@@ -104,13 +120,13 @@ namespace Prima.Core
                 double epochLoss = 0.0;
                 int totalBatchCount = 0;
 
-                progressCallback?.Invoke($"Epoch {epoch + 1}/{_configuration.Epochs}");
+                report($"Epoch {epoch + 1}/{_configuration.Epochs}");
 
                 for (int fileIndex = 0; fileIndex < files.Length; fileIndex++)
                 {
                     if (cancellationToken.IsCancellationRequested)
                     {
-                        progressCallback?.Invoke("Training canceled.");
+                        report("Training canceled.");
                         return;
                     }
 
@@ -123,19 +139,19 @@ namespace Prima.Core
                         : dataLoader.GetSequenceCount(text, _tokenizer, _configuration.ContextSize);
                     if (sequenceCount == 0)
                     {
-                        progressCallback?.Invoke($"  [{fileIndex + 1}/{files.Length}] {file.Name} - skipped (too short)");
+                        report($"  [{fileIndex + 1}/{files.Length}] {file.Name} - skipped (too short)");
                         continue;
                     }
 
                     int totalBatches = GetTotalBatches(sequenceCount, _configuration.BatchSize);
-                    progressCallback?.Invoke(
-                        $"\r  [{fileIndex + 1}/{files.Length}] {file.Name} | {file.Length:N0} bytes | {sequenceCount:N0} seq");
+                    string progressPrefix = $"  [{fileIndex + 1}/{files.Length}] {file.Name} | {file.Length:N0} bytes | {sequenceCount:N0} seq |";
+                    report(
+                        $"\r{progressPrefix} 0/{totalBatches:N0} (0%) | file {FormatElapsed(TimeSpan.Zero)} | run {FormatElapsed(totalStopwatch.Elapsed)}");
 
                     Stopwatch fileStopwatch = Stopwatch.StartNew();
                     double fileLoss = 0.0;
                     int fileBatchCount = 0;
                     int batchIndex = 0;
-                    long lastProgressReportMs = 0;
 
                     IEnumerable<TrainingBatch> batches = _configuration.UseStreamingBatches
                         ? dataLoader.CreateStreamingTrainingBatches(
@@ -150,9 +166,27 @@ namespace Prima.Core
                             _configuration.ContextSize,
                             _configuration.BatchSize);
 
-                    foreach (TrainingBatch batch in batches)
+                    System.Threading.Timer? progressTimer = null;
+                    try
                     {
-                        optimizer.zero_grad();
+                        progressTimer = StartProgressTimer(
+                            report,
+                            progressInterval,
+                            () => batchIndex,
+                            totalBatches,
+                            progressPrefix,
+                            () => fileStopwatch.Elapsed,
+                            () => totalStopwatch.Elapsed);
+
+                        foreach (TrainingBatch batch in batches)
+                        {
+                            if (cancellationToken.IsCancellationRequested)
+                            {
+                                report("Training canceled.");
+                                return;
+                            }
+
+                            optimizer.zero_grad();
 
                         // Create tensors from batch data on the correct device
                         Tensor inputs = tensor(batch.Inputs, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
@@ -178,24 +212,22 @@ namespace Prima.Core
                         loss.backward();
                         optimizer.step();
 
-                        fileLoss += loss.item<float>();
-                        fileBatchCount++;
-                        batchIndex++;
+                            fileLoss += loss.item<float>();
+                            fileBatchCount++;
+                            batchIndex++;
 
-                        // Dispose tensors to free memory
-                        inputs.Dispose();
-                        targets.Dispose();
-                        logits.Dispose();
-                        logitsFlat.Dispose();
-                        targetsFlat.Dispose();
-                        loss.Dispose();
-
-                        if (ShouldReportProgress(fileStopwatch.ElapsedMilliseconds, ref lastProgressReportMs, batchIndex, totalBatches))
-                        {
-                            double percent = Math.Min(1.0, batchIndex / (double)totalBatches);
-                            progressCallback?.Invoke(
-                                $"\r  [{fileIndex + 1}/{files.Length}] {file.Name} {batchIndex:N0}/{totalBatches:N0} ({percent:P0}) | file {FormatElapsed(fileStopwatch.Elapsed)} | total {FormatElapsed(totalStopwatch.Elapsed)}");
+                            // Dispose tensors to free memory
+                            inputs.Dispose();
+                            targets.Dispose();
+                            logits.Dispose();
+                            logitsFlat.Dispose();
+                            targetsFlat.Dispose();
+                            loss.Dispose();
                         }
+                    }
+                    finally
+                    {
+                        progressTimer?.Dispose();
                     }
 
                     fileStopwatch.Stop();
@@ -203,20 +235,20 @@ namespace Prima.Core
                     totalBatchCount += fileBatchCount;
 
                     double avgFileLoss = fileLoss / fileBatchCount;
-                    progressCallback?.Invoke(
-                        $"\r  [{fileIndex + 1}/{files.Length}] {file.Name} {fileBatchCount:N0}/{totalBatches:N0} (100%) | loss: {avgFileLoss:F4} | file {FormatElapsed(fileStopwatch.Elapsed)} | total {FormatElapsed(totalStopwatch.Elapsed)}\n");
+                    report(
+                        $"\r{progressPrefix} {fileBatchCount:N0}/{totalBatches:N0} (100%) | loss: {avgFileLoss:F4} | file {FormatElapsed(fileStopwatch.Elapsed)} | run {FormatElapsed(totalStopwatch.Elapsed)}\n");
                 }
 
                 if (totalBatchCount > 0)
                 {
                     double avgEpochLoss = epochLoss / totalBatchCount;
-                    progressCallback?.Invoke($"  Epoch {epoch + 1} complete - Average Loss: {avgEpochLoss:F4}");
+                    report($"  Epoch {epoch + 1} complete - Average Loss: {avgEpochLoss:F4}");
                 }
 
-                progressCallback?.Invoke("");
+                report("");
             }
 
-            progressCallback?.Invoke("Training complete.");
+            report("Training complete.");
         }
 
         /// <summary>
@@ -229,7 +261,8 @@ namespace Prima.Core
             StructuredDataLoader dataLoader,
             StructuredTrainingOptions options,
             Action<string>? progressCallback = null,
-            System.Threading.CancellationToken cancellationToken = default)
+            System.Threading.CancellationToken cancellationToken = default,
+            int progressIntervalMs = 1000)
         {
             if (dataLoader == null)
             {
@@ -246,20 +279,35 @@ namespace Prima.Core
                 Initialize();
             }
 
+            object progressLock = new object();
+            Action<string> report = message =>
+            {
+                if (progressCallback == null)
+                {
+                    return;
+                }
+
+                lock (progressLock)
+                {
+                    progressCallback(message);
+                }
+            };
+
+            int progressInterval = Math.Max(100, progressIntervalMs);
             Stopwatch totalStopwatch = Stopwatch.StartNew();
-            progressCallback?.Invoke($"Initializing training for '{_configuration.ModelName}'...");
-            progressCallback?.Invoke($"  Device: {DeviceManager.DeviceDescription}");
-            progressCallback?.Invoke($"  Vocabulary size: {_configuration.VocabularySize}");
-            progressCallback?.Invoke($"  Embedding dimension: {_configuration.EmbeddingDimension}");
-            progressCallback?.Invoke($"  Number of heads: {_configuration.NumberOfHeads}");
-            progressCallback?.Invoke($"  Number of layers: {_configuration.NumberOfLayers}");
-            progressCallback?.Invoke($"  Context size: {_configuration.ContextSize}");
-            progressCallback?.Invoke($"  Structured split: {options.Split ?? "all"}");
-            progressCallback?.Invoke("");
+            report($"Initializing training for '{_configuration.ModelName}'...");
+            report($"  Device: {DeviceManager.DeviceDescription}");
+            report($"  Vocabulary size: {_configuration.VocabularySize}");
+            report($"  Embedding dimension: {_configuration.EmbeddingDimension}");
+            report($"  Number of heads: {_configuration.NumberOfHeads}");
+            report($"  Number of layers: {_configuration.NumberOfLayers}");
+            report($"  Context size: {_configuration.ContextSize}");
+            report($"  Structured split: {options.Split ?? "all"}");
+            report("");
 
             int recordCount = dataLoader.GetRecordCount(options.Split);
-            progressCallback?.Invoke($"Found {recordCount} record(s)");
-            progressCallback?.Invoke("");
+            report($"Found {recordCount} record(s)");
+            report("");
 
             optim.Optimizer optimizer = optim.AdamW(_model!.parameters(), lr: _configuration.LearningRate);
 
@@ -269,21 +317,21 @@ namespace Prima.Core
             {
                 if (cancellationToken.IsCancellationRequested)
                 {
-                    progressCallback?.Invoke("Training canceled.");
+                    report("Training canceled.");
                     return;
                 }
 
                 double epochLoss = 0.0;
                 int totalBatchCount = 0;
 
-                progressCallback?.Invoke($"Epoch {epoch + 1}/{_configuration.Epochs}");
+                report($"Epoch {epoch + 1}/{_configuration.Epochs}");
 
                 int recordIndex = 0;
                 foreach (StructuredRecord record in dataLoader.EnumerateRecords(options.Split))
                 {
                     if (cancellationToken.IsCancellationRequested)
                     {
-                        progressCallback?.Invoke("Training canceled.");
+                        report("Training canceled.");
                         return;
                     }
 
@@ -298,21 +346,21 @@ namespace Prima.Core
 
                     if (sequenceCount == 0)
                     {
-                        progressCallback?.Invoke(
+                        report(
                             $"  [{recordIndex + 1}/{recordCount}] {recordName} - skipped (too short)");
                         recordIndex++;
                         continue;
                     }
 
                     int totalBatches = GetTotalBatches(sequenceCount, _configuration.BatchSize);
-                    progressCallback?.Invoke(
-                        $"\r  [{recordIndex + 1}/{recordCount}] {recordName} | {sequenceCount:N0} seq");
+                    string progressPrefix = $"  [{recordIndex + 1}/{recordCount}] {recordName} | {sequenceCount:N0} seq |";
+                    report(
+                        $"\r{progressPrefix} 0/{totalBatches:N0} (0%) | file {FormatElapsed(TimeSpan.Zero)} | run {FormatElapsed(totalStopwatch.Elapsed)}");
 
                     Stopwatch recordStopwatch = Stopwatch.StartNew();
                     double recordLoss = 0.0;
                     int recordBatchCount = 0;
                     int batchIndex = 0;
-                    long lastProgressReportMs = 0;
 
                     IEnumerable<TrainingBatch> batches = dataLoader.CreateTrainingBatchesForRecord(
                         record,
@@ -323,50 +371,60 @@ namespace Prima.Core
                         _configuration.UseStreamingBatches,
                         _configuration.SlidingWindowOverlap);
 
-                    foreach (TrainingBatch batch in batches)
+                    System.Threading.Timer? progressTimer = null;
+                    try
                     {
-                        if (cancellationToken.IsCancellationRequested)
+                        progressTimer = StartProgressTimer(
+                            report,
+                            progressInterval,
+                            () => batchIndex,
+                            totalBatches,
+                            progressPrefix,
+                            () => recordStopwatch.Elapsed,
+                            () => totalStopwatch.Elapsed);
+
+                        foreach (TrainingBatch batch in batches)
                         {
-                            progressCallback?.Invoke("Training canceled.");
-                            return;
+                            if (cancellationToken.IsCancellationRequested)
+                            {
+                                report("Training canceled.");
+                                return;
+                            }
+
+                            optimizer.zero_grad();
+
+                            Tensor inputs = tensor(batch.Inputs, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
+                            Tensor targets = tensor(batch.Targets, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
+
+                            Tensor logits = _model.forward(inputs);
+
+                            long batchSize = logits.shape[0];
+                            long seqLen = logits.shape[1];
+                            long vocabSize = logits.shape[2];
+
+                            Tensor logitsFlat = logits.view(batchSize * seqLen, vocabSize);
+                            Tensor targetsFlat = targets.view(batchSize * seqLen);
+
+                            Tensor loss = nn.functional.cross_entropy(logitsFlat, targetsFlat);
+
+                            loss.backward();
+                            optimizer.step();
+
+                            recordLoss += loss.item<float>();
+                            recordBatchCount++;
+                            batchIndex++;
+
+                            inputs.Dispose();
+                            targets.Dispose();
+                            logits.Dispose();
+                            logitsFlat.Dispose();
+                            targetsFlat.Dispose();
+                            loss.Dispose();
                         }
-
-                        optimizer.zero_grad();
-
-                        Tensor inputs = tensor(batch.Inputs, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
-                        Tensor targets = tensor(batch.Targets, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
-
-                        Tensor logits = _model.forward(inputs);
-
-                        long batchSize = logits.shape[0];
-                        long seqLen = logits.shape[1];
-                        long vocabSize = logits.shape[2];
-
-                        Tensor logitsFlat = logits.view(batchSize * seqLen, vocabSize);
-                        Tensor targetsFlat = targets.view(batchSize * seqLen);
-
-                        Tensor loss = nn.functional.cross_entropy(logitsFlat, targetsFlat);
-
-                        loss.backward();
-                        optimizer.step();
-
-                        recordLoss += loss.item<float>();
-                        recordBatchCount++;
-                        batchIndex++;
-
-                        inputs.Dispose();
-                        targets.Dispose();
-                        logits.Dispose();
-                        logitsFlat.Dispose();
-                        targetsFlat.Dispose();
-                        loss.Dispose();
-
-                        if (ShouldReportProgress(recordStopwatch.ElapsedMilliseconds, ref lastProgressReportMs, batchIndex, totalBatches))
-                        {
-                            double percent = Math.Min(1.0, batchIndex / (double)totalBatches);
-                            progressCallback?.Invoke(
-                                $"\r  [{recordIndex + 1}/{recordCount}] {recordName} {batchIndex:N0}/{totalBatches:N0} ({percent:P0}) | file {FormatElapsed(recordStopwatch.Elapsed)} | total {FormatElapsed(totalStopwatch.Elapsed)}");
-                        }
+                    }
+                    finally
+                    {
+                        progressTimer?.Dispose();
                     }
 
                     recordStopwatch.Stop();
@@ -374,8 +432,8 @@ namespace Prima.Core
                     totalBatchCount += recordBatchCount;
 
                     double avgRecordLoss = recordLoss / recordBatchCount;
-                    progressCallback?.Invoke(
-                        $"\r  [{recordIndex + 1}/{recordCount}] {recordName} {recordBatchCount:N0}/{totalBatches:N0} (100%) | loss: {avgRecordLoss:F4} | file {FormatElapsed(recordStopwatch.Elapsed)} | total {FormatElapsed(totalStopwatch.Elapsed)}\n");
+                    report(
+                        $"\r{progressPrefix} {recordBatchCount:N0}/{totalBatches:N0} (100%) | loss: {avgRecordLoss:F4} | file {FormatElapsed(recordStopwatch.Elapsed)} | run {FormatElapsed(totalStopwatch.Elapsed)}\n");
 
                     recordIndex++;
                 }
@@ -383,13 +441,13 @@ namespace Prima.Core
                 if (totalBatchCount > 0)
                 {
                     double avgEpochLoss = epochLoss / totalBatchCount;
-                    progressCallback?.Invoke($"  Epoch {epoch + 1} complete - Average Loss: {avgEpochLoss:F4}");
+                    report($"  Epoch {epoch + 1} complete - Average Loss: {avgEpochLoss:F4}");
                 }
 
-                progressCallback?.Invoke("");
+                report("");
             }
 
-            progressCallback?.Invoke("Training complete.");
+            report("Training complete.");
         }
 
         private static int GetTotalBatches(int sequenceCount, int batchSize)
@@ -398,21 +456,33 @@ namespace Prima.Core
             return Math.Max(1, (int)Math.Ceiling(sequenceCount / (double)safeBatchSize));
         }
 
-        private static bool ShouldReportProgress(long elapsedMs, ref long lastReportMs, int batchIndex, int totalBatches)
+        private static System.Threading.Timer? StartProgressTimer(
+            Action<string> report,
+            int intervalMs,
+            Func<int> getBatchIndex,
+            int totalBatches,
+            string progressPrefix,
+            Func<TimeSpan> fileElapsed,
+            Func<TimeSpan> runElapsed)
         {
-            if (batchIndex >= totalBatches)
+            if (intervalMs <= 0)
             {
-                lastReportMs = elapsedMs;
-                return true;
+                return null;
             }
 
-            if (elapsedMs - lastReportMs >= 1000)
-            {
-                lastReportMs = elapsedMs;
-                return true;
-            }
-
-            return false;
+            return new System.Threading.Timer(
+                _ =>
+                {
+                    int batchIndex = getBatchIndex();
+                    double percent = totalBatches > 0
+                        ? Math.Min(1.0, batchIndex / (double)totalBatches)
+                        : 1.0;
+                    report(
+                        $"\r{progressPrefix} {batchIndex:N0}/{totalBatches:N0} ({percent:P0}) | file {FormatElapsed(fileElapsed())} | run {FormatElapsed(runElapsed())}");
+                },
+                null,
+                intervalMs,
+                intervalMs);
         }
 
         private static string FormatElapsed(TimeSpan elapsed)
