@@ -17,24 +17,28 @@ public class DialogService : IDialogService
 
     public async Task ShowInfoAsync(string title, string message)
     {
+        if (MainWindow == null) return;
         var box = MessageBoxManager.GetMessageBoxStandard(title, message, ButtonEnum.Ok, Icon.Info);
         await box.ShowWindowDialogAsync(MainWindow);
     }
 
     public async Task ShowWarningAsync(string title, string message)
     {
+        if (MainWindow == null) return;
         var box = MessageBoxManager.GetMessageBoxStandard(title, message, ButtonEnum.Ok, Icon.Warning);
         await box.ShowWindowDialogAsync(MainWindow);
     }
 
     public async Task ShowErrorAsync(string title, string message)
     {
+        if (MainWindow == null) return;
         var box = MessageBoxManager.GetMessageBoxStandard(title, message, ButtonEnum.Ok, Icon.Error);
         await box.ShowWindowDialogAsync(MainWindow);
     }
 
     public async Task<bool> ShowConfirmAsync(string title, string message)
     {
+        if (MainWindow == null) return false;
         var box = MessageBoxManager.GetMessageBoxStandard(title, message, ButtonEnum.YesNo, Icon.Question);
         var result = await box.ShowWindowDialogAsync(MainWindow);
         return result == ButtonResult.Yes;

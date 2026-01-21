@@ -122,7 +122,9 @@ public class ReorderableListBehavior : Behavior<ItemsControl>
         if (point.X < 0 || point.Y < 0) return;
 
         // Start drag operation
+#pragma warning disable CS0618 // DataObject is obsolete
         var data = new DataObject();
+#pragma warning restore CS0618
         data.Set("ReorderItem", _draggedItem);
         data.Set("ReorderIndex", _draggedIndex);
 
@@ -131,7 +133,9 @@ public class ReorderableListBehavior : Behavior<ItemsControl>
             _draggedControl.Classes.Add(DragIndicatorClass);
         }
 
+#pragma warning disable CS0618 // DoDragDrop is obsolete
         var result = await DragDrop.DoDragDrop(e, data, DragDropEffects.Move);
+#pragma warning restore CS0618
 
         if (!string.IsNullOrEmpty(DragIndicatorClass))
         {
@@ -148,7 +152,9 @@ public class ReorderableListBehavior : Behavior<ItemsControl>
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
+#pragma warning disable CS0618 // DragEventArgs.Data is obsolete
         if (!e.Data.Contains("ReorderItem"))
+#pragma warning restore CS0618
         {
             e.DragEffects = DragDropEffects.None;
             return;
@@ -173,9 +179,11 @@ public class ReorderableListBehavior : Behavior<ItemsControl>
     {
         ClearDropTargetClass();
 
+#pragma warning disable CS0618 // DragEventArgs.Data is obsolete
         if (!e.Data.Contains("ReorderItem") || !e.Data.Contains("ReorderIndex")) return;
 
         var fromIndex = (int)e.Data.Get("ReorderIndex")!;
+#pragma warning restore CS0618
 
         // Find drop target index
         var control = e.Source as Control;
