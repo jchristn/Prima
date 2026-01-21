@@ -160,7 +160,7 @@ ehthumbs_vista.db
 
 # Prima-specific
 # Trained models (large binary files)
-models/
+/models/
 *.bin
 
 # Training data (may be large)
