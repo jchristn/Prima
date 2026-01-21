@@ -23,6 +23,7 @@ A from-scratch GPT-style transformer language model implementation in C# using T
   - [Training Pipeline](#training-pipeline)
   - [Generation](#generation)
 - [Configuration](#configuration)
+- [GPU Safety](#gpu-safety)
 - [API Reference](#api-reference)
 - [How It Works Under the Hood](#how-it-works-under-the-hood)
 - [License](#license)
@@ -634,6 +635,72 @@ For larger models, consider these relationships:
 - `FeedForwardDimension` is typically 4× `EmbeddingDimension`
 - More layers = deeper understanding but slower training
 - Larger context = more memory but better long-range dependencies
+
+## GPU Safety
+
+Prima includes comprehensive GPU safety features to protect hardware during training, fine-tuning, and inference operations.
+
+### Temperature Monitoring
+
+Real-time GPU temperature monitoring with configurable thresholds:
+
+| Threshold | Default | Behavior |
+|-----------|---------|----------|
+| Warning | 75°C | Log warnings |
+| Throttle | 80°C | Reduce batch size, insert delays |
+| Critical | 85°C | Pause until cooled |
+| Shutdown | 90°C | Save checkpoint and abort |
+
+**CLI flags:** `--gpu-warning-temp`, `--gpu-throttle-temp`, `--gpu-critical-temp`, `--gpu-shutdown-temp`, `--disable-thermal-protection`
+
+### Automatic Throttling
+
+When temperatures rise, Prima automatically:
+- Reduces effective batch size via gradient accumulation
+- Inserts configurable delays between batches (`--throttle-delay-ms`)
+- Pauses between epochs for cooldown (`--epoch-cooldown-seconds`)
+
+### Memory Protection
+
+- Validates batch size against available GPU memory before training
+- Warns when estimated VRAM usage exceeds 80%, errors above 95%
+- Tracks VRAM utilization and logs usage per epoch
+- Context length validation (warns for >512, requires `--allow-large-context` for >1024)
+
+### Power Management
+
+- Monitors and logs power draw per epoch
+- `--power-limit-watts` to cap consumption
+- `--eco-mode` limits GPU to 70% power target (useful for overnight training)
+
+### Progress Persistence
+
+- Time-based checkpointing (`--checkpoint-interval-minutes`, default: 15)
+- Automatic checkpoints on thermal events (throttle, critical, shutdown)
+- Checkpoint metadata includes thermal history (peak temperature, throttle counts, power stats)
+- Resume with thermal history display and parameter suggestions
+
+### Safety Modes
+
+Pre-configured profiles via `--safety-mode`:
+
+| Mode | Warning | Throttle | Critical | Shutdown | Use Case |
+|------|---------|----------|----------|----------|----------|
+| Conservative | 70°C | 75°C | 80°C | 85°C | Consumer GPUs |
+| Balanced | 75°C | 80°C | 85°C | 90°C | Default |
+| Performance | 80°C | 85°C | 88°C | 92°C | Datacenter GPUs |
+| Unrestricted | - | - | - | - | Requires `--i-accept-the-risk` |
+
+### Inference Safeguards
+
+- Generation rate limiting (`--max-tokens-per-second`)
+- Generation timeout (`--generation-timeout-seconds`, default: 300)
+- Thermal checks during streaming generation
+- Separate batch size for inference (`--inference-batch`)
+
+### Cross-Platform Support
+
+GPU monitoring works identically on Windows and Linux via `nvidia-smi`. macOS runs in CPU-only mode (no thermal risk). AMD GPU support via `rocm-smi` is planned.
 
 ## API Reference
 

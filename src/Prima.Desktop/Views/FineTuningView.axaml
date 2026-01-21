@@ -1,0 +1,316 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Prima.Desktop.ViewModels"
+             xmlns:mi="using:Material.Icons.Avalonia"
+             xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="800"
+             x:Class="Prima.Desktop.Views.FineTuningView"
+             x:DataType="vm:FineTuningViewModel">
+
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="Ctrl+Return" Command="{Binding StartFineTuningCommand}" />
+        <KeyBinding Gesture="Escape" Command="{Binding StopFineTuningCommand}" />
+    </UserControl.KeyBindings>
+
+    <ScrollViewer>
+        <StackPanel Spacing="16" Margin="0,0,16,16">
+            <TextBlock Text="Fine-Tuning" Classes="SectionHeader" />
+
+            <!-- Configuration Panel (shown when not training) -->
+            <StackPanel IsVisible="{Binding ShowConfiguration}" Spacing="16">
+
+                <!-- Base Model Selection -->
+                <Border Classes="Card">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Base Model" Classes="SubsectionHeader" />
+
+                        <!-- Library Dropdown -->
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                            <ComboBox ItemsSource="{Binding AvailableModels}"
+                                      SelectedItem="{Binding SelectedLibraryModel}"
+                                      PlaceholderText="Select from Model Library..."
+                                      HorizontalAlignment="Stretch">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Grid.Column="1" Text="or" VerticalAlignment="Center" Margin="12,0" Foreground="{DynamicResource TextFillColorSecondary}" />
+                            <Button Grid.Column="2" Command="{Binding BrowseBaseModelCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <mi:MaterialIcon Kind="FileUpload" Width="16" Height="16" />
+                                    <TextBlock Text="Browse" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+
+                        <!-- Model Info Card -->
+                        <Border Classes="InfoCard" IsVisible="{Binding IsBaseModelLoaded}" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}" CornerRadius="4" Padding="12">
+                            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                                <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,8">
+                                    <TextBlock Text="Name" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
+                                    <TextBlock Text="{Binding BaseModelName}" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,8">
+                                    <TextBlock Text="File Size" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
+                                    <TextBlock Text="{Binding BaseModelFileSize}" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,8">
+                                    <TextBlock Text="Architecture" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
+                                    <TextBlock Text="{Binding BaseModelArchitecture}" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,8">
+                                    <TextBlock Text="Tokenizer" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
+                                    <TextBlock Text="{Binding BaseModelTokenizer}" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,0,0,8">
+                                    <TextBlock Text="Context Size" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
+                                    <TextBlock Text="{Binding BaseModelContextSize}" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Text="{Binding BaseModelInfo}" IsVisible="{Binding !IsBaseModelLoaded}" Foreground="{DynamicResource TextFillColorSecondary}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Fine-Tuning Parameters -->
+                <Border Classes="Card">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Fine-Tuning Parameters" Classes="SubsectionHeader" />
+                        <CheckBox IsChecked="{Binding UseRecommendedSettings}"
+                                  Content="Use recommended settings for fine-tuning (lower learning rate, fewer epochs)"
+                                  ToolTip.Tip="Recommended: Lower learning rate (1e-5) and fewer epochs (3-5) to avoid catastrophic forgetting of the base model's knowledge." />
+                        <Grid ColumnDefinitions="*,*,*" IsEnabled="{Binding !UseRecommendedSettings}">
+                            <StackPanel Margin="0,0,8,0"
+                                        ToolTip.Tip="Number of passes through the fine-tuning data. For fine-tuning, fewer epochs (1-5) are usually better to prevent overfitting and forgetting.">
+                                <TextBlock Text="Epochs" Classes="Label" />
+                                <NumericUpDown Value="{Binding Epochs}" Minimum="1" Maximum="100" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="0,0,8,0"
+                                        ToolTip.Tip="How much to adjust weights each step. Fine-tuning uses lower values (1e-5 to 1e-4) than training from scratch to preserve the base model's knowledge.">
+                                <TextBlock Text="Learning Rate" Classes="Label" />
+                                <NumericUpDown Value="{Binding LearningRate}" Minimum="0.000001" Maximum="0.01" Increment="0.00001" FormatString="F6" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2"
+                                        ToolTip.Tip="Number of samples per gradient update. Smaller batches (4-16) often work better for fine-tuning to allow more frequent updates.">
+                                <TextBlock Text="Batch Size" Classes="Label" />
+                                <NumericUpDown Value="{Binding BatchSize}" Minimum="1" Maximum="256" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Fine-Tuning Data -->
+                <Border Classes="Card">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Fine-Tuning Data" Classes="SubsectionHeader" />
+
+                        <!-- Library Dropdown -->
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                            <ComboBox ItemsSource="{Binding AvailableDatasets}"
+                                      SelectedItem="{Binding SelectedDataset}"
+                                      PlaceholderText="Select from Data Library..."
+                                      HorizontalAlignment="Stretch">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Grid.Column="1" Text="or" VerticalAlignment="Center" Margin="12,0" Foreground="{DynamicResource TextFillColorSecondary}" />
+                            <Button Grid.Column="2" Command="{Binding BrowseDataFolderCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <mi:MaterialIcon Kind="FolderOpen" Width="16" Height="16" />
+                                    <TextBlock Text="Browse" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+
+                        <!-- Data Info -->
+                        <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding SelectedDataPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <mi:MaterialIcon Kind="File" Width="14" Height="14" Foreground="{DynamicResource TextFillColorSecondary}" />
+                                <TextBlock Text="{Binding FileCount, StringFormat='{}{0} files'}" Foreground="{DynamicResource TextFillColorSecondary}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <mi:MaterialIcon Kind="Database" Width="14" Height="14" Foreground="{DynamicResource TextFillColorSecondary}" />
+                                <TextBlock Text="{Binding TotalSize, StringFormat='{}{0:N0} bytes'}" Foreground="{DynamicResource TextFillColorSecondary}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <mi:MaterialIcon Kind="FileDocument" Width="14" Height="14" Foreground="{DynamicResource TextFillColorSecondary}" />
+                                <TextBlock Text="{Binding DataFormat}" Foreground="{DynamicResource TextFillColorSecondary}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Data Compatibility Warning -->
+                        <Border IsVisible="{Binding HasDataCompatibilityWarning}"
+                                Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
+                                CornerRadius="4"
+                                Padding="12"
+                                Margin="0,8,0,0">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon Kind="AlertOutline" Width="18" Height="18"
+                                                 Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                                 VerticalAlignment="Top" />
+                                <TextBlock Text="{Binding DataCompatibilityWarning}"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Output -->
+                <Border Classes="Card">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Output" Classes="SubsectionHeader" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBox Text="{Binding OutputPath}" Watermark="Select output path..." IsReadOnly="True" />
+                            <Button Grid.Column="1" Command="{Binding BrowseOutputPathCommand}" Margin="8,0,0,0">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <mi:MaterialIcon Kind="ContentSave" Width="16" Height="16" />
+                                    <TextBlock Text="Browse" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <CheckBox IsChecked="{Binding AddToLibrary}" Content="Add to Model Library when complete" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Action Button -->
+                <Button HorizontalAlignment="Right"
+                        Command="{Binding StartFineTuningCommand}"
+                        IsEnabled="{Binding IsBaseModelLoaded}"
+                        Classes="accent">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <mi:MaterialIcon Kind="Play" Width="16" Height="16" />
+                        <TextBlock Text="Start Fine-Tuning" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <!-- Progress Panel (shown during training) -->
+            <StackPanel IsVisible="{Binding IsTraining}" Spacing="16">
+                <Border Classes="Card">
+                    <StackPanel Spacing="16">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Fine-Tuning Progress" Classes="SubsectionHeader" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                <Button Command="{Binding PauseTrainingCommand}" IsVisible="{Binding !IsPaused}" Classes="ghost">
+                                    <mi:MaterialIcon Kind="Pause" Width="20" Height="20" />
+                                </Button>
+                                <Button Command="{Binding ResumeTrainingCommand}" IsVisible="{Binding IsPaused}" Classes="ghost">
+                                    <mi:MaterialIcon Kind="Play" Width="20" Height="20" />
+                                </Button>
+                                <Button Command="{Binding StopFineTuningCommand}" Classes="ghost danger">
+                                    <mi:MaterialIcon Kind="Stop" Width="20" Height="20" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Progress Bars -->
+                        <StackPanel Spacing="8">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding CurrentEpoch, StringFormat='Epoch {0}'}" FontWeight="SemiBold" />
+                                <TextBlock Text="/" Foreground="{DynamicResource TextFillColorSecondary}" />
+                                <TextBlock Text="{Binding Epochs}" Foreground="{DynamicResource TextFillColorSecondary}" />
+                            </StackPanel>
+                            <ProgressBar Value="{Binding EpochProgress}" Minimum="0" Maximum="100" Height="8" />
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding CurrentBatch, StringFormat='Batch {0}'}" />
+                                <TextBlock Text="/" Foreground="{DynamicResource TextFillColorSecondary}" />
+                                <TextBlock Text="{Binding TotalBatches}" Foreground="{DynamicResource TextFillColorSecondary}" />
+                            </StackPanel>
+                            <ProgressBar Value="{Binding BatchProgress}" Minimum="0" Maximum="100" Height="4" />
+                        </StackPanel>
+
+                        <!-- Metrics -->
+                        <Grid ColumnDefinitions="*,*,*,*">
+                            <StackPanel>
+                                <TextBlock Text="Current Loss" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
+                                <TextBlock Text="{Binding CurrentLoss, StringFormat='{}{0:F4}'}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="Average Loss" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
+                                <TextBlock Text="{Binding AverageLoss, StringFormat='{}{0:F4}'}" FontSize="18" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Tokens/sec" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
+                                <TextBlock Text="{Binding TokensPerSecond, StringFormat='{}{0:F0}'}" FontSize="18" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3">
+                                <TextBlock Text="Time" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
+                                <TextBlock Text="{Binding ElapsedTime}" FontSize="14" />
+                                <TextBlock Text="{Binding EstimatedRemaining, StringFormat='ETA: {0}'}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondary}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Loss Chart -->
+                        <lvc:CartesianChart
+                            Height="200"
+                            Series="{Binding LossChartSeries}"
+                            XAxes="{Binding LossChartXAxes}"
+                            YAxes="{Binding LossChartYAxes}"
+                            ZoomMode="X"
+                            TooltipPosition="Hidden" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Completion Panel -->
+            <StackPanel IsVisible="{Binding TrainingComplete}" Spacing="16">
+                <Border Classes="Card" Background="{DynamicResource SystemFillColorSuccessBackgroundBrush}">
+                    <StackPanel Spacing="16">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <mi:MaterialIcon Kind="CheckCircle" Width="24" Height="24" Foreground="Green" />
+                            <TextBlock Text="Fine-Tuning Complete!" Classes="SubsectionHeader" />
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,*,*">
+                            <StackPanel>
+                                <TextBlock Text="Final Loss" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
+                                <TextBlock Text="{Binding FinalLoss, StringFormat='{}{0:F4}'}" FontSize="18" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="Duration" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
+                                <TextBlock Text="{Binding CompletionDuration}" FontSize="18" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Model Saved To" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
+                                <TextBlock Text="{Binding CompletedModelPath}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                            <Button Command="{Binding OpenInModelLibraryCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <mi:MaterialIcon Kind="Database" Width="16" Height="16" />
+                                    <TextBlock Text="Open in Model Library" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding TestWithInferenceCommand}" Classes="accent">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <mi:MaterialIcon Kind="Chat" Width="16" Height="16" />
+                                    <TextBlock Text="Test with Inference" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding FineTuneAnotherCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <mi:MaterialIcon Kind="Refresh" Width="16" Height="16" />
+                                    <TextBlock Text="Fine-Tune Another" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+        </StackPanel>
+    </ScrollViewer>
+
+</UserControl>

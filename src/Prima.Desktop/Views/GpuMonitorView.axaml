@@ -1,0 +1,168 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Prima.Desktop.ViewModels"
+             xmlns:conv="using:Prima.Desktop.Converters"
+             xmlns:mi="using:Material.Icons.Avalonia"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="450"
+             x:Class="Prima.Desktop.Views.GpuMonitorView"
+             x:DataType="vm:GpuMonitorViewModel">
+
+    <UserControl.Resources>
+        <conv:TemperatureToColorConverter x:Key="TempToColor" />
+        <conv:StatusToColorConverter x:Key="StatusToColor" />
+        <conv:BytesToHumanReadableConverter x:Key="BytesToHuman" />
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="ProgressBar.GpuGauge">
+            <Setter Property="Height" Value="10" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Minimum" Value="0" />
+            <Setter Property="Maximum" Value="100" />
+        </Style>
+        <Style Selector="ProgressBar.GpuGauge:horizontal /template/ Border#PART_Indicator">
+            <Setter Property="CornerRadius" Value="5" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{DynamicResource CardBackgroundBrush}"
+            BorderBrush="{DynamicResource CardBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="16"
+            BoxShadow="0 4 12 0 #20000000">
+        <StackPanel Spacing="12">
+            <!-- Header -->
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <mi:MaterialIcon Kind="Memory" Width="20" Height="20" Foreground="{DynamicResource PrimaryBrush}" />
+                    <TextBlock Text="GPU Monitor" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                    <Ellipse Width="8" Height="8" Fill="{Binding Status, Converter={StaticResource StatusToColor}}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Status}" VerticalAlignment="Center" FontSize="12" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Device Info -->
+            <StackPanel Spacing="2">
+                <TextBlock Text="{Binding DeviceName}" FontWeight="SemiBold" />
+                <TextBlock Text="NVIDIA CUDA Device" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12" />
+            </StackPanel>
+
+            <Separator />
+
+            <!-- Temperature Gauge -->
+            <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Temperature" VerticalAlignment="Center" FontSize="12" />
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold"
+                               Foreground="{Binding Temperature, Converter={StaticResource TempToColor}}">
+                        <Run Text="{Binding Temperature}" />
+                        <Run Text="C" />
+                        <Run Text=" / 90C" Foreground="{DynamicResource TextFillColorSecondary}" />
+                    </TextBlock>
+                </Grid>
+                <ProgressBar Classes="GpuGauge"
+                             Value="{Binding TemperaturePercent}"
+                             Foreground="{Binding Temperature, Converter={StaticResource TempToColor}}" />
+            </StackPanel>
+
+            <!-- Utilization Gauge -->
+            <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="GPU Utilization" VerticalAlignment="Center" FontSize="12" />
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold">
+                        <Run Text="{Binding Utilization}" />
+                        <Run Text="%" />
+                    </TextBlock>
+                </Grid>
+                <ProgressBar Classes="GpuGauge"
+                             Value="{Binding Utilization}"
+                             Foreground="{DynamicResource PrimaryBrush}" />
+            </StackPanel>
+
+            <!-- Memory Usage Gauge -->
+            <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Memory Usage" VerticalAlignment="Center" FontSize="12" />
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold">
+                        <Run Text="{Binding MemoryUsed, Converter={StaticResource BytesToHuman}}" />
+                        <Run Text=" / " Foreground="{DynamicResource TextFillColorSecondary}" />
+                        <Run Text="{Binding MemoryTotal, Converter={StaticResource BytesToHuman}}" Foreground="{DynamicResource TextFillColorSecondary}" />
+                    </TextBlock>
+                </Grid>
+                <ProgressBar Classes="GpuGauge"
+                             Value="{Binding MemoryUsagePercent}"
+                             Foreground="{DynamicResource InfoBrush}" />
+            </StackPanel>
+
+            <!-- Power Draw Gauge (shown when available) -->
+            <StackPanel Spacing="4" IsVisible="{Binding !!PowerDraw}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Power Draw" VerticalAlignment="Center" FontSize="12" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock FontWeight="SemiBold">
+                            <Run Text="{Binding PowerDraw}" />
+                            <Run Text="W" />
+                        </TextBlock>
+                        <TextBlock Foreground="{DynamicResource TextFillColorSecondary}" IsVisible="{Binding !!PowerLimit}">
+                            <Run Text=" / " />
+                            <Run Text="{Binding PowerLimit}" />
+                            <Run Text="W" />
+                        </TextBlock>
+                    </StackPanel>
+                </Grid>
+                <ProgressBar Classes="GpuGauge"
+                             Value="{Binding PowerDraw}"
+                             Maximum="{Binding PowerLimit, FallbackValue=300}"
+                             Foreground="{DynamicResource WarningBrush}" />
+            </StackPanel>
+
+            <Separator />
+
+            <!-- Recent Events Section -->
+            <Expander Header="Recent Thermal Events" IsExpanded="False">
+                <StackPanel Spacing="4" Margin="0,8,0,0">
+                    <ItemsControl ItemsSource="{Binding RecentEvents}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,2">
+                                    <TextBlock Text="{Binding Timestamp, StringFormat={}{0:HH:mm:ss}}"
+                                               Foreground="{DynamicResource TextFillColorSecondary}"
+                                               FontSize="11"
+                                               MinWidth="60" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Action}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="No recent thermal events"
+                               IsVisible="{Binding !RecentEvents.Count}"
+                               Foreground="{DynamicResource TextFillColorSecondary}"
+                               FontSize="11"
+                               FontStyle="Italic" />
+                </StackPanel>
+            </Expander>
+
+            <!-- Actions -->
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Command="{Binding LoadRecentEventsCommand}" Classes="flat">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <mi:MaterialIcon Kind="Refresh" Width="14" Height="14" />
+                        <TextBlock Text="Refresh" FontSize="12" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding NavigateToSettingsCommand}" Classes="flat">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <mi:MaterialIcon Kind="Cog" Width="14" Height="14" />
+                        <TextBlock Text="Settings" FontSize="12" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+
+</UserControl>

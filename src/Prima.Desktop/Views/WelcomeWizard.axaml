@@ -1,0 +1,178 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:mi="using:Material.Icons.Avalonia"
+        mc:Ignorable="d" d:DesignWidth="700" d:DesignHeight="500"
+        x:Class="Prima.Desktop.Views.WelcomeWizard"
+        x:Name="WizardWindow"
+        Title="Welcome to Prima"
+        Width="700" Height="500"
+        WindowStartupLocation="CenterScreen"
+        CanResize="False"
+        ExtendClientAreaToDecorationsHint="True"
+        Background="{DynamicResource WindowBackgroundBrush}">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <!-- Header -->
+        <Border Grid.Row="0" Background="{DynamicResource AccentBrush}" Padding="32,24">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Welcome to Prima Desktop"
+                           FontSize="28" FontWeight="SemiBold"
+                           Foreground="White"/>
+                <TextBlock Text="Your personal AI model training studio"
+                           FontSize="14" Opacity="0.9"
+                           Foreground="White"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Content Carousel -->
+        <Carousel Grid.Row="1" x:Name="WizardCarousel"
+                  Margin="32,24">
+            <!-- Page 1: Overview -->
+            <Carousel.Items>
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="16" VerticalAlignment="Center">
+                        <TextBlock Text="Train Your Own Models" FontSize="20" FontWeight="SemiBold"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="14" Foreground="{DynamicResource TextSecondaryBrush}">
+                            Prima Desktop lets you train, fine-tune, and run language models on your own hardware.
+                            No cloud services required - everything runs locally on your machine.
+                        </TextBlock>
+                        <StackPanel Spacing="8" Margin="0,8,0,0">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon Kind="Check" Foreground="{DynamicResource SuccessBrush}" Width="20" Height="20"/>
+                                <TextBlock Text="Train models from scratch with your own data" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon Kind="Check" Foreground="{DynamicResource SuccessBrush}" Width="20" Height="20"/>
+                                <TextBlock Text="Fine-tune existing models for specific tasks" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon Kind="Check" Foreground="{DynamicResource SuccessBrush}" Width="20" Height="20"/>
+                                <TextBlock Text="Run inference with a built-in chat interface" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon Kind="Check" Foreground="{DynamicResource SuccessBrush}" Width="20" Height="20"/>
+                                <TextBlock Text="Convert models between formats (GGUF, ONNX)" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                    <mi:MaterialIcon Grid.Column="1" Kind="Brain" Width="120" Height="120"
+                                     Foreground="{DynamicResource AccentBrush}" Opacity="0.3"
+                                     VerticalAlignment="Center" Margin="32,0,0,0"/>
+                </Grid>
+
+                <!-- Page 2: GPU Safety -->
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="16" VerticalAlignment="Center">
+                        <TextBlock Text="Built-in GPU Safety" FontSize="20" FontWeight="SemiBold"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="14" Foreground="{DynamicResource TextSecondaryBrush}">
+                            Prima monitors your GPU temperature in real-time and automatically protects your hardware
+                            from overheating during intensive training sessions.
+                        </TextBlock>
+                        <StackPanel Spacing="8" Margin="0,8,0,0">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon Kind="Thermometer" Foreground="{DynamicResource WarningBrush}" Width="20" Height="20"/>
+                                <TextBlock Text="Real-time temperature monitoring" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon Kind="ShieldCheck" Foreground="{DynamicResource SuccessBrush}" Width="20" Height="20"/>
+                                <TextBlock Text="Automatic thermal throttling" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon Kind="ContentSave" Foreground="{DynamicResource AccentBrush}" Width="20" Height="20"/>
+                                <TextBlock Text="Auto-checkpoint on thermal pause" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon Kind="Cog" Foreground="{DynamicResource TextSecondaryBrush}" Width="20" Height="20"/>
+                                <TextBlock Text="Configurable safety thresholds" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                    <mi:MaterialIcon Grid.Column="1" Kind="ShieldCheck" Width="120" Height="120"
+                                     Foreground="{DynamicResource SuccessBrush}" Opacity="0.3"
+                                     VerticalAlignment="Center" Margin="32,0,0,0"/>
+                </Grid>
+
+                <!-- Page 3: Getting Started -->
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="16" VerticalAlignment="Center">
+                        <TextBlock Text="Getting Started" FontSize="20" FontWeight="SemiBold"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="14" Foreground="{DynamicResource TextSecondaryBrush}">
+                            Here's how to get started with Prima Desktop:
+                        </TextBlock>
+                        <StackPanel Spacing="12" Margin="0,8,0,0">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Border Background="{DynamicResource AccentBrush}" CornerRadius="12"
+                                        Width="24" Height="24">
+                                    <TextBlock Text="1" Foreground="White" FontWeight="Bold"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="Add training data in the Data Library" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Border Background="{DynamicResource AccentBrush}" CornerRadius="12"
+                                        Width="24" Height="24">
+                                    <TextBlock Text="2" Foreground="White" FontWeight="Bold"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="Configure your model in the Training workspace" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Border Background="{DynamicResource AccentBrush}" CornerRadius="12"
+                                        Width="24" Height="24">
+                                    <TextBlock Text="3" Foreground="White" FontWeight="Bold"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="Start training and monitor progress" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Border Background="{DynamicResource AccentBrush}" CornerRadius="12"
+                                        Width="24" Height="24">
+                                    <TextBlock Text="4" Foreground="White" FontWeight="Bold"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="Test your model in the Inference workspace" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextTertiaryBrush}"
+                                   Margin="0,8,0,0">
+                            You can access the Settings at any time to configure paths, GPU safety thresholds, and more.
+                        </TextBlock>
+                    </StackPanel>
+                    <mi:MaterialIcon Grid.Column="1" Kind="RocketLaunch" Width="120" Height="120"
+                                     Foreground="{DynamicResource AccentBrush}" Opacity="0.3"
+                                     VerticalAlignment="Center" Margin="32,0,0,0"/>
+                </Grid>
+            </Carousel.Items>
+        </Carousel>
+
+        <!-- Footer -->
+        <Border Grid.Row="2" Padding="32,16" Background="{DynamicResource CardBackgroundBrush}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <!-- Page Indicators -->
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Ellipse x:Name="Dot1" Width="8" Height="8" Fill="{DynamicResource AccentBrush}"/>
+                    <Ellipse x:Name="Dot2" Width="8" Height="8" Fill="{DynamicResource BorderBrush}"/>
+                    <Ellipse x:Name="Dot3" Width="8" Height="8" Fill="{DynamicResource BorderBrush}"/>
+                </StackPanel>
+
+                <!-- Don't Show Again -->
+                <CheckBox Grid.Column="1" x:Name="DontShowAgain"
+                          Content="Don't show this again"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                          IsChecked="True"/>
+
+                <!-- Navigation Buttons -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="BackButton" Content="Back" Click="OnBack"
+                            IsVisible="False" MinWidth="80"/>
+                    <Button x:Name="NextButton" Content="Next" Click="OnNext"
+                            Classes="accent" MinWidth="80"/>
+                    <Button x:Name="FinishButton" Content="Get Started" Click="OnFinish"
+                            Classes="accent" IsVisible="False" MinWidth="100"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

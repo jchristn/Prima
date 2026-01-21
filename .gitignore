@@ -168,6 +168,9 @@ training-data/
 finetune-data/
 training/
 
+# Sample data
+sample/Text/EnglishBase/
+
 # Generated test data
 test-data/
 

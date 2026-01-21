@@ -1,0 +1,221 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Prima.Desktop.ViewModels"
+             xmlns:mi="using:Material.Icons.Avalonia"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="800"
+             x:Class="Prima.Desktop.Views.ConversionView"
+             x:DataType="vm:ConversionViewModel">
+
+    <ScrollViewer>
+        <StackPanel Spacing="16" Margin="0,0,16,16">
+            <TextBlock Text="Model Conversion" Classes="SectionHeader" />
+
+            <!-- Source -->
+            <Border Classes="Card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Source Model" Classes="SubsectionHeader" />
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <ComboBox ItemsSource="{Binding SourceFormats}" SelectedItem="{Binding SourceFormat}" Width="120" />
+                        <TextBox Grid.Column="1" Text="{Binding SourcePath}" Watermark="Select source model..." IsReadOnly="True" Margin="8,0" />
+                        <Button Grid.Column="2" Command="{Binding BrowseSourceCommand}">
+                            <mi:MaterialIcon Kind="FolderOpen" Width="16" Height="16" />
+                        </Button>
+                    </Grid>
+                    <TextBlock Text="{Binding SourceInfo}" Foreground="{DynamicResource TextFillColorSecondary}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Target -->
+            <Border Classes="Card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Target Format" Classes="SubsectionHeader" />
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <ComboBox ItemsSource="{Binding TargetFormats}" SelectedItem="{Binding TargetFormat}" Width="120" />
+                        <TextBox Grid.Column="1" Text="{Binding TargetPath}" Watermark="Select output path..." IsReadOnly="True" Margin="8,0" />
+                        <Button Grid.Column="2" Command="{Binding BrowseTargetCommand}">
+                            <mi:MaterialIcon Kind="ContentSave" Width="16" Height="16" />
+                        </Button>
+                    </Grid>
+
+                    <!-- GGUF Options -->
+                    <StackPanel IsVisible="{Binding IsGgufTarget}">
+                        <TextBlock Text="Quantization" Classes="Label" />
+                        <ComboBox ItemsSource="{Binding Quantizations}" SelectedItem="{Binding Quantization}" Width="120" />
+                    </StackPanel>
+
+                    <!-- ONNX Options -->
+                    <StackPanel IsVisible="{Binding IsOnnxTarget}">
+                        <TextBlock Text="ONNX Opset Version" Classes="Label" />
+                        <NumericUpDown Value="{Binding OnnxOpset}" Minimum="11" Maximum="18" Width="120" />
+                    </StackPanel>
+
+                    <!-- Estimated Output Size -->
+                    <StackPanel IsVisible="{Binding SourcePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                        <mi:MaterialIcon Kind="InformationOutline" Width="16" Height="16"
+                                         Foreground="{DynamicResource TextFillColorSecondary}"
+                                         VerticalAlignment="Center" />
+                        <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondary}">
+                            <Run Text="Estimated output size: " />
+                            <Run Text="{Binding EstimatedOutputSizeDisplay}" FontWeight="SemiBold" />
+                        </TextBlock>
+                    </StackPanel>
+
+                    <CheckBox IsChecked="{Binding AddToLibrary}" Content="Add to Model Library when complete" />
+                </StackPanel>
+            </Border>
+
+            <!-- Progress (Single Conversion) -->
+            <Border Classes="Card" IsVisible="{Binding IsConverting}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Converting..." Classes="SubsectionHeader" />
+                    <ProgressBar Value="{Binding Progress}" Minimum="0" Maximum="100" Classes="Training" />
+                    <TextBlock Text="{Binding ProgressText}" Foreground="{DynamicResource TextFillColorSecondary}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Action Buttons -->
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Command="{Binding AddToQueueCommand}" IsVisible="{Binding !IsConverting}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <mi:MaterialIcon Kind="PlaylistPlus" Width="16" Height="16" />
+                        <TextBlock Text="Add to Queue" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding CancelConversionCommand}" IsVisible="{Binding IsConverting}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <mi:MaterialIcon Kind="Close" Width="16" Height="16" />
+                        <TextBlock Text="Cancel" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding ConvertNowCommand}" Classes="accent" IsVisible="{Binding !IsConverting}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <mi:MaterialIcon Kind="SwapHorizontal" Width="16" Height="16" />
+                        <TextBlock Text="Convert Now" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <!-- Conversion Queue -->
+            <Border Classes="Card">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="Conversion Queue" Classes="SubsectionHeader" />
+                            <TextBlock Text="{Binding QueueProgressText}"
+                                       Foreground="{DynamicResource TextFillColorSecondary}"
+                                       VerticalAlignment="Center"
+                                       IsVisible="{Binding HasQueueItems}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                            <!-- Start Queue -->
+                            <Button Command="{Binding StartQueueCommand}"
+                                    ToolTip.Tip="Start processing queue"
+                                    IsVisible="{Binding !IsQueueProcessing}">
+                                <mi:MaterialIcon Kind="Play" Width="16" Height="16" />
+                            </Button>
+                            <!-- Pause Queue -->
+                            <Button Command="{Binding PauseQueueCommand}"
+                                    ToolTip.Tip="Pause queue"
+                                    IsVisible="{Binding IsQueueProcessing}">
+                                <mi:MaterialIcon Kind="Pause" Width="16" Height="16" />
+                            </Button>
+                            <!-- Clear Queue -->
+                            <Button Command="{Binding ClearQueueCommand}"
+                                    ToolTip.Tip="Clear queue">
+                                <mi:MaterialIcon Kind="PlaylistRemove" Width="16" Height="16" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Empty State -->
+                    <StackPanel IsVisible="{Binding !HasQueueItems}"
+                                HorizontalAlignment="Center"
+                                Spacing="8"
+                                Margin="0,16">
+                        <mi:MaterialIcon Kind="QueueMusicOutline"
+                                         Width="48" Height="48"
+                                         Foreground="{DynamicResource TextFillColorTertiary}"
+                                         HorizontalAlignment="Center" />
+                        <TextBlock Text="Queue is empty"
+                                   Foreground="{DynamicResource TextFillColorSecondary}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="Add conversions to the queue for batch processing"
+                                   Foreground="{DynamicResource TextFillColorTertiary}"
+                                   FontSize="12"
+                                   HorizontalAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- Queue Items -->
+                    <ItemsControl ItemsSource="{Binding ConversionQueue}" IsVisible="{Binding HasQueueItems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ConversionQueueItem">
+                                <Border Classes="Card" Margin="0,4" Padding="12">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto">
+                                        <!-- Status Icon -->
+                                        <mi:MaterialIcon Grid.RowSpan="2"
+                                                         Width="24" Height="24"
+                                                         Margin="0,0,12,0"
+                                                         VerticalAlignment="Center"
+                                                         Kind="{Binding StatusIcon}" />
+
+                                        <!-- Name and Details -->
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding Name}"
+                                                   FontWeight="SemiBold" />
+                                        <TextBlock Grid.Column="1" Grid.Row="1"
+                                                   Text="{Binding StatusMessage}"
+                                                   Foreground="{DynamicResource TextFillColorSecondary}"
+                                                   FontSize="12" />
+
+                                        <!-- Progress bar (when processing) -->
+                                        <ProgressBar Grid.Column="1" Grid.Row="2"
+                                                     Value="{Binding Progress}"
+                                                     Minimum="0" Maximum="100"
+                                                     Height="4"
+                                                     Margin="0,4,0,0"
+                                                     IsVisible="{Binding IsProcessing}" />
+
+                                        <!-- Action Buttons -->
+                                        <StackPanel Grid.Column="2" Grid.RowSpan="2"
+                                                    Orientation="Horizontal"
+                                                    Spacing="2"
+                                                    VerticalAlignment="Center">
+                                            <!-- Move Up -->
+                                            <Button Command="{Binding $parent[ItemsControl].((vm:ConversionViewModel)DataContext).MoveQueueItemUpCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    Classes="ghost"
+                                                    IsVisible="{Binding IsPending}"
+                                                    ToolTip.Tip="Move up">
+                                                <mi:MaterialIcon Kind="ArrowUp" Width="14" Height="14" />
+                                            </Button>
+                                            <!-- Move Down -->
+                                            <Button Command="{Binding $parent[ItemsControl].((vm:ConversionViewModel)DataContext).MoveQueueItemDownCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    Classes="ghost"
+                                                    IsVisible="{Binding IsPending}"
+                                                    ToolTip.Tip="Move down">
+                                                <mi:MaterialIcon Kind="ArrowDown" Width="14" Height="14" />
+                                            </Button>
+                                            <!-- Remove -->
+                                            <Button Command="{Binding $parent[ItemsControl].((vm:ConversionViewModel)DataContext).RemoveQueueItemCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    Classes="ghost danger"
+                                                    IsVisible="{Binding !IsProcessing}"
+                                                    ToolTip.Tip="Remove">
+                                                <mi:MaterialIcon Kind="Close" Width="14" Height="14" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+
+</UserControl>

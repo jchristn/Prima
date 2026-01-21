@@ -1,0 +1,64 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:mi="using:Material.Icons.Avalonia"
+        xmlns:views="using:Prima.Desktop.Views"
+        mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="200"
+        x:Class="Prima.Desktop.Views.ConfirmationDialog"
+        x:DataType="views:ConfirmationDialogViewModel"
+        Width="400"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        ShowInTaskbar="False"
+        Title="{Binding Title}">
+
+    <Window.Styles>
+        <!-- Fade-in animation -->
+        <Style Selector="Window">
+            <Style.Animations>
+                <Animation Duration="0:0:0.15" Easing="CubicEaseOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="1"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+    </Window.Styles>
+
+    <Border Padding="24">
+        <StackPanel Spacing="20">
+            <!-- Header with icon -->
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <!-- Warning icon for destructive, info for others -->
+                <mi:MaterialIcon Kind="{Binding Icon}" Width="32" Height="32"
+                                 Foreground="{Binding IconBrush}"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold"/>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Message -->
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+
+            <!-- Detail text if provided -->
+            <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       IsVisible="{Binding HasDetail}"/>
+
+            <!-- Buttons -->
+            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                <Button Content="{Binding CancelText}" Click="OnCancel" MinWidth="80"
+                        IsVisible="{Binding ShowCancel}"/>
+                <Button Content="{Binding ConfirmText}" Click="OnConfirm" MinWidth="80"
+                        Classes.accent="{Binding !IsDestructive}"
+                        Classes.danger="{Binding IsDestructive}"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

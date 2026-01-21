@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="200"
+             x:Class="Prima.Desktop.Controls.LossChart"
+             x:Name="Root">
+
+    <Border Background="{DynamicResource CardBackgroundFillColorSecondary}" CornerRadius="4" Padding="8">
+        <lvc:CartesianChart Height="{Binding #Root.ChartHeight}"
+                            Series="{Binding #Root.Series}"
+                            XAxes="{Binding #Root.XAxes}"
+                            YAxes="{Binding #Root.YAxes}"
+                            TooltipPosition="Hidden"
+                            ZoomMode="X" />
+    </Border>
+
+</UserControl>

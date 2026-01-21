@@ -47,6 +47,7 @@ namespace Prima.Training
             bool includeFeatures = false;
             bool includeAnnotations = false;
             int progressIntervalMs = 1000;
+            bool acceptRisk = false;
 
             // Parse optional parameters
             for (int i = 3; i < args.Length; i++)
@@ -208,6 +209,120 @@ namespace Prima.Training
                         progressIntervalMs = parsedInterval;
                     }
                 }
+                // GPU Safety flags
+                else if (arg.StartsWith("--safety-mode="))
+                {
+                    string value = arg.Substring("--safety-mode=".Length).ToLower();
+                    configuration.SafetyMode = value switch
+                    {
+                        "conservative" => SafetyMode.Conservative,
+                        "balanced" => SafetyMode.Balanced,
+                        "performance" => SafetyMode.Performance,
+                        "unrestricted" => SafetyMode.Unrestricted,
+                        _ => throw new ArgumentException($"Unknown safety mode: {value}. Use conservative, balanced, performance, or unrestricted.")
+                    };
+                }
+                else if (arg.StartsWith("--gpu-warning-temp="))
+                {
+                    string value = arg.Substring("--gpu-warning-temp=".Length);
+                    if (int.TryParse(value, out int temp))
+                    {
+                        configuration.GpuWarningTemperature = temp;
+                    }
+                }
+                else if (arg.StartsWith("--gpu-throttle-temp="))
+                {
+                    string value = arg.Substring("--gpu-throttle-temp=".Length);
+                    if (int.TryParse(value, out int temp))
+                    {
+                        configuration.GpuThrottleTemperature = temp;
+                    }
+                }
+                else if (arg.StartsWith("--gpu-critical-temp="))
+                {
+                    string value = arg.Substring("--gpu-critical-temp=".Length);
+                    if (int.TryParse(value, out int temp))
+                    {
+                        configuration.GpuCriticalTemperature = temp;
+                    }
+                }
+                else if (arg.StartsWith("--gpu-shutdown-temp="))
+                {
+                    string value = arg.Substring("--gpu-shutdown-temp=".Length);
+                    if (int.TryParse(value, out int temp))
+                    {
+                        configuration.GpuShutdownTemperature = temp;
+                    }
+                }
+                else if (arg.Equals("--disable-thermal-protection", StringComparison.OrdinalIgnoreCase))
+                {
+                    configuration.DisableThermalProtection = true;
+                }
+                else if (arg.StartsWith("--throttle-delay-ms="))
+                {
+                    string value = arg.Substring("--throttle-delay-ms=".Length);
+                    if (int.TryParse(value, out int delay))
+                    {
+                        configuration.ThrottleDelayMs = delay;
+                    }
+                }
+                else if (arg.StartsWith("--epoch-cooldown-seconds="))
+                {
+                    string value = arg.Substring("--epoch-cooldown-seconds=".Length);
+                    if (int.TryParse(value, out int cooldown))
+                    {
+                        configuration.EpochCooldownSeconds = cooldown;
+                    }
+                }
+                else if (arg.StartsWith("--checkpoint-interval-minutes="))
+                {
+                    string value = arg.Substring("--checkpoint-interval-minutes=".Length);
+                    if (int.TryParse(value, out int interval))
+                    {
+                        configuration.CheckpointIntervalMinutes = interval;
+                    }
+                }
+                else if (arg.StartsWith("--checkpoint-dir="))
+                {
+                    configuration.CheckpointDirectory = arg.Substring("--checkpoint-dir=".Length);
+                }
+                else if (arg.Equals("--eco-mode", StringComparison.OrdinalIgnoreCase))
+                {
+                    configuration.EcoMode = true;
+                }
+                else if (arg.StartsWith("--power-limit-watts="))
+                {
+                    string value = arg.Substring("--power-limit-watts=".Length);
+                    if (int.TryParse(value, out int limit))
+                    {
+                        configuration.PowerLimitWatts = limit;
+                    }
+                }
+                else if (arg.Equals("--allow-memory-overflow", StringComparison.OrdinalIgnoreCase))
+                {
+                    configuration.AllowMemoryOverflow = true;
+                }
+                else if (arg.Equals("--allow-large-context", StringComparison.OrdinalIgnoreCase))
+                {
+                    configuration.AllowLargeContext = true;
+                }
+                else if (arg.Equals("--no-gc-between-epochs", StringComparison.OrdinalIgnoreCase))
+                {
+                    configuration.GcBetweenEpochs = false;
+                }
+                else if (arg.StartsWith("--thermal-log="))
+                {
+                    configuration.ThermalLogPath = arg.Substring("--thermal-log=".Length);
+                }
+                else if (arg.Equals("--i-accept-the-risk", StringComparison.OrdinalIgnoreCase))
+                {
+                    acceptRisk = true;
+                }
+                else if (arg.Equals("--yes", StringComparison.OrdinalIgnoreCase) ||
+                         arg.Equals("-y", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Skip confirmation prompts
+                }
             }
 
             Console.WriteLine($"Model Name: {configuration.ModelName}");
@@ -220,6 +335,57 @@ namespace Prima.Training
             Console.WriteLine("Hardware:");
             Console.WriteLine($"  Device: {DeviceManager.DeviceDescription}");
             Console.WriteLine($"  CUDA Available: {DeviceManager.IsCudaAvailable}");
+            Console.WriteLine();
+
+            // Validate unrestricted mode requires risk acceptance
+            if (configuration.SafetyMode == SafetyMode.Unrestricted && !acceptRisk)
+            {
+                Console.WriteLine("Error: Unrestricted safety mode requires --i-accept-the-risk flag.");
+                Console.WriteLine("This mode disables all thermal protection. Use with extreme caution.");
+                return 1;
+            }
+
+            // Build and display safety settings
+            SafetySettings safetySettings = configuration.BuildSafetySettings();
+            Console.WriteLine("Safety:");
+            Console.WriteLine($"  {safetySettings}");
+
+            // Validate configuration against safety settings
+            using (GpuMonitor gpuMonitor = new GpuMonitor())
+            {
+                if (gpuMonitor.IsSupported)
+                {
+                    var metrics = gpuMonitor.QueryMetrics();
+                    if (metrics.HasValue)
+                    {
+                        Console.WriteLine($"  Current GPU: {metrics.Value.TemperatureCelsius}°C | {metrics.Value.PowerDrawWatts:F0}W | VRAM: {metrics.Value.MemoryUsedMb}/{metrics.Value.MemoryTotalMb} MB");
+                    }
+
+                    using (ThermalThrottleController throttleController = new ThermalThrottleController(gpuMonitor, safetySettings))
+                    {
+                        string[] validationIssues = throttleController.ValidateConfiguration(configuration);
+                        foreach (string issue in validationIssues)
+                        {
+                            if (issue.StartsWith("Warning:", StringComparison.OrdinalIgnoreCase))
+                            {
+                                Console.WriteLine($"  {issue}");
+                            }
+                            else
+                            {
+                                Console.WriteLine($"  Error: {issue}");
+                                if (!configuration.AllowMemoryOverflow && !configuration.AllowLargeContext)
+                                {
+                                    return 1;
+                                }
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    Console.WriteLine("  GPU monitoring not available (thermal protection disabled)");
+                }
+            }
             Console.WriteLine();
 
             ProgressWriter progressWriter = new ProgressWriter();
@@ -400,9 +566,34 @@ namespace Prima.Training
             Console.WriteLine("                     cpu  = Force CPU only");
             Console.WriteLine("  --device-info      Display hardware/device information and exit");
             Console.WriteLine();
+            Console.WriteLine("GPU Safety:");
+            Console.WriteLine("  --safety-mode=MODE     Safety profile: conservative, balanced, performance, unrestricted");
+            Console.WriteLine("                         conservative = Lower temps, frequent checkpoints (consumer GPUs)");
+            Console.WriteLine("                         balanced     = Default settings for most hardware");
+            Console.WriteLine("                         performance  = Higher temps, less checkpoints (datacenter GPUs)");
+            Console.WriteLine("                         unrestricted = All safeguards disabled (requires --i-accept-the-risk)");
+            Console.WriteLine("  --gpu-warning-temp=N   Temperature (C) for warnings (default: 75)");
+            Console.WriteLine("  --gpu-throttle-temp=N  Temperature (C) to start throttling (default: 80)");
+            Console.WriteLine("  --gpu-critical-temp=N  Temperature (C) to pause training (default: 85)");
+            Console.WriteLine("  --gpu-shutdown-temp=N  Temperature (C) for emergency shutdown (default: 90)");
+            Console.WriteLine("  --disable-thermal-protection  Disable all thermal monitoring");
+            Console.WriteLine("  --throttle-delay-ms=N  Delay (ms) between batches when throttling (default: 100)");
+            Console.WriteLine("  --epoch-cooldown-seconds=N  Cooldown period between epochs (default: 30)");
+            Console.WriteLine("  --checkpoint-interval-minutes=N  Auto-checkpoint interval (default: 15, 0=disabled)");
+            Console.WriteLine("  --checkpoint-dir=PATH  Directory for automatic checkpoints");
+            Console.WriteLine("  --eco-mode             Enable eco mode (70% power, lower temps)");
+            Console.WriteLine("  --power-limit-watts=N  Power limit in watts (0=GPU default)");
+            Console.WriteLine("  --allow-memory-overflow  Bypass VRAM usage validation");
+            Console.WriteLine("  --allow-large-context    Allow context sizes > 1024");
+            Console.WriteLine("  --no-gc-between-epochs   Disable GC between epochs");
+            Console.WriteLine("  --thermal-log=PATH     Path for thermal event log file");
+            Console.WriteLine("  --i-accept-the-risk    Required for unrestricted mode");
+            Console.WriteLine("  --yes, -y              Skip confirmation prompts");
+            Console.WriteLine();
             Console.WriteLine("Example:");
             Console.WriteLine("  Prima.Training MyGPT ./data ./models/mygpt.bin --epochs=20 --layers=6");
             Console.WriteLine("  Prima.Training MyGPT ./data ./models/mygpt.bin --tokenizer=character --charset=ascii");
+            Console.WriteLine("  Prima.Training MyGPT ./data ./models/mygpt.bin --safety-mode=conservative --eco-mode");
             Console.WriteLine("  Prima.Training --device-info");
         }
 

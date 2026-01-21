@@ -1,0 +1,77 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mi="using:Material.Icons.Avalonia"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="250"
+             x:Class="Prima.Desktop.Controls.DeviceSafetyPanel"
+             x:Name="Root">
+
+    <Border Classes="Card">
+        <StackPanel Spacing="12">
+            <TextBlock Text="Device &amp; Safety" Classes="SubsectionHeader" />
+
+            <!-- Current Device Info -->
+            <Border Background="{DynamicResource CardBackgroundFillColorSecondary}" CornerRadius="4" Padding="12">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <mi:MaterialIcon Kind="GraphicsProcessingUnit"
+                                     Width="24" Height="24"
+                                     Foreground="{DynamicResource AccentFillColorDefaultBrush}"
+                                     VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding #Root.DeviceName}" FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Text="{Binding #Root.DeviceMemory}"
+                                       Foreground="{DynamicResource TextFillColorSecondary}"
+                                       FontSize="12"
+                                       IsVisible="{Binding #Root.DeviceMemory, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Text="{Binding #Root.DeviceStatus}"
+                                       Foreground="{DynamicResource TextFillColorSecondary}"
+                                       FontSize="12" />
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="2" Command="{Binding #Root.RefreshCommand}"
+                            Classes="ghost" Padding="8"
+                            ToolTip.Tip="Refresh device info">
+                        <mi:MaterialIcon Kind="Refresh" Width="16" Height="16" />
+                    </Button>
+                </Grid>
+            </Border>
+
+            <Grid ColumnDefinitions="*,*,*">
+                <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Device" Classes="Label" />
+                    <ComboBox ItemsSource="{Binding #Root.DeviceTypes}"
+                              SelectedItem="{Binding #Root.SelectedDeviceType}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Safety Mode" Classes="Label" />
+                    <ComboBox ItemsSource="{Binding #Root.SafetyModes}"
+                              SelectedItem="{Binding #Root.SelectedSafetyMode}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Protection" Classes="Label" />
+                    <CheckBox IsChecked="{Binding #Root.ThermalProtectionEnabled}"
+                              Content="Enable thermal protection" Margin="0,6,0,0" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Safety Mode Descriptions -->
+            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondary}" TextWrapping="Wrap">
+                <Run Text="Conservative:" FontWeight="SemiBold" /> Lower temp thresholds, frequent checkpoints |
+                <Run Text="Balanced:" FontWeight="SemiBold" /> Default settings |
+                <Run Text="Performance:" FontWeight="SemiBold" /> For datacenter GPUs |
+                <Run Text="Unrestricted:" FontWeight="SemiBold" /> All safeguards disabled
+            </TextBlock>
+
+            <Button Command="{Binding #Root.AdvancedSettingsCommand}"
+                    Classes="ghost" HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <mi:MaterialIcon Kind="Cog" Width="14" Height="14" />
+                    <TextBlock Text="Advanced Settings..." FontSize="12" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </Border>
+
+</UserControl>

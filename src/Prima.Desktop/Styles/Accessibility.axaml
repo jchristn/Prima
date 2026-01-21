@@ -1,0 +1,135 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+    Accessibility Styles for Prima Desktop
+    Includes focus indicators, high contrast support, and keyboard navigation aids.
+    -->
+
+    <!-- Enhanced Focus Ring for All Focusable Elements -->
+    <Style Selector="Button:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+
+    <Style Selector="TextBox:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+
+    <Style Selector="ComboBox:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+
+    <Style Selector="CheckBox:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+    </Style>
+
+    <Style Selector="RadioButton:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+    </Style>
+
+    <Style Selector="Slider:focus-visible">
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
+    </Style>
+
+    <Style Selector="NumericUpDown:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+
+    <Style Selector="ListBoxItem:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+
+    <!-- High Visibility Focus Ring for Navigation -->
+    <Style Selector="Button.NavRailButton:focus-visible">
+        <Setter Property="Background" Value="{DynamicResource NavRailHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+
+    <!-- Card Focus State -->
+    <Style Selector="Border.Card:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+
+    <!-- Skip Link Style (for screen readers) -->
+    <!-- Note: Skip links need to be positioned within a Canvas parent for proper positioning -->
+    <Style Selector="Button.SkipLink">
+        <Setter Property="Background" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="Padding" Value="12,8"/>
+        <Setter Property="ZIndex" Value="9999"/>
+        <Setter Property="Opacity" Value="0"/>
+        <Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+
+    <Style Selector="Button.SkipLink:focus">
+        <Setter Property="Opacity" Value="1"/>
+        <Setter Property="IsHitTestVisible" Value="True"/>
+    </Style>
+
+    <!-- Screen Reader Text (visually hidden but accessible) -->
+    <Style Selector="TextBlock.ScreenReaderOnly">
+        <Setter Property="Width" Value="1"/>
+        <Setter Property="Height" Value="1"/>
+        <Setter Property="Margin" Value="-1"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="ClipToBounds" Value="True"/>
+        <Setter Property="IsVisible" Value="True"/>
+        <Setter Property="Opacity" Value="0"/>
+    </Style>
+
+    <!-- Minimum touch target size for interactive elements -->
+    <Style Selector="Button.TouchTarget">
+        <Setter Property="MinWidth" Value="44"/>
+        <Setter Property="MinHeight" Value="44"/>
+    </Style>
+
+    <!-- High Contrast Mode Overrides -->
+    <!-- These use system colors when high contrast is enabled -->
+    <Style Selector="Border.Card">
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+
+    <!-- Ensure sufficient color contrast for status indicators -->
+    <Style Selector="Border.StatusBadge">
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+
+    <Style Selector="Border.StatusBadge.Success">
+        <Setter Property="BorderBrush" Value="#0A5F0A"/>
+    </Style>
+
+    <Style Selector="Border.StatusBadge.Warning">
+        <Setter Property="BorderBrush" Value="#CC7000"/>
+    </Style>
+
+    <Style Selector="Border.StatusBadge.Error">
+        <Setter Property="BorderBrush" Value="#A52A2A"/>
+    </Style>
+
+    <!-- Animation reduction for users who prefer reduced motion -->
+    <!-- Note: Avalonia doesn't have direct reduced-motion query support,
+         but users can disable animations via settings -->
+
+    <!-- Disabled Animation Style (applied when user prefers reduced motion) -->
+    <Style Selector=":is(Control).ReducedMotion">
+        <Setter Property="Transitions" Value="{x:Null}"/>
+    </Style>
+
+    <!-- Large Text Mode Support -->
+    <Style Selector="TextBlock.LargeText">
+        <Setter Property="FontSize" Value="16"/>
+    </Style>
+
+    <Style Selector="TextBlock.Label.LargeText">
+        <Setter Property="FontSize" Value="14"/>
+    </Style>
+
+</Styles>

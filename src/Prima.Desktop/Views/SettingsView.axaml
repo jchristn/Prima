@@ -1,0 +1,279 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Prima.Desktop.ViewModels"
+             xmlns:mi="using:Material.Icons.Avalonia"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="700"
+             x:Class="Prima.Desktop.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+
+    <ScrollViewer>
+        <StackPanel Spacing="16" Margin="0,0,16,16">
+            <TextBlock Text="Settings" Classes="SectionHeader" />
+
+            <!-- Appearance -->
+            <Border Classes="Card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Appearance" Classes="SubsectionHeader" />
+                    <Grid ColumnDefinitions="*,*,*">
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="Theme" Classes="Label" />
+                            <ComboBox ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding Theme}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                            <TextBlock Text="Accent Color" Classes="Label" />
+                            <ComboBox ItemsSource="{Binding AccentColorOptions}" SelectedItem="{Binding AccentColor}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Font Size" Classes="Label" />
+                            <ComboBox ItemsSource="{Binding FontSizeOptions}" SelectedItem="{Binding FontSize}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Paths -->
+            <Border Classes="Card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Default Paths" Classes="SubsectionHeader" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel>
+                            <TextBlock Text="Model Library Path" Classes="Label" />
+                            <TextBox Text="{Binding ModelLibraryPath}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Command="{Binding BrowseModelLibraryPathCommand}" Margin="8,20,0,0">
+                            <mi:MaterialIcon Kind="FolderOpen" Width="16" Height="16" />
+                        </Button>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel>
+                            <TextBlock Text="Data Library Path" Classes="Label" />
+                            <TextBox Text="{Binding DataLibraryPath}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Command="{Binding BrowseDataLibraryPathCommand}" Margin="8,20,0,0">
+                            <mi:MaterialIcon Kind="FolderOpen" Width="16" Height="16" />
+                        </Button>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Device -->
+            <Border Classes="Card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Device Settings" Classes="SubsectionHeader" />
+                    <Grid ColumnDefinitions="*,*">
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="Default Device" Classes="Label" />
+                            <ComboBox ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding DefaultDevice}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Min GPU Memory (MB)" Classes="Label" />
+                            <NumericUpDown Value="{Binding MinimumGpuMemoryMb}" Minimum="256" Maximum="32768" />
+                        </StackPanel>
+                    </Grid>
+                    <CheckBox IsChecked="{Binding ForceCpu}" Content="Force CPU (disable GPU acceleration)" />
+                </StackPanel>
+            </Border>
+
+            <!-- Detected Device -->
+            <Border Classes="Card">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="Detected Device" Classes="SubsectionHeader" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                            <Button Command="{Binding DetectDevicesCommand}" ToolTip.Tip="Refresh device info">
+                                <mi:MaterialIcon Kind="Refresh" Width="16" Height="16" />
+                            </Button>
+                            <Button Command="{Binding TestDeviceCommand}" ToolTip.Tip="Test device">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <mi:MaterialIcon Kind="TestTube" Width="16" Height="16" />
+                                    <TextBlock Text="Test" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Loading indicator -->
+                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsDetectingDevice}">
+                        <mi:MaterialIcon Kind="Loading" Width="16" Height="16" Classes="spinning" />
+                        <TextBlock Text="Detecting devices..." />
+                    </StackPanel>
+
+                    <!-- Device info display -->
+                    <Border Background="{DynamicResource CardBackgroundFillColorSecondary}"
+                            CornerRadius="4" Padding="12" IsVisible="{Binding !IsDetectingDevice}">
+                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,0">
+                            <!-- Device Name -->
+                            <TextBlock Text="Device:" Classes="Label" Margin="0,0,16,4" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon Kind="Gpu" Width="16" Height="16" IsVisible="{Binding HasGpuDevice}"
+                                                 Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
+                                <mi:MaterialIcon Kind="Cpu64Bit" Width="16" Height="16" IsVisible="{Binding !HasGpuDevice}"
+                                                 Foreground="{DynamicResource TextFillColorSecondary}" />
+                                <TextBlock Text="{Binding DetectedDeviceName}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <!-- VRAM -->
+                            <TextBlock Grid.Row="1" Text="Memory:" Classes="Label" Margin="0,0,16,4" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DetectedDeviceMemory}" />
+
+                            <!-- Temperature -->
+                            <TextBlock Grid.Row="2" Text="Temperature:" Classes="Label" Margin="0,0,16,4" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DetectedDeviceTemperature}" />
+
+                            <!-- Status -->
+                            <TextBlock Grid.Row="3" Text="Status:" Classes="Label" Margin="0,0,16,4" />
+                            <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                <Border CornerRadius="4" Padding="6,2"
+                                        Background="{DynamicResource SystemFillColorSuccessBackgroundBrush}"
+                                        IsVisible="{Binding HasGpuDevice}">
+                                    <TextBlock Text="{Binding DetectedDeviceStatus}" FontSize="11" />
+                                </Border>
+                                <Border CornerRadius="4" Padding="6,2"
+                                        Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
+                                        IsVisible="{Binding !HasGpuDevice}">
+                                    <TextBlock Text="CPU Only" FontSize="11" />
+                                </Border>
+                            </StackPanel>
+
+                            <!-- CUDA availability -->
+                            <TextBlock Grid.Row="4" Text="CUDA:" Classes="Label" Margin="0,0,16,4" />
+                            <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
+                                <TextBlock Text="Available" Foreground="{DynamicResource SystemFillColorSuccessBrush}"
+                                           FontWeight="SemiBold" IsVisible="{Binding IsCudaAvailable}" />
+                                <TextBlock Text="Not Available" Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                           IsVisible="{Binding !IsCudaAvailable}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Test result -->
+                    <TextBlock Text="{Binding DeviceTestResult}"
+                               IsVisible="{Binding DeviceTestResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                               TextWrapping="Wrap"
+                               Opacity="0.8"
+                               Margin="0,8,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- GPU Safety -->
+            <Border Classes="Card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="GPU Safety" Classes="SubsectionHeader" />
+                    <StackPanel>
+                        <TextBlock Text="Default Safety Mode" Classes="Label" />
+                        <ComboBox ItemsSource="{Binding SafetyModeOptions}" SelectedItem="{Binding DefaultSafetyMode}" Width="200" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="*,*,*,*">
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="Warning Temp (C)" Classes="Label" />
+                            <NumericUpDown Value="{Binding WarningTemperature}" Minimum="50" Maximum="100" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                            <TextBlock Text="Throttle Temp (C)" Classes="Label" />
+                            <NumericUpDown Value="{Binding ThrottleTemperature}" Minimum="50" Maximum="100" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Margin="0,0,8,0">
+                            <TextBlock Text="Critical Temp (C)" Classes="Label" />
+                            <NumericUpDown Value="{Binding CriticalTemperature}" Minimum="50" Maximum="100" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3">
+                            <TextBlock Text="Shutdown Temp (C)" Classes="Label" />
+                            <NumericUpDown Value="{Binding ShutdownTemperature}" Minimum="50" Maximum="105" />
+                        </StackPanel>
+                    </Grid>
+                    <CheckBox IsChecked="{Binding EnableEcoMode}" Content="Enable Eco Mode (reduce power consumption)" />
+                    <CheckBox IsChecked="{Binding EnableThermalLogging}" Content="Log thermal events" />
+                </StackPanel>
+            </Border>
+
+            <!-- Training Safety -->
+            <Border Classes="Card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Training Safety" Classes="SubsectionHeader" />
+                    <StackPanel>
+                        <TextBlock Text="Checkpoint Interval (minutes)" Classes="Label" />
+                        <NumericUpDown Value="{Binding CheckpointIntervalMinutes}" Minimum="1" Maximum="120" Width="150" />
+                    </StackPanel>
+                    <CheckBox IsChecked="{Binding AutoCheckpointOnThermalPause}" Content="Auto-checkpoint when thermal pause occurs" />
+                    <CheckBox IsChecked="{Binding ResumeFromCheckpoint}" Content="Resume from checkpoint on restart" />
+                </StackPanel>
+            </Border>
+
+            <!-- About Section -->
+            <Border Classes="Card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="About" Classes="SubsectionHeader" />
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,8">
+                        <TextBlock Text="Application:" Classes="Label" Margin="0,0,16,4" />
+                        <TextBlock Grid.Column="1" Text="{Binding AppName}" FontWeight="SemiBold" />
+
+                        <TextBlock Grid.Row="1" Text="Version:" Classes="Label" Margin="0,0,16,4" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding AppVersion}" />
+
+                        <TextBlock Grid.Row="2" Text="Runtime:" Classes="Label" Margin="0,0,16,4" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DotNetVersion}" />
+
+                        <TextBlock Grid.Row="3" Text="OS:" Classes="Label" Margin="0,0,16,4" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding OsDescription}" TextTrimming="CharacterEllipsis" />
+
+                        <TextBlock Grid.Row="4" Text="Settings Path:" Classes="Label" Margin="0,0,16,4" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SettingsPath}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SettingsPath}" />
+                    </Grid>
+                    <TextBlock Text="{Binding AppDescription}" TextWrapping="Wrap" Opacity="0.7" />
+                </StackPanel>
+            </Border>
+
+            <!-- Data Management -->
+            <Border Classes="Card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Data Management" Classes="SubsectionHeader" />
+                    <WrapPanel Orientation="Horizontal">
+                        <Button Command="{Binding ExportSettingsCommand}" Margin="0,0,8,8">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <mi:MaterialIcon Kind="Export" Width="16" Height="16" />
+                                <TextBlock Text="Export Settings" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding ImportSettingsCommand}" Margin="0,0,8,8">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <mi:MaterialIcon Kind="Import" Width="16" Height="16" />
+                                <TextBlock Text="Import Settings" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding OpenSettingsFolderCommand}" Margin="0,0,8,8">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <mi:MaterialIcon Kind="FolderOpen" Width="16" Height="16" />
+                                <TextBlock Text="Open Settings Folder" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding ValidateTemperaturesCommand}" Margin="0,0,8,8" ToolTip.Tip="Ensure temperature thresholds are in correct order">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <mi:MaterialIcon Kind="Check" Width="16" Height="16" />
+                                <TextBlock Text="Validate Temperatures" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Actions -->
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Command="{Binding ResetToDefaultsCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <mi:MaterialIcon Kind="Restore" Width="16" Height="16" />
+                        <TextBlock Text="Reset to Defaults" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding SaveSettingsCommand}" Classes="accent">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <mi:MaterialIcon Kind="ContentSave" Width="16" Height="16" />
+                        <TextBlock Text="Save Settings" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+
+</UserControl>

@@ -105,5 +105,166 @@ namespace Prima.Core
         /// Default: 512MB.
         /// </summary>
         public int MinimumGpuMemoryMb { get; set; } = 512;
+
+        // ========== GPU Safety Settings ==========
+
+        /// <summary>
+        /// Gets or sets the safety mode for thermal protection.
+        /// Default: Balanced.
+        /// </summary>
+        public SafetyMode SafetyMode { get; set; } = SafetyMode.Balanced;
+
+        /// <summary>
+        /// Gets or sets the GPU warning temperature in Celsius.
+        /// When reached, warnings are logged.
+        /// Default: 75 (or mode default).
+        /// </summary>
+        public int? GpuWarningTemperature { get; set; }
+
+        /// <summary>
+        /// Gets or sets the GPU throttle temperature in Celsius.
+        /// When reached, batch processing slows down.
+        /// Default: 80 (or mode default).
+        /// </summary>
+        public int? GpuThrottleTemperature { get; set; }
+
+        /// <summary>
+        /// Gets or sets the GPU critical temperature in Celsius.
+        /// When reached, training pauses until cooled.
+        /// Default: 85 (or mode default).
+        /// </summary>
+        public int? GpuCriticalTemperature { get; set; }
+
+        /// <summary>
+        /// Gets or sets the GPU shutdown temperature in Celsius.
+        /// When reached, training aborts with emergency checkpoint.
+        /// Default: 90 (or mode default).
+        /// </summary>
+        public int? GpuShutdownTemperature { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether thermal protection is disabled.
+        /// Default: false (protection enabled).
+        /// </summary>
+        public bool DisableThermalProtection { get; set; } = false;
+
+        /// <summary>
+        /// Gets or sets the delay in milliseconds between batches when throttling.
+        /// Default: 100 (or mode default).
+        /// </summary>
+        public int? ThrottleDelayMs { get; set; }
+
+        /// <summary>
+        /// Gets or sets the cooldown period in seconds between epochs.
+        /// Default: 30 (or mode default).
+        /// </summary>
+        public int? EpochCooldownSeconds { get; set; }
+
+        /// <summary>
+        /// Gets or sets the checkpoint interval in minutes.
+        /// 0 = disabled.
+        /// Default: 15 (or mode default).
+        /// </summary>
+        public int? CheckpointIntervalMinutes { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether eco mode is enabled (70% power, lower temps).
+        /// Default: false.
+        /// </summary>
+        public bool EcoMode { get; set; } = false;
+
+        /// <summary>
+        /// Gets or sets the power limit in watts.
+        /// 0 = GPU default TDP.
+        /// </summary>
+        public int PowerLimitWatts { get; set; } = 0;
+
+        /// <summary>
+        /// Gets or sets whether to allow memory overflow (bypass validation).
+        /// Default: false.
+        /// </summary>
+        public bool AllowMemoryOverflow { get; set; } = false;
+
+        /// <summary>
+        /// Gets or sets whether to allow large context sizes (>1024).
+        /// Default: false.
+        /// </summary>
+        public bool AllowLargeContext { get; set; } = false;
+
+        /// <summary>
+        /// Gets or sets whether to run garbage collection between epochs.
+        /// Default: true.
+        /// </summary>
+        public bool GcBetweenEpochs { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets the maximum tokens per second for inference rate limiting.
+        /// 0 = unlimited.
+        /// </summary>
+        public int MaxTokensPerSecond { get; set; } = 0;
+
+        /// <summary>
+        /// Gets or sets the generation timeout in seconds.
+        /// 0 = unlimited.
+        /// </summary>
+        public int GenerationTimeoutSeconds { get; set; } = 300;
+
+        /// <summary>
+        /// Gets or sets the thermal check interval during inference (tokens between checks).
+        /// </summary>
+        public int InferenceThermalCheckInterval { get; set; } = 100;
+
+        /// <summary>
+        /// Gets or sets the path for thermal log file.
+        /// Null = no thermal logging to file.
+        /// </summary>
+        public string? ThermalLogPath { get; set; }
+
+        /// <summary>
+        /// Gets or sets the checkpoint directory for automatic checkpoints.
+        /// </summary>
+        public string? CheckpointDirectory { get; set; }
+
+        /// <summary>
+        /// Builds SafetySettings from this configuration.
+        /// Individual settings override mode defaults.
+        /// </summary>
+        public SafetySettings BuildSafetySettings()
+        {
+            var settings = SafetySettings.FromMode(SafetyMode);
+
+            // Apply individual overrides
+            if (GpuWarningTemperature.HasValue)
+                settings.WarningTemperature = GpuWarningTemperature.Value;
+            if (GpuThrottleTemperature.HasValue)
+                settings.ThrottleTemperature = GpuThrottleTemperature.Value;
+            if (GpuCriticalTemperature.HasValue)
+                settings.CriticalTemperature = GpuCriticalTemperature.Value;
+            if (GpuShutdownTemperature.HasValue)
+                settings.ShutdownTemperature = GpuShutdownTemperature.Value;
+            if (ThrottleDelayMs.HasValue)
+                settings.ThrottleDelayMs = ThrottleDelayMs.Value;
+            if (EpochCooldownSeconds.HasValue)
+                settings.EpochCooldownSeconds = EpochCooldownSeconds.Value;
+            if (CheckpointIntervalMinutes.HasValue)
+                settings.CheckpointIntervalMinutes = CheckpointIntervalMinutes.Value;
+
+            settings.ThermalProtectionEnabled = !DisableThermalProtection;
+            settings.EcoMode = EcoMode;
+            settings.PowerLimitWatts = PowerLimitWatts;
+            settings.AllowMemoryOverflow = AllowMemoryOverflow;
+            settings.AllowLargeContext = AllowLargeContext;
+            settings.GcBetweenEpochs = GcBetweenEpochs;
+            settings.MaxTokensPerSecond = MaxTokensPerSecond;
+            settings.GenerationTimeoutSeconds = GenerationTimeoutSeconds;
+            settings.InferenceThermalCheckInterval = InferenceThermalCheckInterval;
+
+            if (EcoMode)
+            {
+                settings.ApplyEcoMode();
+            }
+
+            return settings;
+        }
     }
 }

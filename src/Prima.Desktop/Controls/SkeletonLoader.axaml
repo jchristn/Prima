@@ -1,0 +1,97 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="100"
+             x:Class="Prima.Desktop.Controls.SkeletonLoader"
+             x:Name="Root">
+
+    <UserControl.Styles>
+        <!-- Shimmer animation for skeleton elements -->
+        <Style Selector="Border.SkeletonElement">
+            <Setter Property="Background" Value="{DynamicResource NavRailHoverBrush}"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Style.Animations>
+                <Animation Duration="0:0:1.5" IterationCount="Infinite">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0.4"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="50%">
+                        <Setter Property="Opacity" Value="0.7"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="0.4"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid>
+        <!-- Default: Card-like skeleton -->
+        <StackPanel Spacing="12" IsVisible="{Binding ShowDefault, ElementName=Root}">
+            <Border Classes="SkeletonElement" Height="20" Width="150" HorizontalAlignment="Left"/>
+            <Border Classes="SkeletonElement" Height="14" Width="250" HorizontalAlignment="Left"/>
+            <Border Classes="SkeletonElement" Height="14" Width="200" HorizontalAlignment="Left"/>
+            <Border Classes="SkeletonElement" Height="32" Width="100" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+        </StackPanel>
+
+        <!-- List variant -->
+        <StackPanel Spacing="8" IsVisible="{Binding ShowList, ElementName=Root}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Border Classes="SkeletonElement" Width="32" Height="32" CornerRadius="16"/>
+                <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Spacing="4">
+                    <Border Classes="SkeletonElement" Height="14" Width="120"/>
+                    <Border Classes="SkeletonElement" Height="10" Width="80"/>
+                </StackPanel>
+                <Border Grid.Column="2" Classes="SkeletonElement" Width="60" Height="24"/>
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Border Classes="SkeletonElement" Width="32" Height="32" CornerRadius="16"/>
+                <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Spacing="4">
+                    <Border Classes="SkeletonElement" Height="14" Width="150"/>
+                    <Border Classes="SkeletonElement" Height="10" Width="100"/>
+                </StackPanel>
+                <Border Grid.Column="2" Classes="SkeletonElement" Width="60" Height="24"/>
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Border Classes="SkeletonElement" Width="32" Height="32" CornerRadius="16"/>
+                <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Spacing="4">
+                    <Border Classes="SkeletonElement" Height="14" Width="100"/>
+                    <Border Classes="SkeletonElement" Height="10" Width="70"/>
+                </StackPanel>
+                <Border Grid.Column="2" Classes="SkeletonElement" Width="60" Height="24"/>
+            </Grid>
+        </StackPanel>
+
+        <!-- Card Grid variant -->
+        <WrapPanel Orientation="Horizontal" IsVisible="{Binding ShowCardGrid, ElementName=Root}">
+            <Border Classes="SkeletonElement" Width="200" Height="150" Margin="0,0,12,12"/>
+            <Border Classes="SkeletonElement" Width="200" Height="150" Margin="0,0,12,12"/>
+            <Border Classes="SkeletonElement" Width="200" Height="150" Margin="0,0,12,12"/>
+        </WrapPanel>
+
+        <!-- Form variant -->
+        <StackPanel Spacing="16" IsVisible="{Binding ShowForm, ElementName=Root}">
+            <StackPanel Spacing="4">
+                <Border Classes="SkeletonElement" Height="12" Width="80"/>
+                <Border Classes="SkeletonElement" Height="32"/>
+            </StackPanel>
+            <StackPanel Spacing="4">
+                <Border Classes="SkeletonElement" Height="12" Width="100"/>
+                <Border Classes="SkeletonElement" Height="32"/>
+            </StackPanel>
+            <StackPanel Spacing="4">
+                <Border Classes="SkeletonElement" Height="12" Width="60"/>
+                <Border Classes="SkeletonElement" Height="80"/>
+            </StackPanel>
+            <Border Classes="SkeletonElement" Height="36" Width="120" HorizontalAlignment="Left"/>
+        </StackPanel>
+
+        <!-- Chart variant -->
+        <Grid IsVisible="{Binding ShowChart, ElementName=Root}" RowDefinitions="Auto,*">
+            <Border Classes="SkeletonElement" Height="18" Width="120" Margin="0,0,0,12"/>
+            <Border Grid.Row="1" Classes="SkeletonElement" Height="200"/>
+        </Grid>
+    </Grid>
+</UserControl>

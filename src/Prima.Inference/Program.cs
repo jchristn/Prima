@@ -38,6 +38,10 @@ namespace Prima.Inference
             int maxLength = 100;
             float temperature = 1.0f;
             DeviceManager.DevicePreference devicePreference = DeviceManager.DevicePreference.Auto;
+            int maxTokensPerSecond = 0;
+            int generationTimeoutSeconds = 300;
+            int thermalCheckInterval = 100;
+            bool disableThermalProtection = false;
 
             // Parse optional parameters
             for (int i = 2; i < args.Length; i++)
@@ -70,6 +74,26 @@ namespace Prima.Inference
                         "auto" => DeviceManager.DevicePreference.Auto,
                         _ => throw new ArgumentException($"Unknown device: {value}. Use auto, cuda, or cpu.")
                     };
+                }
+                // Inference safety flags
+                else if (arg.StartsWith("--max-tokens-per-second="))
+                {
+                    if (int.TryParse(arg.Substring("--max-tokens-per-second=".Length), out int rate))
+                        maxTokensPerSecond = rate;
+                }
+                else if (arg.StartsWith("--generation-timeout="))
+                {
+                    if (int.TryParse(arg.Substring("--generation-timeout=".Length), out int timeout))
+                        generationTimeoutSeconds = timeout;
+                }
+                else if (arg.StartsWith("--thermal-check-interval="))
+                {
+                    if (int.TryParse(arg.Substring("--thermal-check-interval=".Length), out int interval))
+                        thermalCheckInterval = interval;
+                }
+                else if (arg.Equals("--disable-thermal-protection", StringComparison.OrdinalIgnoreCase))
+                {
+                    disableThermalProtection = true;
                 }
             }
 
@@ -104,8 +128,12 @@ namespace Prima.Inference
                 Console.WriteLine("Loading model metadata...");
                 ModelMetadata metadata = ModelSerializer.LoadMetadata(metadataPath);
 
-                // Apply device preference
+                // Apply device preference and safety settings
                 metadata.Configuration.DevicePreference = devicePreference;
+                metadata.Configuration.MaxTokensPerSecond = maxTokensPerSecond;
+                metadata.Configuration.GenerationTimeoutSeconds = generationTimeoutSeconds;
+                metadata.Configuration.InferenceThermalCheckInterval = thermalCheckInterval;
+                metadata.Configuration.DisableThermalProtection = disableThermalProtection;
 
                 Console.WriteLine($"Model: {metadata.Configuration.ModelName}");
                 Console.WriteLine($"Architecture: {metadata.Architecture}");
@@ -162,8 +190,15 @@ namespace Prima.Inference
             Console.WriteLine("  --device=TYPE    Device type: auto, cuda, cpu (default: auto)");
             Console.WriteLine("  --device-info    Display hardware/device information and exit");
             Console.WriteLine();
+            Console.WriteLine("GPU Safety:");
+            Console.WriteLine("  --max-tokens-per-second=N    Rate limit token generation (0=unlimited)");
+            Console.WriteLine("  --generation-timeout=N       Timeout in seconds (default: 300)");
+            Console.WriteLine("  --thermal-check-interval=N   Tokens between thermal checks (default: 100)");
+            Console.WriteLine("  --disable-thermal-protection Disable GPU thermal monitoring");
+            Console.WriteLine();
             Console.WriteLine("Example:");
             Console.WriteLine("  Prima.Inference ./models/mygpt.bin \"Once upon a time\" --length=200");
+            Console.WriteLine("  Prima.Inference ./models/mygpt.bin \"Hello\" --max-tokens-per-second=50");
             Console.WriteLine("  Prima.Inference --device-info");
             Console.WriteLine();
             Console.WriteLine("Notes:");

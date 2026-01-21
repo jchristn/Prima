@@ -1,0 +1,552 @@
+using Prima.Core;
+using Prima.Desktop.Data;
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Prima.Desktop.Services;
+
+public class TrainingService : ITrainingService
+{
+    private readonly IModelRepository _modelRepository;
+    private readonly IDatasetRepository _datasetRepository;
+    private readonly ITrainingRunRepository _trainingRunRepository;
+    private readonly IGpuMonitorService _gpuMonitorService;
+    private CancellationTokenSource? _cancellationTokenSource;
+    private bool _isPaused;
+    private LanguageModel? _currentModel;
+
+    // Track loss history updates - don't write on every batch to avoid excessive I/O
+    private const int LossHistoryUpdateInterval = 10; // Update every N batches
+    private int _batchesSinceLastLossUpdate;
+    private Guid _currentRunId;
+
+    public bool IsTraining { get; private set; }
+
+    public event Action<TrainingProgress>? ProgressUpdated;
+    public event Action<TrainingResult>? TrainingCompleted;
+
+    public TrainingService(
+        IModelRepository modelRepository,
+        IDatasetRepository datasetRepository,
+        ITrainingRunRepository trainingRunRepository,
+        IGpuMonitorService gpuMonitorService)
+    {
+        _modelRepository = modelRepository;
+        _datasetRepository = datasetRepository;
+        _trainingRunRepository = trainingRunRepository;
+        _gpuMonitorService = gpuMonitorService;
+    }
+
+    public async Task<TrainingResult> StartTrainingAsync(TrainingConfiguration config, CancellationToken cancellationToken = default)
+    {
+        if (IsTraining)
+        {
+            return new TrainingResult(false, null, 0, TimeSpan.Zero, "Training is already in progress");
+        }
+
+        IsTraining = true;
+        _isPaused = false;
+        _cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        var startTime = DateTime.UtcNow;
+        _currentRunId = await _trainingRunRepository.CreateRunAsync(
+            name: $"Training {config.ModelName}",
+            type: "training",
+            configuration: config
+        );
+        _batchesSinceLastLossUpdate = 0;
+
+        // Set current training run ID for thermal event association
+        _gpuMonitorService.CurrentTrainingRunId = _currentRunId;
+
+        // Link training run to dataset if found in library
+        var datasetId = await FindDatasetIdForPathAsync(config.DataPath);
+        if (datasetId.HasValue)
+        {
+            await _trainingRunRepository.LinkToDatasetAsync(_currentRunId, datasetId.Value);
+        }
+
+        try
+        {
+            // Create Prima.Core configuration from Desktop configuration
+            var modelConfig = CreateModelConfiguration(config);
+
+            // Create model
+            _currentModel = new LanguageModel(modelConfig);
+            _currentModel.Initialize();
+
+            // Create data loader
+            var dataLoader = new TextDataLoader(config.DataPath);
+
+            // Track progress
+            var stopwatch = Stopwatch.StartNew();
+            float currentLoss = 0f;
+            float totalLoss = 0f;
+            int totalBatches = 0;
+            int currentEpoch = 0;
+            int currentBatch = 0;
+            int batchesInEpoch = 0;
+
+            // Train with progress callback
+            await Task.Run(() =>
+            {
+                _currentModel.Train(
+                    dataLoader,
+                    progressMessage =>
+                    {
+                        if (_cancellationTokenSource?.Token.IsCancellationRequested == true)
+                            return;
+
+                        // Parse progress message from Prima.Core
+                        // Format: "Epoch X/Y" or progress with loss info
+                        ParseProgressMessage(progressMessage, ref currentEpoch, ref currentBatch, ref batchesInEpoch, ref currentLoss);
+
+                        if (currentLoss > 0)
+                        {
+                            totalLoss += currentLoss;
+                            totalBatches++;
+
+                            // Periodically update loss history in repository
+                            _batchesSinceLastLossUpdate++;
+                            if (_batchesSinceLastLossUpdate >= LossHistoryUpdateInterval)
+                            {
+                                _batchesSinceLastLossUpdate = 0;
+                                _ = _trainingRunRepository.UpdateLossHistoryAsync(_currentRunId, currentLoss);
+                            }
+                        }
+
+                        var elapsed = stopwatch.Elapsed;
+                        var progress = new TrainingProgress(
+                            CurrentEpoch: currentEpoch,
+                            TotalEpochs: config.Epochs,
+                            CurrentBatch: currentBatch,
+                            TotalBatches: Math.Max(batchesInEpoch, 1),
+                            Loss: currentLoss,
+                            RunningAverageLoss: totalBatches > 0 ? totalLoss / totalBatches : currentLoss,
+                            TokensPerSecond: totalBatches > 0 ? totalBatches * config.BatchSize * config.ContextLength / (float)elapsed.TotalSeconds : 0,
+                            Elapsed: elapsed,
+                            EstimatedRemaining: EstimateRemaining(currentEpoch, config.Epochs, currentBatch, batchesInEpoch, elapsed)
+                        );
+
+                        ProgressUpdated?.Invoke(progress);
+
+                        // Handle pause
+                        while (_isPaused && !_cancellationTokenSource!.Token.IsCancellationRequested)
+                        {
+                            Thread.Sleep(100);
+                        }
+                    },
+                    _cancellationTokenSource.Token
+                );
+            }, _cancellationTokenSource.Token);
+
+            // Save the model
+            var outputDir = Path.GetDirectoryName(config.OutputPath);
+            if (!string.IsNullOrEmpty(outputDir) && !Directory.Exists(outputDir))
+            {
+                Directory.CreateDirectory(outputDir);
+            }
+
+            _currentModel.Save(config.OutputPath);
+
+            // Save metadata using the model's serializer
+            var metadataPath = Path.ChangeExtension(config.OutputPath, ".json");
+            ModelSerializer.SaveMetadata(_currentModel, metadataPath);
+
+            var finalLoss = totalBatches > 0 ? totalLoss / totalBatches : currentLoss;
+            var duration = DateTime.UtcNow - startTime;
+            var result = new TrainingResult(true, config.OutputPath, finalLoss, duration, null);
+
+            await _trainingRunRepository.CompleteRunAsync(_currentRunId, finalLoss);
+
+            if (config.AddToLibrary)
+            {
+                var newModel = await _modelRepository.CreateAsync(new ModelEntry
+                {
+                    Name = config.ModelName,
+                    FilePath = config.OutputPath,
+                    Format = ModelFormat.PrimaBinary,
+                    Status = ModelStatus.Ready,
+                    TrainingLoss = finalLoss,
+                    Architecture = $"{config.Layers}L/{config.Heads}H/{config.EmbeddingDim}E",
+                    TokenizerType = config.TokenizerType,
+                    FileSize = new FileInfo(config.OutputPath).Length
+                });
+
+                // Link training run to the produced model
+                await _trainingRunRepository.LinkToOutputModelAsync(_currentRunId, newModel.Id);
+            }
+
+            TrainingCompleted?.Invoke(result);
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            var duration = DateTime.UtcNow - startTime;
+            var result = new TrainingResult(false, null, 0, duration, "Training was cancelled");
+            await _trainingRunRepository.FailRunAsync(_currentRunId, "Cancelled by user");
+            TrainingCompleted?.Invoke(result);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            var duration = DateTime.UtcNow - startTime;
+            var result = new TrainingResult(false, null, 0, duration, ex.Message);
+            await _trainingRunRepository.FailRunAsync(_currentRunId, ex.Message);
+            TrainingCompleted?.Invoke(result);
+            return result;
+        }
+        finally
+        {
+            IsTraining = false;
+            _gpuMonitorService.CurrentTrainingRunId = null; // Clear thermal event association
+            _currentModel?.Dispose();
+            _currentModel = null;
+            _cancellationTokenSource?.Dispose();
+            _cancellationTokenSource = null;
+        }
+    }
+
+    private static ModelConfiguration CreateModelConfiguration(TrainingConfiguration config)
+    {
+        var tokenizerType = config.TokenizerType?.ToLowerInvariant() switch
+        {
+            "byte" => TokenizerType.Byte,
+            "character" => TokenizerType.Character,
+            "word" => TokenizerType.Word,
+            "bpe" => TokenizerType.Bpe,
+            _ => TokenizerType.Byte
+        };
+
+        return new ModelConfiguration
+        {
+            ModelName = config.ModelName,
+            NumberOfLayers = config.Layers,
+            NumberOfHeads = config.Heads,
+            EmbeddingDimension = config.EmbeddingDim,
+            FeedForwardDimension = config.FeedForwardDim,
+            ContextSize = config.ContextLength,
+            DropoutRate = config.Dropout,
+            Epochs = config.Epochs,
+            BatchSize = config.BatchSize,
+            LearningRate = config.LearningRate,
+            TokenizerType = tokenizerType,
+            TokenizerVocabularyPath = config.VocabularyPath,
+            DevicePreference = config.UseGpu
+                ? DeviceManager.DevicePreference.Auto
+                : DeviceManager.DevicePreference.Cpu
+        };
+    }
+
+    private static void ParseProgressMessage(string message, ref int epoch, ref int batch, ref int totalBatches, ref float loss)
+    {
+        // Parse epoch: "Epoch X/Y"
+        var epochMatch = Regex.Match(message, @"Epoch\s+(\d+)/(\d+)");
+        if (epochMatch.Success)
+        {
+            epoch = int.Parse(epochMatch.Groups[1].Value);
+        }
+
+        // Parse batch progress: "X/Y (Z%)"
+        var batchMatch = Regex.Match(message, @"(\d+)/(\d+)\s*\(");
+        if (batchMatch.Success)
+        {
+            batch = int.Parse(batchMatch.Groups[1].Value);
+            totalBatches = int.Parse(batchMatch.Groups[2].Value);
+        }
+
+        // Parse loss: "loss: X.XXXX"
+        var lossMatch = Regex.Match(message, @"loss:\s*([0-9.]+)");
+        if (lossMatch.Success && float.TryParse(lossMatch.Groups[1].Value, out var parsedLoss))
+        {
+            loss = parsedLoss;
+        }
+    }
+
+    private static TimeSpan? EstimateRemaining(int currentEpoch, int totalEpochs, int currentBatch, int totalBatches, TimeSpan elapsed)
+    {
+        if (currentEpoch <= 0 || totalEpochs <= 0 || elapsed.TotalSeconds < 1)
+            return null;
+
+        // Calculate total progress
+        var completedBatches = (currentEpoch - 1) * totalBatches + currentBatch;
+        var totalTotalBatches = totalEpochs * Math.Max(totalBatches, 1);
+
+        if (completedBatches <= 0)
+            return null;
+
+        var progress = (double)completedBatches / totalTotalBatches;
+        if (progress <= 0 || progress >= 1)
+            return null;
+
+        var totalEstimated = TimeSpan.FromSeconds(elapsed.TotalSeconds / progress);
+        return totalEstimated - elapsed;
+    }
+
+    public async Task<TrainingResult> StartFineTuningAsync(TrainingConfiguration config, CancellationToken cancellationToken = default)
+    {
+        if (IsTraining)
+        {
+            return new TrainingResult(false, null, 0, TimeSpan.Zero, "Training is already in progress");
+        }
+
+        if (string.IsNullOrEmpty(config.BaseModelPath) || !File.Exists(config.BaseModelPath))
+        {
+            return new TrainingResult(false, null, 0, TimeSpan.Zero, "Base model path is required for fine-tuning");
+        }
+
+        IsTraining = true;
+        _isPaused = false;
+        _cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        var startTime = DateTime.UtcNow;
+        _currentRunId = await _trainingRunRepository.CreateRunAsync(
+            name: $"Fine-tuning {config.ModelName}",
+            type: "finetuning",
+            configuration: config
+        );
+        _batchesSinceLastLossUpdate = 0;
+
+        // Set current training run ID for thermal event association
+        _gpuMonitorService.CurrentTrainingRunId = _currentRunId;
+
+        // Link training run to dataset if found in library
+        var datasetId = await FindDatasetIdForPathAsync(config.DataPath);
+        if (datasetId.HasValue)
+        {
+            await _trainingRunRepository.LinkToDatasetAsync(_currentRunId, datasetId.Value);
+        }
+
+        try
+        {
+            // Load base model metadata to create matching configuration
+            var metadataPath = Path.ChangeExtension(config.BaseModelPath, ".json");
+            ModelMetadata? baseMetadata = null;
+
+            if (File.Exists(metadataPath))
+            {
+                baseMetadata = ModelSerializer.LoadMetadata(metadataPath);
+            }
+
+            // Create model configuration from base model or config
+            var modelConfig = new ModelConfiguration
+            {
+                ModelName = config.ModelName,
+                NumberOfLayers = baseMetadata?.Configuration.NumberOfLayers ?? config.Layers,
+                NumberOfHeads = baseMetadata?.Configuration.NumberOfHeads ?? config.Heads,
+                EmbeddingDimension = baseMetadata?.Configuration.EmbeddingDimension ?? config.EmbeddingDim,
+                FeedForwardDimension = baseMetadata?.Configuration.FeedForwardDimension ?? config.FeedForwardDim,
+                ContextSize = baseMetadata?.Configuration.ContextSize ?? config.ContextLength,
+                VocabularySize = baseMetadata?.Configuration.VocabularySize ?? 259,
+                DropoutRate = config.Dropout,
+                Epochs = config.Epochs,
+                BatchSize = config.BatchSize,
+                LearningRate = config.LearningRate,
+                TokenizerType = baseMetadata?.TokenizerType ?? TokenizerType.Byte,
+                DevicePreference = config.UseGpu
+                    ? DeviceManager.DevicePreference.Auto
+                    : DeviceManager.DevicePreference.Cpu
+            };
+
+            // Create model with same architecture
+            _currentModel = baseMetadata != null
+                ? ModelSerializer.CreateModelFromMetadata(baseMetadata)
+                : new LanguageModel(modelConfig);
+
+            _currentModel.Initialize();
+
+            // Load weights from base model
+            _currentModel.Load(config.BaseModelPath);
+
+            // Update configuration for new training parameters
+            _currentModel.Configuration.Epochs = config.Epochs;
+            _currentModel.Configuration.BatchSize = config.BatchSize;
+            _currentModel.Configuration.LearningRate = config.LearningRate;
+            _currentModel.Configuration.ModelName = config.ModelName;
+
+            // Create data loader
+            var dataLoader = new TextDataLoader(config.DataPath);
+
+            // Track progress
+            var stopwatch = Stopwatch.StartNew();
+            float currentLoss = 0f;
+            float totalLoss = 0f;
+            int totalBatches = 0;
+            int currentEpoch = 0;
+            int currentBatch = 0;
+            int batchesInEpoch = 0;
+
+            // Train with progress callback
+            await Task.Run(() =>
+            {
+                _currentModel.Train(
+                    dataLoader,
+                    progressMessage =>
+                    {
+                        if (_cancellationTokenSource?.Token.IsCancellationRequested == true)
+                            return;
+
+                        ParseProgressMessage(progressMessage, ref currentEpoch, ref currentBatch, ref batchesInEpoch, ref currentLoss);
+
+                        if (currentLoss > 0)
+                        {
+                            totalLoss += currentLoss;
+                            totalBatches++;
+
+                            // Periodically update loss history in repository
+                            _batchesSinceLastLossUpdate++;
+                            if (_batchesSinceLastLossUpdate >= LossHistoryUpdateInterval)
+                            {
+                                _batchesSinceLastLossUpdate = 0;
+                                _ = _trainingRunRepository.UpdateLossHistoryAsync(_currentRunId, currentLoss);
+                            }
+                        }
+
+                        var elapsed = stopwatch.Elapsed;
+                        var progress = new TrainingProgress(
+                            CurrentEpoch: currentEpoch,
+                            TotalEpochs: config.Epochs,
+                            CurrentBatch: currentBatch,
+                            TotalBatches: Math.Max(batchesInEpoch, 1),
+                            Loss: currentLoss,
+                            RunningAverageLoss: totalBatches > 0 ? totalLoss / totalBatches : currentLoss,
+                            TokensPerSecond: totalBatches > 0 ? totalBatches * config.BatchSize * (baseMetadata?.Configuration.ContextSize ?? config.ContextLength) / (float)elapsed.TotalSeconds : 0,
+                            Elapsed: elapsed,
+                            EstimatedRemaining: EstimateRemaining(currentEpoch, config.Epochs, currentBatch, batchesInEpoch, elapsed)
+                        );
+
+                        ProgressUpdated?.Invoke(progress);
+
+                        // Handle pause
+                        while (_isPaused && !_cancellationTokenSource!.Token.IsCancellationRequested)
+                        {
+                            Thread.Sleep(100);
+                        }
+                    },
+                    _cancellationTokenSource.Token
+                );
+            }, _cancellationTokenSource.Token);
+
+            // Save the model
+            var outputDir = Path.GetDirectoryName(config.OutputPath);
+            if (!string.IsNullOrEmpty(outputDir) && !Directory.Exists(outputDir))
+            {
+                Directory.CreateDirectory(outputDir);
+            }
+
+            _currentModel.Save(config.OutputPath);
+
+            // Save metadata
+            var outputMetadataPath = Path.ChangeExtension(config.OutputPath, ".json");
+            ModelSerializer.SaveMetadata(_currentModel, outputMetadataPath);
+
+            var finalLoss = totalBatches > 0 ? totalLoss / totalBatches : currentLoss;
+            var duration = DateTime.UtcNow - startTime;
+            var result = new TrainingResult(true, config.OutputPath, finalLoss, duration, null);
+
+            await _trainingRunRepository.CompleteRunAsync(_currentRunId, finalLoss);
+
+            if (config.AddToLibrary)
+            {
+                // Find base model ID for lineage tracking
+                Guid? baseModelId = null;
+                await foreach (var model in _modelRepository.SearchAsync())
+                {
+                    if (model.FilePath == config.BaseModelPath)
+                    {
+                        baseModelId = model.Id;
+                        break;
+                    }
+                }
+
+                var newModel = await _modelRepository.CreateAsync(new ModelEntry
+                {
+                    Name = config.ModelName,
+                    FilePath = config.OutputPath,
+                    Format = ModelFormat.PrimaBinary,
+                    Status = ModelStatus.Ready,
+                    TrainingLoss = finalLoss,
+                    Architecture = $"{modelConfig.NumberOfLayers}L/{modelConfig.NumberOfHeads}H/{modelConfig.EmbeddingDimension}E",
+                    TokenizerType = modelConfig.TokenizerType.ToString(),
+                    FileSize = new FileInfo(config.OutputPath).Length,
+                    BaseModelId = baseModelId
+                });
+
+                // Create lineage edge if base model is in library
+                if (baseModelId.HasValue)
+                {
+                    await _modelRepository.CreateLineageEdgeAsync(newModel.Id, baseModelId.Value);
+                }
+
+                // Link training run to the produced model
+                await _trainingRunRepository.LinkToOutputModelAsync(_currentRunId, newModel.Id);
+            }
+
+            TrainingCompleted?.Invoke(result);
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            var duration = DateTime.UtcNow - startTime;
+            var result = new TrainingResult(false, null, 0, duration, "Fine-tuning was cancelled");
+            await _trainingRunRepository.FailRunAsync(_currentRunId, "Cancelled by user");
+            TrainingCompleted?.Invoke(result);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            var duration = DateTime.UtcNow - startTime;
+            var result = new TrainingResult(false, null, 0, duration, ex.Message);
+            await _trainingRunRepository.FailRunAsync(_currentRunId, ex.Message);
+            TrainingCompleted?.Invoke(result);
+            return result;
+        }
+        finally
+        {
+            IsTraining = false;
+            _gpuMonitorService.CurrentTrainingRunId = null; // Clear thermal event association
+            _currentModel?.Dispose();
+            _currentModel = null;
+            _cancellationTokenSource?.Dispose();
+            _cancellationTokenSource = null;
+        }
+    }
+
+    public void PauseTraining()
+    {
+        _isPaused = true;
+    }
+
+    public void ResumeTraining()
+    {
+        _isPaused = false;
+    }
+
+    public void CancelTraining()
+    {
+        _cancellationTokenSource?.Cancel();
+    }
+
+    /// <summary>
+    /// Find the dataset ID for a given path by searching the dataset library.
+    /// </summary>
+    private async Task<Guid?> FindDatasetIdForPathAsync(string dataPath)
+    {
+        // Normalize path for comparison
+        var normalizedPath = Path.GetFullPath(dataPath);
+
+        await foreach (var dataset in _datasetRepository.SearchAsync())
+        {
+            var datasetPath = Path.GetFullPath(dataset.Path);
+            if (string.Equals(datasetPath, normalizedPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return dataset.Id;
+            }
+        }
+        return null;
+    }
+}

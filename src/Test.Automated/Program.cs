@@ -143,6 +143,9 @@ namespace Test.Automated
             Console.WriteLine($"  DeviceManager.CreateTensor passed");
         });
 
+        // Run GPU Safety tests
+        GpuSafetyTests.RunAll(runner);
+
         // Reset to auto for remaining tests
         DeviceManager.Reset();
         DeviceManager.Initialize(DeviceManager.DevicePreference.Auto);

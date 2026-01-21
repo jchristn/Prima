@@ -1,0 +1,100 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Prima.Desktop.Services;
+
+/// <summary>
+/// Progress information for training operations.
+/// </summary>
+public record TrainingProgress(
+    int CurrentEpoch,
+    int TotalEpochs,
+    int CurrentBatch,
+    int TotalBatches,
+    float Loss,
+    float RunningAverageLoss,
+    float TokensPerSecond,
+    TimeSpan Elapsed,
+    TimeSpan? EstimatedRemaining
+);
+
+/// <summary>
+/// Configuration for a training session.
+/// </summary>
+public record TrainingConfiguration(
+    string ModelName,
+    string DataPath,
+    string OutputPath,
+    int Epochs,
+    int BatchSize,
+    float LearningRate,
+    int Layers,
+    int Heads,
+    int EmbeddingDim,
+    int FeedForwardDim,
+    int ContextLength,
+    float Dropout,
+    string TokenizerType,
+    string? VocabularyPath,
+    bool UseGpu,
+    bool AddToLibrary,
+    string? BaseModelPath = null // For fine-tuning
+);
+
+/// <summary>
+/// Result of a training session.
+/// </summary>
+public record TrainingResult(
+    bool Success,
+    string? ModelPath,
+    float FinalLoss,
+    TimeSpan Duration,
+    string? ErrorMessage
+);
+
+/// <summary>
+/// Service for managing training operations.
+/// </summary>
+public interface ITrainingService
+{
+    /// <summary>
+    /// Whether training is currently in progress.
+    /// </summary>
+    bool IsTraining { get; }
+
+    /// <summary>
+    /// Event raised when training progress updates.
+    /// </summary>
+    event Action<TrainingProgress>? ProgressUpdated;
+
+    /// <summary>
+    /// Event raised when training completes.
+    /// </summary>
+    event Action<TrainingResult>? TrainingCompleted;
+
+    /// <summary>
+    /// Start a training session.
+    /// </summary>
+    Task<TrainingResult> StartTrainingAsync(TrainingConfiguration config, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Start a fine-tuning session (training with a base model).
+    /// </summary>
+    Task<TrainingResult> StartFineTuningAsync(TrainingConfiguration config, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Pause the current training session.
+    /// </summary>
+    void PauseTraining();
+
+    /// <summary>
+    /// Resume a paused training session.
+    /// </summary>
+    void ResumeTraining();
+
+    /// <summary>
+    /// Cancel the current training session.
+    /// </summary>
+    void CancelTraining();
+}

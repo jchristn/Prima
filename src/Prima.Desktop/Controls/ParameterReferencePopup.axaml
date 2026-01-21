@@ -1,0 +1,99 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:mi="using:Material.Icons.Avalonia"
+             mc:Ignorable="d" d:DesignWidth="24" d:DesignHeight="24"
+             x:Class="Prima.Desktop.Controls.ParameterReferencePopup"
+             x:Name="Root">
+
+    <Button Classes="icon-button" Padding="4" VerticalAlignment="Center"
+            ToolTip.Tip="Click for parameter details">
+        <mi:MaterialIcon Kind="InformationOutline" Width="16" Height="16"
+                         Foreground="{DynamicResource AccentBrush}"/>
+        <Button.Flyout>
+            <Flyout Placement="Right" ShowMode="TransientWithDismissOnPointerMoveAway">
+                <Border Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="16"
+                        MinWidth="280"
+                        MaxWidth="400">
+                    <StackPanel Spacing="12">
+                        <!-- Parameter Name -->
+                        <TextBlock Text="{Binding ParameterName, ElementName=Root}"
+                                   FontWeight="SemiBold"
+                                   FontSize="14"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+                        <!-- Description -->
+                        <TextBlock Text="{Binding Description, ElementName=Root}"
+                                   TextWrapping="Wrap"
+                                   FontSize="13"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+
+                        <!-- Details Grid -->
+                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto"
+                              IsVisible="{Binding HasDetails, ElementName=Root}">
+                            <Grid.Styles>
+                                <Style Selector="TextBlock.label">
+                                    <Setter Property="FontSize" Value="12"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}"/>
+                                    <Setter Property="Margin" Value="0,0,12,4"/>
+                                </Style>
+                                <Style Selector="TextBlock.value">
+                                    <Setter Property="FontSize" Value="12"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                    <Setter Property="FontFamily" Value="Consolas, Menlo, monospace"/>
+                                    <Setter Property="Margin" Value="0,0,0,4"/>
+                                </Style>
+                            </Grid.Styles>
+
+                            <!-- Default Value -->
+                            <TextBlock Grid.Row="0" Grid.Column="0" Classes="label"
+                                       Text="Default:"
+                                       IsVisible="{Binding DefaultValue, ElementName=Root, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <TextBlock Grid.Row="0" Grid.Column="1" Classes="value"
+                                       Text="{Binding DefaultValue, ElementName=Root}"
+                                       IsVisible="{Binding DefaultValue, ElementName=Root, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+                            <!-- Valid Range -->
+                            <TextBlock Grid.Row="1" Grid.Column="0" Classes="label"
+                                       Text="Range:"
+                                       IsVisible="{Binding ValidRange, ElementName=Root, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Classes="value"
+                                       Text="{Binding ValidRange, ElementName=Root}"
+                                       IsVisible="{Binding ValidRange, ElementName=Root, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+                            <!-- Example -->
+                            <TextBlock Grid.Row="2" Grid.Column="0" Classes="label"
+                                       Text="Example:"
+                                       IsVisible="{Binding Example, ElementName=Root, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Classes="value"
+                                       Text="{Binding Example, ElementName=Root}"
+                                       TextWrapping="Wrap"
+                                       IsVisible="{Binding Example, ElementName=Root, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                        </Grid>
+
+                        <!-- Tip/Warning -->
+                        <Border Background="{DynamicResource WarningBackgroundBrush}"
+                                CornerRadius="4"
+                                Padding="8"
+                                IsVisible="{Binding Tip, ElementName=Root, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon Kind="LightbulbOutline" Width="14" Height="14"
+                                                 Foreground="{DynamicResource WarningForegroundBrush}"
+                                                 VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                <TextBlock Text="{Binding Tip, ElementName=Root}"
+                                           TextWrapping="Wrap"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource WarningForegroundBrush}"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </Flyout>
+        </Button.Flyout>
+    </Button>
+</UserControl>

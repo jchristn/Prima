@@ -1,0 +1,135 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:mi="using:Material.Icons.Avalonia"
+        xmlns:views="using:Prima.Desktop.Views"
+        mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="300"
+        x:Class="Prima.Desktop.Views.SplashScreen"
+        x:DataType="views:SplashScreenViewModel"
+        Width="400" Height="300"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        SystemDecorations="None"
+        CanResize="False"
+        ShowInTaskbar="False"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        Title="Prima">
+
+    <Window.Styles>
+        <!-- Logo pulse animation -->
+        <Style Selector="mi|MaterialIcon.LogoPulse">
+            <Style.Animations>
+                <Animation Duration="0:0:1.5" IterationCount="Infinite">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0.7"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="50%">
+                        <Setter Property="Opacity" Value="1"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="0.7"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- Loading dots animation -->
+        <Style Selector="Ellipse.Dot1">
+            <Style.Animations>
+                <Animation Duration="0:0:1.4" IterationCount="Infinite">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0.3"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="20%">
+                        <Setter Property="Opacity" Value="1"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="40%">
+                        <Setter Property="Opacity" Value="0.3"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="0.3"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <Style Selector="Ellipse.Dot2">
+            <Style.Animations>
+                <Animation Duration="0:0:1.4" IterationCount="Infinite" Delay="0:0:0.2">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0.3"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="20%">
+                        <Setter Property="Opacity" Value="1"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="40%">
+                        <Setter Property="Opacity" Value="0.3"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="0.3"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <Style Selector="Ellipse.Dot3">
+            <Style.Animations>
+                <Animation Duration="0:0:1.4" IterationCount="Infinite" Delay="0:0:0.4">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0.3"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="20%">
+                        <Setter Property="Opacity" Value="1"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="40%">
+                        <Setter Property="Opacity" Value="0.3"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="0.3"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+    </Window.Styles>
+
+    <!-- Main splash content -->
+    <Border CornerRadius="12"
+            Background="{DynamicResource CardBackgroundBrush}"
+            BoxShadow="0 8 32 0 #40000000">
+        <Grid RowDefinitions="*,Auto">
+            <!-- Logo and title -->
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="16">
+                <!-- Brain icon as logo -->
+                <Border Width="80" Height="80" CornerRadius="40" Background="{DynamicResource PrimaryBrush}">
+                    <mi:MaterialIcon Kind="Brain" Width="48" Height="48" Foreground="White" Classes="LogoPulse"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+
+                <!-- App name -->
+                <TextBlock Text="Prima" FontSize="32" FontWeight="Bold" HorizontalAlignment="Center"
+                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+                <!-- Tagline -->
+                <TextBlock Text="Language Model Training Studio" FontSize="14" HorizontalAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+            </StackPanel>
+
+            <!-- Loading indicator -->
+            <StackPanel Grid.Row="1" Margin="0,0,0,24" HorizontalAlignment="Center" Spacing="8">
+                <TextBlock Text="{Binding LoadingMessage}" FontSize="12" HorizontalAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+
+                <!-- Animated dots -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
+                    <Ellipse Width="8" Height="8" Fill="{DynamicResource PrimaryBrush}" Classes="Dot1"/>
+                    <Ellipse Width="8" Height="8" Fill="{DynamicResource PrimaryBrush}" Classes="Dot2"/>
+                    <Ellipse Width="8" Height="8" Fill="{DynamicResource PrimaryBrush}" Classes="Dot3"/>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

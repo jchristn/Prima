@@ -1,0 +1,82 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mi="using:Material.Icons.Avalonia"
+             xmlns:controls="using:Prima.Desktop.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="300"
+             x:Class="Prima.Desktop.Controls.ToastNotificationHost"
+             x:Name="Root">
+
+    <ItemsControl ItemsSource="{Binding #Root.Notifications}"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Top"
+                  Margin="0,16,16,0">
+        <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+                <StackPanel Spacing="8" />
+            </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="controls:ToastNotificationItem">
+                <Border Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource DividerStrokeColorDefault}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12"
+                        MinWidth="300"
+                        MaxWidth="400"
+                        Classes="ToastNotification"
+                        Classes.Info="{Binding IsInfo}"
+                        Classes.Success="{Binding IsSuccess}"
+                        Classes.Warning="{Binding IsWarning}"
+                        Classes.Error="{Binding IsError}">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <!-- Icon -->
+                        <mi:MaterialIcon Width="20" Height="20" Margin="0,0,12,0" VerticalAlignment="Top">
+                            <mi:MaterialIcon.Styles>
+                                <Style Selector="mi|MaterialIcon">
+                                    <Setter Property="Kind" Value="Information" />
+                                    <Setter Property="Foreground" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                </Style>
+                                <Style Selector="Border.Success mi|MaterialIcon">
+                                    <Setter Property="Kind" Value="CheckCircle" />
+                                    <Setter Property="Foreground" Value="Green" />
+                                </Style>
+                                <Style Selector="Border.Warning mi|MaterialIcon">
+                                    <Setter Property="Kind" Value="Alert" />
+                                    <Setter Property="Foreground" Value="Orange" />
+                                </Style>
+                                <Style Selector="Border.Error mi|MaterialIcon">
+                                    <Setter Property="Kind" Value="AlertCircle" />
+                                    <Setter Property="Foreground" Value="Red" />
+                                </Style>
+                            </mi:MaterialIcon.Styles>
+                        </mi:MaterialIcon>
+
+                        <!-- Content -->
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Message}"
+                                       Foreground="{DynamicResource TextFillColorSecondary}"
+                                       TextWrapping="Wrap"
+                                       FontSize="12" />
+                        </StackPanel>
+
+                        <!-- Close Button -->
+                        <Button Grid.Column="2"
+                                Classes="ghost"
+                                Padding="4"
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Top"
+                                Command="{Binding CloseCommand}"
+                                ToolTip.Tip="Dismiss">
+                            <mi:MaterialIcon Kind="Close" Width="14" Height="14" />
+                        </Button>
+                    </Grid>
+                </Border>
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+</UserControl>

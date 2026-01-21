@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mi="using:Material.Icons.Avalonia"
+             xmlns:data="using:Prima.Desktop.Data"
+             xmlns:controls="using:Prima.Desktop.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="300"
+             x:Class="Prima.Desktop.Controls.ModelLineageView"
+             x:Name="Root">
+
+    <Border Classes="Card">
+        <StackPanel Spacing="12">
+            <TextBlock Text="Model Lineage" Classes="SubsectionHeader" />
+
+            <!-- Current Model -->
+            <Border Background="{DynamicResource CardBackgroundFillColorSecondary}" CornerRadius="4" Padding="12">
+                <Grid ColumnDefinitions="Auto,*">
+                    <mi:MaterialIcon Kind="Brain" Width="24" Height="24"
+                                     Foreground="{DynamicResource AccentFillColorDefaultBrush}"
+                                     VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                        <TextBlock Text="{Binding #Root.CurrentModelName}" FontWeight="Bold" />
+                        <TextBlock Text="{Binding #Root.CurrentModelArchitecture}"
+                                   Foreground="{DynamicResource TextFillColorSecondary}"
+                                   FontSize="12" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Based On (Parent Model) -->
+            <StackPanel IsVisible="{Binding #Root.HasBaseModel}" Spacing="4">
+                <TextBlock Text="Based on:" FontWeight="SemiBold" FontSize="12"
+                           Foreground="{DynamicResource TextFillColorSecondary}" />
+                <Button Classes="ghost" HorizontalAlignment="Left" Command="{Binding #Root.NavigateToBaseModelCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <mi:MaterialIcon Kind="ArrowUp" Width="16" Height="16" />
+                        <TextBlock Text="{Binding #Root.BaseModelName}" />
+                        <TextBlock Text="{Binding #Root.BaseModelArchitecture}"
+                                   Foreground="{DynamicResource TextFillColorSecondary}" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <!-- Derived Models (Children) -->
+            <StackPanel IsVisible="{Binding #Root.HasDerivedModels}" Spacing="4">
+                <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondary}">
+                    <Run Text="Derived models (" />
+                    <Run Text="{Binding #Root.DerivedModelCount}" />
+                    <Run Text="):" />
+                </TextBlock>
+                <ItemsControl ItemsSource="{Binding #Root.DerivedModels}" Margin="0,4,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="data:ModelEntry">
+                            <Button Classes="ghost" HorizontalAlignment="Left" Margin="0,2"
+                                    Command="{Binding #Root.NavigateToDerivedModelCommand}"
+                                    CommandParameter="{Binding}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <mi:MaterialIcon Kind="ArrowDown" Width="16" Height="16" />
+                                    <TextBlock Text="{Binding Name}" />
+                                    <TextBlock Text="{Binding Architecture}"
+                                               Foreground="{DynamicResource TextFillColorSecondary}" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <!-- No Lineage Message -->
+            <TextBlock Text="This model has no parent or derived models."
+                       IsVisible="{Binding #Root.HasNoLineage}"
+                       Foreground="{DynamicResource TextFillColorTertiary}"
+                       FontStyle="Italic"
+                       FontSize="12" />
+        </StackPanel>
+    </Border>
+
+</UserControl>

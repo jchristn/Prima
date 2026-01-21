@@ -1,0 +1,108 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mi="using:Material.Icons.Avalonia"
+             xmlns:controls="using:Prima.Desktop.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="500"
+             x:Class="Prima.Desktop.Controls.TrainingProgressView"
+             x:Name="Root">
+
+    <Border Classes="Card">
+        <StackPanel Spacing="12">
+            <TextBlock Text="Training Progress" Classes="SubsectionHeader" />
+
+            <!-- Epoch Progress -->
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                <TextBlock>
+                    <Run Text="Epoch " />
+                    <Run Text="{Binding #Root.CurrentEpoch}" />
+                    <Run Text=" / " />
+                    <Run Text="{Binding #Root.TotalEpochs}" />
+                </TextBlock>
+                <TextBlock Grid.Column="1">
+                    <Run Text="{Binding #Root.EpochProgress, StringFormat={}{0:F1}}" />
+                    <Run Text="%" />
+                </TextBlock>
+                <ProgressBar Grid.Row="1" Grid.ColumnSpan="2"
+                             Value="{Binding #Root.EpochProgress}"
+                             Minimum="0" Maximum="100"
+                             Classes="Training" Margin="0,4,0,0" />
+            </Grid>
+
+            <!-- Batch Progress -->
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                <TextBlock Foreground="{DynamicResource TextFillColorSecondary}">
+                    <Run Text="Batch " />
+                    <Run Text="{Binding #Root.CurrentBatch}" />
+                    <Run Text=" / " />
+                    <Run Text="{Binding #Root.TotalBatches}" />
+                </TextBlock>
+                <TextBlock Grid.Column="1" Foreground="{DynamicResource TextFillColorSecondary}">
+                    <Run Text="{Binding #Root.BatchProgress, StringFormat={}{0:F1}}" />
+                    <Run Text="%" />
+                </TextBlock>
+                <ProgressBar Grid.Row="1" Grid.ColumnSpan="2"
+                             Value="{Binding #Root.BatchProgress}"
+                             Minimum="0" Maximum="100"
+                             Height="4"
+                             CornerRadius="2"
+                             Foreground="{DynamicResource TextFillColorSecondary}"
+                             Margin="0,4,0,0" />
+            </Grid>
+
+            <!-- Statistics -->
+            <Grid ColumnDefinitions="*,*,*,*,*">
+                <StackPanel>
+                    <TextBlock Text="Current Loss" Classes="Label" />
+                    <TextBlock Text="{Binding #Root.CurrentLoss, StringFormat={}{0:F4}}" FontSize="18" FontWeight="Bold" />
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="Avg Loss" Classes="Label" />
+                    <TextBlock Text="{Binding #Root.AverageLoss, StringFormat={}{0:F4}}" FontSize="18" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Tokens/s" Classes="Label" />
+                    <TextBlock Text="{Binding #Root.TokensPerSecond, StringFormat={}{0:F0}}" FontSize="18" />
+                </StackPanel>
+                <StackPanel Grid.Column="3">
+                    <TextBlock Text="Elapsed" Classes="Label" />
+                    <TextBlock Text="{Binding #Root.ElapsedTime}" FontSize="18" />
+                </StackPanel>
+                <StackPanel Grid.Column="4">
+                    <TextBlock Text="ETA" Classes="Label" />
+                    <TextBlock Text="{Binding #Root.EstimatedRemaining}" FontSize="18" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Loss Chart -->
+            <controls:LossChart Series="{Binding #Root.LossChartSeries}"
+                                XAxes="{Binding #Root.LossChartXAxes}"
+                                YAxes="{Binding #Root.LossChartYAxes}"
+                                ChartHeight="180" />
+
+            <!-- Control Buttons -->
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Command="{Binding #Root.PauseCommand}" IsVisible="{Binding !#Root.IsPaused}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <mi:MaterialIcon Kind="Pause" Width="16" Height="16" />
+                        <TextBlock Text="Pause" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding #Root.ResumeCommand}" IsVisible="{Binding #Root.IsPaused}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <mi:MaterialIcon Kind="Play" Width="16" Height="16" />
+                        <TextBlock Text="Resume" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding #Root.StopCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <mi:MaterialIcon Kind="Stop" Width="16" Height="16" />
+                        <TextBlock Text="Stop" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+
+</UserControl>
