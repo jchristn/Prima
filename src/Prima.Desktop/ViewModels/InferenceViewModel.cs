@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Material.Icons;
 using Prima.Desktop.Data;
+using Prima.Desktop.Models;
 using Prima.Desktop.Services;
 using System;
 using System.Collections.Generic;
@@ -711,10 +712,10 @@ public partial class InferenceViewModel : WorkspaceViewModel
     {
         GpuTemperature = metrics.TemperatureCelsius;
         GpuStatus = metrics.Status.ToString();
-        IsThrottling = metrics.Status == Services.GpuStatus.Throttling;
-        ShowThermalWarning = metrics.Status == Services.GpuStatus.Warning ||
-                             metrics.Status == Services.GpuStatus.Throttling ||
-                             metrics.Status == Services.GpuStatus.Critical;
+        IsThrottling = metrics.Status == Models.GpuStatus.Throttling;
+        ShowThermalWarning = metrics.Status == Models.GpuStatus.Warning ||
+                             metrics.Status == Models.GpuStatus.Throttling ||
+                             metrics.Status == Models.GpuStatus.Critical;
     }
 
     protected override void OnDispose()

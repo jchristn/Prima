@@ -220,7 +220,7 @@ public partial class DataLibraryViewModel : WorkspaceViewModel
         try
         {
             IsLoading = true;
-            _notificationService.ShowInfo($"Importing data to library...");
+            _notificationService.ShowInfo("Importing Data", "Importing data to library...");
 
             // Copy directory
             await Task.Run(() => CopyDirectory(sourcePath, destPath));
@@ -228,7 +228,7 @@ public partial class DataLibraryViewModel : WorkspaceViewModel
             // Add to library
             await AddDatasetFromPath(destPath, isFile: false, customName: friendlyName);
 
-            _notificationService.ShowSuccess($"Data imported to: {destPath}");
+            _notificationService.ShowSuccess("Import Complete", $"Data imported to: {destPath}");
         }
         catch (Exception ex)
         {
@@ -324,7 +324,7 @@ public partial class DataLibraryViewModel : WorkspaceViewModel
         // Check for size warnings
         await CheckDatasetSizeWarnings(dataset);
 
-        _notificationService.ShowSuccess($"Dataset '{dataset.Name}' added to library.");
+        _notificationService.ShowSuccess("Dataset Added", $"Dataset '{dataset.Name}' added to library.");
     }
 
     /// <summary>
@@ -1005,7 +1005,7 @@ public partial class DataLibraryViewModel : WorkspaceViewModel
         }
         else
         {
-            _notificationService.ShowInfo($"Found {TrainedModels.Count} model(s) trained on '{dataset.Name}'");
+            _notificationService.ShowInfo("Models Found", $"Found {TrainedModels.Count} model(s) trained on '{dataset.Name}'");
         }
     }
 

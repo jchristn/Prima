@@ -6,6 +6,7 @@ using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
 using Material.Icons;
 using Prima.Desktop.Data;
+using Prima.Desktop.Models;
 using Prima.Desktop.Services;
 using SkiaSharp;
 using System;

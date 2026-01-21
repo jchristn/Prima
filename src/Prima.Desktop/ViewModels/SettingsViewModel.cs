@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Material.Icons;
 using Prima.Desktop.Data;
+using Prima.Desktop.Models;
 using Prima.Desktop.Services;
 using System;
 using System.Collections.ObjectModel;

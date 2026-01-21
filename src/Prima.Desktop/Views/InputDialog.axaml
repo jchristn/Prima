@@ -1,6 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:Prima.Desktop.Views"
         x:Class="Prima.Desktop.Views.InputDialog"
+        x:DataType="views:InputDialogViewModel"
         Title="{Binding Title}"
         Width="400"
         SizeToContent="Height"

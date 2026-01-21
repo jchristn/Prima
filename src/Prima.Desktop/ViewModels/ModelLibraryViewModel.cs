@@ -154,7 +154,7 @@ public partial class ModelLibraryViewModel : WorkspaceViewModel
 
         if (!existing)
         {
-            _notificationService.ShowInfo($"New model detected: {e.Name}");
+            _notificationService.ShowInfo("Model Detected", $"New model detected: {e.Name}");
             // Refresh the list on the UI thread
             Avalonia.Threading.Dispatcher.UIThread.Post(async () => await LoadModels());
         }
@@ -162,13 +162,13 @@ public partial class ModelLibraryViewModel : WorkspaceViewModel
 
     private void OnModelFileDeleted(object sender, FileSystemEventArgs e)
     {
-        _notificationService.ShowWarning($"Model file deleted: {e.Name}");
+        _notificationService.ShowWarning("Model Deleted", $"Model file deleted: {e.Name}");
         Avalonia.Threading.Dispatcher.UIThread.Post(async () => await LoadModels());
     }
 
     private void OnModelFileRenamed(object sender, RenamedEventArgs e)
     {
-        _notificationService.ShowInfo($"Model file renamed: {e.OldName} → {e.Name}");
+        _notificationService.ShowInfo("Model Renamed", $"Model file renamed: {e.OldName} → {e.Name}");
         Avalonia.Threading.Dispatcher.UIThread.Post(async () => await LoadModels());
     }
 
@@ -300,7 +300,7 @@ public partial class ModelLibraryViewModel : WorkspaceViewModel
                 }
 
                 finalPath = destPath;
-                _notificationService.ShowInfo($"Copied to library: {Path.GetFileName(destPath)}");
+                _notificationService.ShowInfo("Model Copied", $"Copied to library: {Path.GetFileName(destPath)}");
             }
             catch (Exception ex)
             {
@@ -332,7 +332,7 @@ public partial class ModelLibraryViewModel : WorkspaceViewModel
         await _modelRepository.CreateAsync(model);
         await LoadModels();
 
-        _notificationService.ShowSuccess($"Model '{model.Name}' added to library.");
+        _notificationService.ShowSuccess("Model Added", $"Model '{model.Name}' added to library.");
     }
 
     /// <summary>
@@ -975,7 +975,7 @@ public partial class ModelLibraryViewModel : WorkspaceViewModel
 
             if (failedModels.Count == 0)
             {
-                _notificationService.ShowSuccess($"Successfully exported {successCount} model(s) to {outputDir}");
+                _notificationService.ShowSuccess("Export Complete", $"Successfully exported {successCount} model(s) to {outputDir}");
             }
             else
             {

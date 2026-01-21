@@ -1,6 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:Prima.Desktop.Views"
         x:Class="Prima.Desktop.Views.ChoiceDialog"
+        x:DataType="views:ChoiceDialogViewModel"
         Title="{Binding Title}"
         Width="400"
         SizeToContent="Height"
@@ -27,12 +29,11 @@
 
         <ItemsControl ItemsSource="{Binding Options}">
             <ItemsControl.ItemTemplate>
-                <DataTemplate>
+                <DataTemplate x:DataType="views:ChoiceOption">
                     <Button Classes="choice"
                             Content="{Binding Label}"
-                            Command="{Binding $parent[Window].((views:ChoiceDialog)DataContext).SelectCommand}"
-                            CommandParameter="{Binding Index}"
-                            xmlns:views="clr-namespace:Prima.Desktop.Views"/>
+                            Command="{Binding $parent[Window].((views:ChoiceDialogViewModel)DataContext).SelectCommand}"
+                            CommandParameter="{Binding Index}"/>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>

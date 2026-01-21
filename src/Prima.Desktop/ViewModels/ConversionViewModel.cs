@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Material.Icons;
 using Prima.Desktop.Data;
+using Prima.Desktop.Models;
 using Prima.Desktop.Services;
 using System;
 using System.Collections.Generic;
@@ -380,8 +381,8 @@ public partial class ConversionViewModel : WorkspaceViewModel
             _lastCompletedOutputPath = result.OutputPath;
             ShowCompletionActions = true;
 
-            _notificationService.ShowSuccess(
-                $"Conversion complete! Output: {FormatSize(result.OutputSizeBytes ?? 0)} ({result.Duration.TotalSeconds:F1}s)");
+            _notificationService.ShowSuccess("Conversion Complete",
+                $"Output: {FormatSize(result.OutputSizeBytes ?? 0)} ({result.Duration.TotalSeconds:F1}s)");
 
             // Show dialog with options
             var choice = await _dialogService.ShowChoiceAsync(
@@ -577,7 +578,7 @@ public partial class ConversionViewModel : WorkspaceViewModel
 
         ConversionQueue.Add(item);
 
-        _notificationService.ShowInfo($"Added to queue: {Path.GetFileNameWithoutExtension(SourcePath)}");
+        _notificationService.ShowInfo("Added to Queue", $"Added to queue: {Path.GetFileNameWithoutExtension(SourcePath)}");
 
         // Clear form for next entry
         SourcePath = null;
@@ -665,11 +666,11 @@ public partial class ConversionViewModel : WorkspaceViewModel
             {
                 if (failed == 0)
                 {
-                    _notificationService.ShowSuccess($"Queue complete! {completed} model(s) converted successfully.");
+                    _notificationService.ShowSuccess("Queue Complete", $"{completed} model(s) converted successfully.");
                 }
                 else
                 {
-                    _notificationService.ShowWarning($"Queue finished: {completed} succeeded, {failed} failed.");
+                    _notificationService.ShowWarning("Queue Finished", $"{completed} succeeded, {failed} failed.");
                 }
             }
         }
