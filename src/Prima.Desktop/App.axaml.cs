@@ -81,8 +81,8 @@ public partial class App : Application
 
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => splash.UpdateMessage("Applying settings..."));
 
-                    // Apply saved theme
-                    ApplyStartupTheme();
+                    // Apply saved theme (must be done on UI thread)
+                    Avalonia.Threading.Dispatcher.UIThread.Invoke(() => ApplyStartupTheme());
                     Console.WriteLine("[Prima] Theme applied");
                 });
 
@@ -205,10 +205,30 @@ public partial class App : Application
                 window.Height = settings.WindowHeight;
             }
 
-            // Set window position (only if valid and on a screen)
+            // Set window position (only if valid and on a visible screen)
             if (settings.WindowX >= 0 && settings.WindowY >= 0)
             {
-                window.Position = new Avalonia.PixelPoint(settings.WindowX, settings.WindowY);
+                var savedPosition = new Avalonia.PixelPoint(settings.WindowX, settings.WindowY);
+                var isOnScreen = false;
+
+                // Check if the saved position is within any connected screen
+                foreach (var screen in window.Screens.All)
+                {
+                    if (screen.Bounds.Contains(savedPosition))
+                    {
+                        isOnScreen = true;
+                        break;
+                    }
+                }
+
+                if (isOnScreen)
+                {
+                    window.Position = savedPosition;
+                }
+                else
+                {
+                    Console.WriteLine($"[Prima] Saved position ({settings.WindowX}, {settings.WindowY}) is off-screen, using default");
+                }
             }
 
             // Set maximized state
