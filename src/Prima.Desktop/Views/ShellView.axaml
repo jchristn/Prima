@@ -33,7 +33,7 @@
             <Grid ColumnDefinitions="*,Auto">
                 <!-- App Title -->
                 <StackPanel Orientation="Horizontal" Spacing="12">
-                    <mi:MaterialIcon Kind="Brain" Width="24" Height="24" Foreground="{DynamicResource PrimaryBrush}" />
+                    <Image Source="avares://Prima.Desktop/Assets/favicon.png" Width="24" Height="24" VerticalAlignment="Center" />
                     <TextBlock Text="Prima" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
                     <TextBlock Text="-" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondary}" />
                     <TextBlock Text="{Binding CurrentTitle}" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondary}" />

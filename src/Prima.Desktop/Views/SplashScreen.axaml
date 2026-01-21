@@ -21,7 +21,7 @@
 
     <Window.Styles>
         <!-- Logo pulse animation -->
-        <Style Selector="mi|MaterialIcon.LogoPulse">
+        <Style Selector="Image.LogoPulse">
             <Style.Animations>
                 <Animation Duration="0:0:1.5" IterationCount="Infinite">
                     <KeyFrame Cue="0%">
@@ -103,11 +103,9 @@
         <Grid RowDefinitions="*,Auto">
             <!-- Logo and title -->
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="16">
-                <!-- Brain icon as logo -->
-                <Border Width="80" Height="80" CornerRadius="40" Background="{DynamicResource PrimaryBrush}">
-                    <mi:MaterialIcon Kind="Brain" Width="48" Height="48" Foreground="White" Classes="LogoPulse"
-                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Border>
+                <!-- Application logo -->
+                <Image Source="avares://Prima.Desktop/Assets/logo.png" Width="80" Height="80" Classes="LogoPulse"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
 
                 <!-- App name -->
                 <TextBlock Text="Prima" FontSize="32" FontWeight="Bold" HorizontalAlignment="Center"
