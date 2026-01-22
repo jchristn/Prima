@@ -1,6 +1,7 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:Prima.Desktop"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              x:Class="Prima.Desktop.App"
              RequestedThemeVariant="Default">
 
@@ -10,6 +11,7 @@
 
     <Application.Styles>
         <FluentTheme />
+        <materialIcons:MaterialIconStyles />
         <StyleInclude Source="avares://Prima.Desktop/Styles/BaseStyles.axaml" />
         <StyleInclude Source="avares://Prima.Desktop/Styles/Animations.axaml" />
         <StyleInclude Source="avares://Prima.Desktop/Styles/Accessibility.axaml" />

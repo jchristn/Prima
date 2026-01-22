@@ -95,6 +95,7 @@ namespace Prima.Core
         private DateTime _lastQueryTime = DateTime.MinValue;
         private TimeSpan _pollingInterval;
         private bool _disposed;
+        private string? _deviceName;
 
         /// <summary>
         /// Gets whether GPU monitoring is supported on this system.
@@ -105,6 +106,21 @@ namespace Prima.Core
         /// Gets the GPU index being monitored.
         /// </summary>
         public int GpuIndex => _gpuIndex;
+
+        /// <summary>
+        /// Gets the GPU device name (e.g., "NVIDIA GeForce RTX 4090").
+        /// </summary>
+        public string DeviceName
+        {
+            get
+            {
+                if (_deviceName == null && _isSupported)
+                {
+                    _deviceName = QueryDeviceName();
+                }
+                return _deviceName ?? "Unknown GPU";
+            }
+        }
 
         /// <summary>
         /// Gets or sets the polling interval for automatic metric updates.
@@ -314,6 +330,38 @@ namespace Prima.Core
             catch
             {
                 return false;
+            }
+        }
+
+        private string? QueryDeviceName()
+        {
+            try
+            {
+                using var process = new Process();
+                process.StartInfo = new ProcessStartInfo
+                {
+                    FileName = "nvidia-smi",
+                    Arguments = $"--query-gpu=name --format=csv,noheader -i {_gpuIndex}",
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+
+                process.Start();
+
+                if (!process.WaitForExit((int)_queryTimeout.TotalMilliseconds))
+                {
+                    try { process.Kill(); } catch { }
+                    return null;
+                }
+
+                var output = process.StandardOutput.ReadToEnd().Trim();
+                return string.IsNullOrWhiteSpace(output) ? null : output;
+            }
+            catch
+            {
+                return null;
             }
         }
 

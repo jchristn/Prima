@@ -13,6 +13,7 @@
              Focusable="True">
 
     <UserControl.KeyBindings>
+        <KeyBinding Gesture="Ctrl+H" Command="{Binding NavigateToHomeCommand}" />
         <KeyBinding Gesture="Ctrl+1" Command="{Binding NavigateToTrainingCommand}" />
         <KeyBinding Gesture="Ctrl+2" Command="{Binding NavigateToFineTuningCommand}" />
         <KeyBinding Gesture="Ctrl+3" Command="{Binding NavigateToInferenceCommand}" />
@@ -33,7 +34,8 @@
             <Grid ColumnDefinitions="*,Auto">
                 <!-- App Title -->
                 <StackPanel Orientation="Horizontal" Spacing="12">
-                    <Image Source="avares://Prima.Desktop/Assets/favicon.png" Width="24" Height="24" VerticalAlignment="Center" />
+                    <Image Source="avares://Prima.Desktop/Assets/favicon.png" Width="24" Height="24" VerticalAlignment="Center"
+                           RenderOptions.BitmapInterpolationMode="HighQuality" />
                     <TextBlock Text="Prima" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
                     <TextBlock Text="-" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondary}" />
                     <TextBlock Text="{Binding CurrentTitle}" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondary}" />
@@ -103,6 +105,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:NavigationItem">
                                 <Button Classes="NavRailButton"
+                                        Classes.Selected="{Binding IsSelected}"
                                         Command="{Binding $parent[ItemsControl].((vm:ShellViewModel)DataContext).NavigateToCommand}"
                                         CommandParameter="{Binding}"
                                         IsVisible="{Binding !IsSeparator}">

@@ -49,7 +49,18 @@
             <!-- Device Info -->
             <StackPanel Spacing="2">
                 <TextBlock Text="{Binding DeviceName}" FontWeight="SemiBold" />
-                <TextBlock Text="NVIDIA CUDA Device" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="CUDA Device" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12"
+                               IsVisible="{Binding IsGpuAvailable}" />
+                    <TextBlock Text="CPU Mode" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12"
+                               IsVisible="{Binding !IsGpuAvailable}" />
+                    <TextBlock Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12"
+                               IsVisible="{Binding IsGpuAvailable}">
+                        <Run Text=" | " />
+                        <Run Text="{Binding MemoryTotal, Converter={StaticResource BytesToHuman}}" />
+                        <Run Text=" VRAM" />
+                    </TextBlock>
+                </StackPanel>
             </StackPanel>
 
             <Separator />

@@ -17,7 +17,7 @@
                 <StackPanel Spacing="12">
                     <TextBlock Text="Source Model" Classes="SubsectionHeader" />
                     <Grid ColumnDefinitions="Auto,*,Auto">
-                        <ComboBox ItemsSource="{Binding SourceFormats}" SelectedItem="{Binding SourceFormat}" Width="120" />
+                        <ComboBox ItemsSource="{Binding SourceFormats}" SelectedItem="{Binding SourceFormat}" Width="160" />
                         <TextBox Grid.Column="1" Text="{Binding SourcePath}" Watermark="Select source model..." IsReadOnly="True" Margin="8,0" />
                         <Button Grid.Column="2" Command="{Binding BrowseSourceCommand}">
                             <mi:MaterialIcon Kind="FolderOpen" Width="16" Height="16" />
@@ -32,7 +32,7 @@
                 <StackPanel Spacing="12">
                     <TextBlock Text="Target Format" Classes="SubsectionHeader" />
                     <Grid ColumnDefinitions="Auto,*,Auto">
-                        <ComboBox ItemsSource="{Binding TargetFormats}" SelectedItem="{Binding TargetFormat}" Width="120" />
+                        <ComboBox ItemsSource="{Binding TargetFormats}" SelectedItem="{Binding TargetFormat}" Width="160" />
                         <TextBox Grid.Column="1" Text="{Binding TargetPath}" Watermark="Select output path..." IsReadOnly="True" Margin="8,0" />
                         <Button Grid.Column="2" Command="{Binding BrowseTargetCommand}">
                             <mi:MaterialIcon Kind="ContentSave" Width="16" Height="16" />
@@ -42,7 +42,7 @@
                     <!-- GGUF Options -->
                     <StackPanel IsVisible="{Binding IsGgufTarget}">
                         <TextBlock Text="Quantization" Classes="Label" />
-                        <ComboBox ItemsSource="{Binding Quantizations}" SelectedItem="{Binding Quantization}" Width="120" />
+                        <ComboBox ItemsSource="{Binding Quantizations}" SelectedItem="{Binding Quantization}" Width="160" />
                     </StackPanel>
 
                     <!-- ONNX Options -->

@@ -22,10 +22,9 @@
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="data:ModelEntry">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <mi:MaterialIcon Kind="Brain" Width="16" Height="16" />
-                                <TextBlock Text="{Binding Name}" />
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding Architecture, StringFormat='({0})'}"
-                                           Foreground="{DynamicResource TextFillColorSecondary}" />
+                                           Foreground="{DynamicResource TextFillColorSecondary}" VerticalAlignment="Center" />
                             </StackPanel>
                         </DataTemplate>
                     </ComboBox.ItemTemplate>

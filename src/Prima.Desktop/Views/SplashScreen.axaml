@@ -105,7 +105,8 @@
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="16">
                 <!-- Application logo -->
                 <Image Source="avares://Prima.Desktop/Assets/logo.png" Width="80" Height="80" Classes="LogoPulse"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       RenderOptions.BitmapInterpolationMode="HighQuality"/>
 
                 <!-- App name -->
                 <TextBlock Text="Prima" FontSize="32" FontWeight="Bold" HorizontalAlignment="Center"

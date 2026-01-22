@@ -47,24 +47,18 @@ public partial class ShellViewModel : ViewModelBase
     private async Task InitializeWorkspaceAsync()
     {
         _settings = await _settingsRepository.LoadAsync();
-        var startWorkspace = _settings.LastWorkspace ?? "training";
 
-        // Validate the workspace exists
-        var validWorkspace = false;
-        foreach (var item in NavigationItems)
-        {
-            if (item.NavigationKey == startWorkspace)
-            {
-                validWorkspace = true;
-                break;
-            }
-        }
-
-        _navigationService.NavigateTo(validWorkspace ? startWorkspace : "training");
+        // Always start on Home tab
+        _navigationService.NavigateTo("home");
     }
 
     private void InitializeNavigation()
     {
+        // Home
+        AddNavigationItem("Home", MaterialIconKind.Home, "home", typeof(HomeViewModel));
+
+        NavigationItems.Add(new NavigationItem { IsSeparator = true });
+
         // Main workspaces
         AddNavigationItem("Training", MaterialIconKind.School, "training", typeof(TrainingViewModel));
         AddNavigationItem("Fine-Tuning", MaterialIconKind.Tune, "finetuning", typeof(FineTuningViewModel));
@@ -108,6 +102,9 @@ public partial class ShellViewModel : ViewModelBase
 
     // Keyboard shortcut commands
     [RelayCommand]
+    private void NavigateToHome() => _navigationService.NavigateTo("home");
+
+    [RelayCommand]
     private void NavigateToTraining() => _navigationService.NavigateTo("training");
 
     [RelayCommand]
@@ -133,13 +130,14 @@ public partial class ShellViewModel : ViewModelBase
         CurrentWorkspace = workspace;
         CurrentTitle = workspace?.Title ?? "Prima";
 
-        // Update selected nav item
+        // Update selected nav item and IsSelected state for all items
         foreach (var item in NavigationItems)
         {
-            if (item.NavigationKey == workspace?.NavigationKey)
+            var isMatch = item.NavigationKey == workspace?.NavigationKey;
+            item.IsSelected = isMatch;
+            if (isMatch)
             {
                 SelectedNavItem = item;
-                break;
             }
         }
 

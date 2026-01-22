@@ -1,0 +1,145 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Prima.Desktop.ViewModels"
+             xmlns:mi="using:Material.Icons.Avalonia"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="700"
+             x:Class="Prima.Desktop.Views.HomeView"
+             x:DataType="vm:HomeViewModel">
+
+    <ScrollViewer>
+        <StackPanel Spacing="24" Margin="0,0,16,16" MaxWidth="800">
+            <!-- Header with Logo -->
+            <StackPanel HorizontalAlignment="Center" Spacing="16" Margin="0,32,0,16">
+                <Image Source="avares://Prima.Desktop/Assets/logo.png"
+                       Width="120" Height="120"
+                       HorizontalAlignment="Center"
+                       RenderOptions.BitmapInterpolationMode="HighQuality" />
+
+                <StackPanel HorizontalAlignment="Center" Spacing="4">
+                    <TextBlock Text="Prima Desktop"
+                               FontSize="32"
+                               FontWeight="Bold"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding AppVersion}"
+                               FontSize="16"
+                               Foreground="{DynamicResource TextFillColorSecondary}"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- About Section -->
+            <Border Classes="Card">
+                <StackPanel Spacing="16">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <mi:MaterialIcon Kind="Information" Width="24" Height="24"
+                                         Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                        <TextBlock Text="About" Classes="SubsectionHeader" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding AppDescription}"
+                               TextWrapping="Wrap"
+                               LineHeight="24"
+                               Foreground="{DynamicResource TextFillColorPrimary}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Links Section -->
+            <Border Classes="Card">
+                <StackPanel Spacing="16">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <mi:MaterialIcon Kind="Link" Width="24" Height="24"
+                                         Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                        <TextBlock Text="Links" Classes="SubsectionHeader" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <Grid ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto" RowSpacing="12">
+                        <!-- Repository Row -->
+                        <Button Grid.Row="0" Grid.ColumnSpan="3"
+                                Command="{Binding OpenRepositoryCommand}" Classes="flat" HorizontalAlignment="Left">
+                            <Grid ColumnDefinitions="28,Auto,*" ColumnSpacing="12">
+                                <mi:MaterialIcon Kind="Github" Width="20" Height="20" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Source Repository" VerticalAlignment="Center" MinWidth="120" />
+                                <TextBlock Grid.Column="2" Text="{Binding RepositoryUrl}"
+                                           Foreground="{DynamicResource TextFillColorSecondary}"
+                                           FontSize="12"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+
+                        <!-- License Row -->
+                        <Button Grid.Row="1" Grid.ColumnSpan="3"
+                                Command="{Binding OpenLicenseCommand}" Classes="flat" HorizontalAlignment="Left">
+                            <Grid ColumnDefinitions="28,Auto,*" ColumnSpacing="12">
+                                <mi:MaterialIcon Kind="License" Width="20" Height="20" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="MIT License" VerticalAlignment="Center" MinWidth="120" />
+                                <TextBlock Grid.Column="2" Text="View license terms"
+                                           Foreground="{DynamicResource TextFillColorSecondary}"
+                                           FontSize="12"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Quick Start Section -->
+            <Border Classes="Card">
+                <StackPanel Spacing="16">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <mi:MaterialIcon Kind="RocketLaunch" Width="24" Height="24"
+                                         Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                        <TextBlock Text="Quick Start" Classes="SubsectionHeader" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto">
+                        <StackPanel Margin="0,0,8,8">
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                                <mi:MaterialIcon Kind="School" Width="18" Height="18"
+                                                 Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                                <TextBlock Text="Training" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <TextBlock Text="Train new language models from scratch using your own data."
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextFillColorSecondary}"
+                                       FontSize="12" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Margin="0,0,8,8">
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                                <mi:MaterialIcon Kind="Tune" Width="18" Height="18"
+                                                 Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                                <TextBlock Text="Fine-Tuning" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <TextBlock Text="Adapt existing models to your specific use case with additional training."
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextFillColorSecondary}"
+                                       FontSize="12" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Margin="0,0,0,8">
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                                <mi:MaterialIcon Kind="Chat" Width="18" Height="18"
+                                                 Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                                <TextBlock Text="Inference" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <TextBlock Text="Load and interact with your trained models in real-time."
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextFillColorSecondary}"
+                                       FontSize="12" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Copyright -->
+            <TextBlock Text="{Binding Copyright}"
+                       HorizontalAlignment="Center"
+                       Foreground="{DynamicResource TextFillColorTertiary}"
+                       FontSize="12"
+                       Margin="0,16,0,32" />
+        </StackPanel>
+    </ScrollViewer>
+
+</UserControl>

@@ -287,6 +287,7 @@ public partial class App : Application
         // ViewModels
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<ShellViewModel>();
+        services.AddTransient<HomeViewModel>();
         services.AddTransient<TrainingViewModel>();
         services.AddTransient<FineTuningViewModel>();
         services.AddTransient<InferenceViewModel>();

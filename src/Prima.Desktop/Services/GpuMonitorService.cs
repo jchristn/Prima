@@ -176,8 +176,10 @@ public class GpuMonitorService : IGpuMonitorService
 
     private string GetDeviceName()
     {
-        // This could be enhanced to actually query the device name
-        return IsGpuAvailable ? "NVIDIA GPU" : "No GPU";
+        if (!IsGpuAvailable || _coreMonitor == null)
+            return "No GPU";
+
+        return _coreMonitor.DeviceName;
     }
 
     public void Dispose()
