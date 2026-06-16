@@ -22,7 +22,7 @@
 
             <!-- Toolbar -->
             <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,0,0,16">
-                <TextBox Text="{Binding SearchText}" Watermark="Search datasets..." />
+                <TextBox Text="{Binding SearchText}" PlaceholderText="Search datasets..." />
                 <ComboBox Grid.Column="1" ItemsSource="{Binding FormatOptions}" SelectedItem="{Binding SelectedFormat}" Margin="8,0" Width="120" />
                 <Button Grid.Column="2" Command="{Binding RefreshListCommand}" Margin="0,0,8,0" ToolTip.Tip="Refresh">
                     <mi:MaterialIcon Kind="Refresh" Width="16" Height="16" />

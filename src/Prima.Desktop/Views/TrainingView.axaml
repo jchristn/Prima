@@ -342,7 +342,7 @@
                                     ToolTip.Tip="Optional: provide a pre-built vocabulary file. For Word/BPE tokenizers, this file defines the token mappings. Leave blank to build vocabulary from training data.">
                             <TextBlock Text="Vocabulary File" Classes="Label" />
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBox Text="{Binding VocabularyPath}" Watermark="Optional" IsReadOnly="True" />
+                                <TextBox Text="{Binding VocabularyPath}" PlaceholderText="Optional" IsReadOnly="True" />
                                 <Button Grid.Column="1" Command="{Binding BrowseVocabularyFileCommand}" Margin="4,0,0,0" ToolTip.Tip="Browse for vocabulary file">
                                     <mi:MaterialIcon Kind="FolderOpen" Width="16" Height="16" />
                                 </Button>
@@ -422,7 +422,7 @@
 
                     <!-- Selected Path Display -->
                     <TextBox Text="{Binding SelectedDataPath}"
-                             Watermark="No data selected"
+                             PlaceholderText="No data selected"
                              IsReadOnly="True"
                              IsVisible="{Binding SelectedDataPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
@@ -566,7 +566,7 @@
 
                     <Grid ColumnDefinitions="*,Auto,Auto">
                         <TextBox Text="{Binding OutputPath}"
-                                 Watermark="Select output path..."
+                                 PlaceholderText="Select output path..."
                                  IsReadOnly="True"
                                  Classes.error="{Binding HasOutputPathError}" />
                         <Button Grid.Column="1" Command="{Binding RegenerateOutputPathCommand}"

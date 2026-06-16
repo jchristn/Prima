@@ -169,7 +169,7 @@
                     <StackPanel Spacing="12">
                         <TextBlock Text="Output" Classes="SubsectionHeader" />
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBox Text="{Binding OutputPath}" Watermark="Select output path..." IsReadOnly="True" />
+                            <TextBox Text="{Binding OutputPath}" PlaceholderText="Select output path..." IsReadOnly="True" />
                             <Button Grid.Column="1" Command="{Binding BrowseOutputPathCommand}" Margin="8,0,0,0">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <mi:MaterialIcon Kind="ContentSave" Width="16" Height="16" />

@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Data.Core.Plugins;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,7 +10,6 @@ using Prima.Desktop.ViewModels;
 using Prima.Desktop.Views;
 using System;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace Prima.Desktop;
@@ -85,9 +83,6 @@ public partial class App : Application
                     Avalonia.Threading.Dispatcher.UIThread.Invoke(() => ApplyStartupTheme());
                     Console.WriteLine("[Prima] Theme applied");
                 });
-
-                // Avoid duplicate validations from both Avalonia and the CommunityToolkit.
-                DisableAvaloniaDataAnnotationValidation();
 
                 splash.UpdateMessage("Starting application...");
 
@@ -304,14 +299,4 @@ public partial class App : Application
         return Path.Combine(appData, "Prima");
     }
 
-    private void DisableAvaloniaDataAnnotationValidation()
-    {
-        var dataValidationPluginsToRemove =
-            BindingPlugins.DataValidators.OfType<DataAnnotationsValidationPlugin>().ToArray();
-
-        foreach (var plugin in dataValidationPluginsToRemove)
-        {
-            BindingPlugins.DataValidators.Remove(plugin);
-        }
-    }
 }

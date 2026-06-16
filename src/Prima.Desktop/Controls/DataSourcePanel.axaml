@@ -40,7 +40,7 @@
 
             <!-- Selected Path Display -->
             <TextBox Text="{Binding #Root.SelectedPath}"
-                     Watermark="No data selected"
+                     PlaceholderText="No data selected"
                      IsReadOnly="True"
                      IsVisible="{Binding #Root.SelectedPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 

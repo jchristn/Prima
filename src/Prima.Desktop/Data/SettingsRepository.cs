@@ -87,7 +87,6 @@ public class SettingsRepository : ISettingsRepository
         // Update version to current
         settings.Version = CurrentVersion;
 
-        Console.WriteLine($"[Prima] Settings migrated from {fromVersion} to {CurrentVersion}");
         return settings;
     }
 
