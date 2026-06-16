@@ -13,7 +13,7 @@ namespace Prima.Desktop.Services;
 public class BackgroundTaskService : IBackgroundTaskService, IDisposable
 {
     private readonly ConcurrentDictionary<Guid, TaskEntry> _tasks = new();
-    private readonly SemaphoreSlim _queueSemaphore = new(1, 1);
+    private readonly SemaphoreSlim _queueSemaphore = new(0);
     private readonly CancellationTokenSource _shutdownCts = new();
     private volatile bool _isQueuePaused;
     private volatile bool _isProcessing;

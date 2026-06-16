@@ -49,7 +49,7 @@
             <!-- Path Selector -->
             <Grid ColumnDefinitions="*,Auto,Auto">
                 <TextBox Text="{Binding #Root.OutputPath}"
-                         Watermark="Select output path..."
+                         PlaceholderText="Select output path..."
                          IsReadOnly="True"
                          Classes.error="{Binding #Root.HasError}" />
                 <Button Grid.Column="1" Command="{Binding #Root.RegenerateCommand}"

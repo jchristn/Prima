@@ -16,7 +16,7 @@
                    Margin="0,0,0,12"/>
 
         <TextBox Text="{Binding InputText}"
-                 Watermark="Enter value..."
+                 PlaceholderText="Enter value..."
                  Margin="0,0,0,16"/>
 
         <StackPanel Orientation="Horizontal"

@@ -142,7 +142,7 @@
                                  Text="{Binding Prompt}"
                                  AcceptsReturn="True"
                                  TextWrapping="Wrap"
-                                 Watermark="Enter your prompt here..." />
+                                 PlaceholderText="Enter your prompt here..." />
                         <TextBlock Grid.Row="3" Classes="Caption" Margin="0,4,0,0" Opacity="0.7">
                             <Run Text="{Binding PromptCharacterCount}" />
                             <Run Text=" characters, " />

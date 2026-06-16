@@ -250,7 +250,6 @@ namespace Prima.Core
                 settings.CheckpointIntervalMinutes = CheckpointIntervalMinutes.Value;
 
             settings.ThermalProtectionEnabled = !DisableThermalProtection;
-            settings.EcoMode = EcoMode;
             settings.PowerLimitWatts = PowerLimitWatts;
             settings.AllowMemoryOverflow = AllowMemoryOverflow;
             settings.AllowLargeContext = AllowLargeContext;

@@ -15,9 +15,18 @@ namespace Prima.Desktop.Behaviors;
 /// </summary>
 public class ReorderableListBehavior : Behavior<ItemsControl>
 {
+    private sealed record ReorderIndex(int Value);
+
+    private static readonly DataFormat<object> ReorderItemFormat =
+        DataFormat.CreateInProcessFormat<object>("Prima.ReorderItem");
+
+    private static readonly DataFormat<ReorderIndex> ReorderIndexFormat =
+        DataFormat.CreateInProcessFormat<ReorderIndex>("Prima.ReorderIndex");
+
     private object? _draggedItem;
     private int _draggedIndex = -1;
     private Control? _draggedControl;
+    private PointerPressedEventArgs? _dragStartEvent;
 
     /// <summary>
     /// Defines the <see cref="ReorderCommand"/> property.
@@ -105,12 +114,13 @@ public class ReorderableListBehavior : Behavior<ItemsControl>
             _draggedControl = container;
             _draggedItem = container.DataContext;
             _draggedIndex = GetIndexOfContainer(container);
+            _dragStartEvent = e;
         }
     }
 
     private async void OnPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (_draggedItem == null || _draggedControl == null || AssociatedObject == null) return;
+        if (_draggedItem == null || _draggedControl == null || _dragStartEvent == null || AssociatedObject == null) return;
         if (!e.GetCurrentPoint(AssociatedObject).Properties.IsLeftButtonPressed)
         {
             ResetDragState();
@@ -121,21 +131,18 @@ public class ReorderableListBehavior : Behavior<ItemsControl>
         var point = e.GetPosition(AssociatedObject);
         if (point.X < 0 || point.Y < 0) return;
 
-        // Start drag operation
-#pragma warning disable CS0618 // DataObject is obsolete
-        var data = new DataObject();
-#pragma warning restore CS0618
-        data.Set("ReorderItem", _draggedItem);
-        data.Set("ReorderIndex", _draggedIndex);
+        var data = new DataTransfer();
+        var item = new DataTransferItem();
+        item.Set(ReorderItemFormat, _draggedItem);
+        item.Set(ReorderIndexFormat, new ReorderIndex(_draggedIndex));
+        data.Add(item);
 
         if (!string.IsNullOrEmpty(DragIndicatorClass))
         {
             _draggedControl.Classes.Add(DragIndicatorClass);
         }
 
-#pragma warning disable CS0618 // DoDragDrop is obsolete
-        var result = await DragDrop.DoDragDrop(e, data, DragDropEffects.Move);
-#pragma warning restore CS0618
+        _ = await DragDrop.DoDragDropAsync(_dragStartEvent, data, DragDropEffects.Move);
 
         if (!string.IsNullOrEmpty(DragIndicatorClass))
         {
@@ -152,9 +159,7 @@ public class ReorderableListBehavior : Behavior<ItemsControl>
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
-#pragma warning disable CS0618 // DragEventArgs.Data is obsolete
-        if (!e.Data.Contains("ReorderItem"))
-#pragma warning restore CS0618
+        if (!e.DataTransfer.Contains(ReorderItemFormat))
         {
             e.DragEffects = DragDropEffects.None;
             return;
@@ -179,11 +184,12 @@ public class ReorderableListBehavior : Behavior<ItemsControl>
     {
         ClearDropTargetClass();
 
-#pragma warning disable CS0618 // DragEventArgs.Data is obsolete
-        if (!e.Data.Contains("ReorderItem") || !e.Data.Contains("ReorderIndex")) return;
+        if (!e.DataTransfer.Contains(ReorderItemFormat) || !e.DataTransfer.Contains(ReorderIndexFormat)) return;
 
-        var fromIndex = (int)e.Data.Get("ReorderIndex")!;
-#pragma warning restore CS0618
+        var reorderIndex = e.DataTransfer.TryGetValue(ReorderIndexFormat);
+        if (reorderIndex == null) return;
+
+        var fromIndex = reorderIndex.Value;
 
         // Find drop target index
         var control = e.Source as Control;
@@ -241,5 +247,6 @@ public class ReorderableListBehavior : Behavior<ItemsControl>
         _draggedItem = null;
         _draggedIndex = -1;
         _draggedControl = null;
+        _dragStartEvent = null;
     }
 }

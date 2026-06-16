@@ -103,9 +103,7 @@ public class FileDropBehavior : Behavior<Control>
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
-#pragma warning disable CS0618 // DragEventArgs.Data is obsolete
-        var files = GetValidFiles(e.Data);
-#pragma warning restore CS0618
+        var files = GetValidFiles(e.DataTransfer);
         if (files.Any())
         {
             e.DragEffects = DragDropEffects.Copy;
@@ -136,9 +134,7 @@ public class FileDropBehavior : Behavior<Control>
             AssociatedObject?.Classes.Remove(DropIndicatorClass);
         }
 
-#pragma warning disable CS0618 // DragEventArgs.Data is obsolete
-        var files = GetValidFiles(e.Data);
-#pragma warning restore CS0618
+        var files = GetValidFiles(e.DataTransfer);
         if (files.Any() && Command?.CanExecute(files) == true)
         {
             Command.Execute(files);
@@ -146,13 +142,11 @@ public class FileDropBehavior : Behavior<Control>
         e.Handled = true;
     }
 
-#pragma warning disable CS0618 // IDataObject is obsolete
-    private IEnumerable<string> GetValidFiles(IDataObject? data)
-#pragma warning restore CS0618
+    private IEnumerable<string> GetValidFiles(IDataTransfer? data)
     {
         if (data == null) return Enumerable.Empty<string>();
 
-        var files = data.GetFiles();
+        var files = data.TryGetFiles();
         if (files == null) return Enumerable.Empty<string>();
 
         var paths = files

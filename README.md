@@ -94,11 +94,13 @@ Prima/
     │   └── Program.cs
     ├── Test/                 # Interactive test console
     │   └── Program.cs
-    ├── Test.Automated/       # Automated tests
-    │   └── Program.cs
-    └── Test.Export/          # Export functionality tests
-        └── Program.cs
+    ├── Test.Shared/          # Touchstone shared test descriptors
+    ├── Test.Automated/       # Touchstone console test runner
+    ├── Test.Xunit/           # Touchstone xUnit adapter project
+    └── Test.Nunit/           # Touchstone NUnit adapter project
 ```
+
+Current automated test infrastructure uses `Test.Shared` as the central Touchstone descriptor library, with `Test.Automated` as the console runner and `Test.Xunit` / `Test.Nunit` as framework adapter projects.
 
 ## Getting Started
 
@@ -324,16 +326,21 @@ model.ExportToOnnx("./exports/model.onnx");
 model.ExportToOnnx("./exports/model.onnx", opsetVersion: 14);
 ```
 
-#### Running Export Tests
+#### Running Automated Tests
 
-The Test.Export project validates export functionality:
+Automated coverage lives in `Test.Shared` and runs through the Touchstone runners:
 
 ```bash
 # From src directory
-dotnet run --project Test.Export
+dotnet run --project Test.Automated
+dotnet test Test.Xunit
+dotnet test Test.Nunit
 ```
 
-This runs comprehensive tests including:
+The shared descriptors include:
+- Core data loading, JSONL parsing, hashing, tokenizer factories, and serializer edge cases
+- GPU/device safety, inference safety, training safety, and thermal logging
+- Training, fine-tuning, metadata, and model reload workflows
 - GGUF export with all quantization types (F32, F16, Q8_0, Q4_0)
 - File size ordering validation (F32 > F16 > Q8 > Q4)
 - Tensor name and shape validation
@@ -341,6 +348,8 @@ This runs comprehensive tests including:
 - ONNX export and configuration round-trip
 - Quantization accuracy bounds (Q8: <2% error, Q4: <15% error)
 - Forward pass determinism
+- Desktop repositories for models, datasets, conversion jobs, settings, training runs, and thermal events
+- Desktop infrastructure helpers for notifications, shortcuts, debouncing, throttling, and chart optimization
 
 ### Interactive Test Console
 

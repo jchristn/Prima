@@ -21,7 +21,7 @@
 
         <!-- Toolbar -->
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,16">
-            <TextBox Text="{Binding SearchText}" Watermark="Search models..." />
+            <TextBox Text="{Binding SearchText}" PlaceholderText="Search models..." />
             <ComboBox Grid.Column="1" ItemsSource="{Binding FormatOptions}" SelectedItem="{Binding SelectedFormat}" Margin="8,0" Width="120" ToolTip.Tip="Filter by format" />
             <ComboBox Grid.Column="2" ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}" Margin="0,0,8,0" Width="100" ToolTip.Tip="Filter by status" />
             <ComboBox Grid.Column="3" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort}" Margin="0,0,8,0" Width="140" ToolTip.Tip="Sort by" />
@@ -223,7 +223,7 @@
                 MinWidth="400" MaxWidth="500">
             <StackPanel Spacing="16">
                 <TextBlock Text="Rename Model" FontSize="18" FontWeight="SemiBold" />
-                <TextBox Text="{Binding RenameNewName}" Watermark="Enter new name..." />
+                <TextBox Text="{Binding RenameNewName}" PlaceholderText="Enter new name..." />
                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                     <Button Content="Cancel" Command="{Binding CancelRenameCommand}" />
                     <Button Content="Rename" Command="{Binding ConfirmRenameCommand}" Classes="accent" />
