@@ -28,7 +28,12 @@ namespace Test.Automated
                 }
             }
 
-            return await ConsoleRunner.RunAsync(PrimaSuites.All, resultsPath: resultsPath)
+            ConsoleResultSink sink = new ConsoleResultSink();
+
+            return await ConsoleRunner.RunAsync(
+                    PrimaSuites.All,
+                    sink,
+                    resultsPath)
                 .ConfigureAwait(false);
         }
     }
