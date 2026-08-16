@@ -210,6 +210,98 @@ namespace Test.Shared
                             TestAssertion.Equal(tokenizer.EosToken, batch.Targets[0, 1], "Expected EOS at the end of targets.");
 
                             return Task.CompletedTask;
+                        }),
+
+                    new TestCaseDescriptor(
+                        suiteId: "Tokenizer",
+                        caseId: "EncodeRejectsNullText",
+                        displayName: "Tokenizers reject null text on Encode",
+                        executeAsync: ct =>
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            TestAssertion.Throws<ArgumentNullException>(
+                                () => new ByteTokenizer().Encode(null!),
+                                "ByteTokenizer should reject null text.");
+                            TestAssertion.Throws<ArgumentNullException>(
+                                () => CharacterTokenizer.CreateAscii().Encode(null!),
+                                "CharacterTokenizer should reject null text.");
+                            TestAssertion.Throws<ArgumentNullException>(
+                                () => WordTokenizer.FromText("the cat sat", minFrequency: 1).Encode(null!),
+                                "WordTokenizer should reject null text.");
+                            return Task.CompletedTask;
+                        }),
+
+                    new TestCaseDescriptor(
+                        suiteId: "Tokenizer",
+                        caseId: "EncodeEmptyReturnsEmpty",
+                        displayName: "Tokenizers return no tokens for empty text",
+                        executeAsync: ct =>
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            TestAssertion.Equal(0, new ByteTokenizer().Encode(string.Empty).Length, "ByteTokenizer should return no tokens for empty text.");
+                            TestAssertion.Equal(0, CharacterTokenizer.CreateAscii().Encode(string.Empty).Length, "CharacterTokenizer should return no tokens for empty text.");
+                            TestAssertion.Equal(0, WordTokenizer.FromText("the cat sat", minFrequency: 1).Encode(string.Empty).Length, "WordTokenizer should return no tokens for empty text.");
+                            return Task.CompletedTask;
+                        }),
+
+                    new TestCaseDescriptor(
+                        suiteId: "Tokenizer",
+                        caseId: "ByteTokenizerRoundTripsMultiByte",
+                        displayName: "ByteTokenizer round-trips multibyte UTF-8 text",
+                        executeAsync: ct =>
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            ByteTokenizer tokenizer = new ByteTokenizer();
+                            string text = "café 汉字 🚀";
+
+                            long[] tokens = tokenizer.Encode(text);
+                            string decoded = tokenizer.Decode(tokens);
+
+                            TestAssertion.Equal(text, decoded, "ByteTokenizer should losslessly round-trip multibyte UTF-8 text.");
+                            return Task.CompletedTask;
+                        }),
+
+                    new TestCaseDescriptor(
+                        suiteId: "Tokenizer",
+                        caseId: "CharacterTokenizerMapsUnknownCharacters",
+                        displayName: "CharacterTokenizer maps out-of-vocabulary characters to UNK",
+                        executeAsync: ct =>
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            CharacterTokenizer tokenizer = CharacterTokenizer.CreateAscii();
+
+                            long[] tokens = tokenizer.Encode("A汉");
+
+                            TestAssertion.Equal(2, tokens.Length, "Encoding should produce one token per text element.");
+                            TestAssertion.NotEqual((long)tokenizer.UnknownToken, tokens[0], "In-vocabulary character should not map to UNK.");
+                            TestAssertion.Equal((long)tokenizer.UnknownToken, tokens[1], "Out-of-vocabulary character should map to UNK.");
+                            TestAssertion.True(
+                                tokenizer.DecodeToken(tokenizer.UnknownToken).Contains("UNK", StringComparison.Ordinal),
+                                "Unknown token should decode as UNK.");
+                            return Task.CompletedTask;
+                        }),
+
+                    new TestCaseDescriptor(
+                        suiteId: "Tokenizer",
+                        caseId: "WordTokenizerMapsUnknownWords",
+                        displayName: "WordTokenizer maps out-of-vocabulary words to UNK",
+                        executeAsync: ct =>
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            WordTokenizer tokenizer = WordTokenizer.FromText(
+                                "the cat sat on the mat the dog ran",
+                                maxVocabularySize: 100,
+                                minFrequency: 1);
+
+                            long[] tokens = tokenizer.Encode("the zebra");
+
+                            TestAssertion.Equal(2, tokens.Length, "Encoding should produce one token per word.");
+                            TestAssertion.NotEqual((long)tokenizer.UnknownToken, tokens[0], "Known word should not map to UNK.");
+                            TestAssertion.Equal((long)tokenizer.UnknownToken, tokens[1], "Unknown word should map to UNK.");
+                            TestAssertion.True(
+                                Math.Abs(tokenizer.GetOovRate("the zebra") - 0.5) <= 1e-9,
+                                "Out-of-vocabulary rate should reflect the unknown word.");
+                            return Task.CompletedTask;
                         })
                 });
         }

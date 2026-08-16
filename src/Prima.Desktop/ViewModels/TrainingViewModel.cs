@@ -773,23 +773,32 @@ public partial class TrainingViewModel : WorkspaceViewModel
                 int linesFromThisFile = 0;
                 int maxLinesPerFile = Math.Min(linesRemaining, 8);
 
-                while (!reader.EndOfStream && linesFromThisFile < maxLinesPerFile)
+                bool hasMoreLines = false;
+                while (linesFromThisFile < maxLinesPerFile)
                 {
-                    var line = await reader.ReadLineAsync();
-                    if (line != null)
+                    string? line = await reader.ReadLineAsync();
+                    if (line == null)
                     {
-                        // Truncate long lines
-                        if (line.Length > PreviewMaxCharsPerLine)
-                        {
-                            line = line.Substring(0, PreviewMaxCharsPerLine) + "...";
-                        }
-                        previewBuilder.AppendLine(line);
-                        linesFromThisFile++;
-                        linesRemaining--;
+                        break;
                     }
+
+                    // Truncate long lines
+                    if (line.Length > PreviewMaxCharsPerLine)
+                    {
+                        line = line.Substring(0, PreviewMaxCharsPerLine) + "...";
+                    }
+
+                    previewBuilder.AppendLine(line);
+                    linesFromThisFile++;
+                    linesRemaining--;
                 }
 
-                if (!reader.EndOfStream)
+                if (linesFromThisFile == maxLinesPerFile)
+                {
+                    hasMoreLines = await reader.ReadLineAsync() != null;
+                }
+
+                if (hasMoreLines)
                 {
                     previewBuilder.AppendLine("...");
                 }
