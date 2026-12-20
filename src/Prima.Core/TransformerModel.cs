@@ -316,8 +316,9 @@ namespace Prima.Core
             // Convert to probabilities
             Tensor probs = functional.softmax(lastLogits, dim: -1);
 
-            // Sample from the distribution
-            Tensor nextToken = multinomial(probs, 1);
+            // Sample on the CPU so seeding (torch.manual_seed) applies on every device; Apple Metal's
+            // generator cannot be seeded through TorchSharp 0.107. The vocabulary-sized copy is negligible.
+            Tensor nextToken = multinomial(probs.cpu(), 1);
             long nextTokenId = nextToken.item<long>();
 
             return nextTokenId;

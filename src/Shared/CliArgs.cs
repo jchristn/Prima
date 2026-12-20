@@ -83,7 +83,7 @@ namespace Prima.Cli
         /// <summary>Adds the options every Prima CLI shares (hardware + general).</summary>
         public CliSpec AddCommonOptions(string deviceInfoVerb)
         {
-            Add(Groups.Hardware, "--device", "type", "Where to run: auto uses a GPU when one is usable, else the CPU; gpu requires a GPU (cuda is an alias); cpu", "auto", new[] { "auto", "gpu", "cuda", "cpu" });
+            Add(Groups.Hardware, "--device", "type", "Where to run: auto uses a GPU when one is usable (NVIDIA CUDA, then Apple Metal), else the CPU; gpu requires one; cuda or mps (alias metal) require that backend; cpu", "auto", new[] { "auto", "gpu", "cuda", "mps", "metal", "cpu" });
             Add(Groups.Hardware, "--device-info", null, $"Show detected hardware and the device {deviceInfoVerb} would use, then exit");
             Add(Groups.General, "-h|--help|-?", null, "Show this help and exit");
             Add(Groups.General, "-V|--version", null, "Show version information and exit");

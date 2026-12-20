@@ -153,6 +153,7 @@ namespace Test.Shared
                     new List<TestSuiteDescriptor>
                     {
                         PrimaCoreSuites.DeviceSuite(),
+                        PrimaDeviceSelectionSuites.DeviceSelectionSuite(),
                         PrimaCoreSuites.TokenizerSuite(),
                         PrimaCoreDataSuites.DataSuite(),
                         PrimaGenerationSuites.SamplingSuite(),

@@ -4,7 +4,7 @@ using static TorchSharp.torch;
 namespace Prima.Core
 {
     /// <summary>
-    /// Manages GPU/CPU device selection with automatic detection and safe fallback.
+    /// Manages compute device selection (NVIDIA CUDA, Apple Metal, or CPU) with automatic detection and safe fallback.
     /// </summary>
     public static class DeviceManager
     {
@@ -14,14 +14,19 @@ namespace Prima.Core
         /// <summary>
         /// Device preference options.
         /// </summary>
+        /// <remarks>New members are appended so values stored in existing model metadata keep their meaning.</remarks>
         public enum DevicePreference
         {
-            /// <summary>Automatically select best available device (GPU preferred).</summary>
+            /// <summary>Automatically select the best available device: CUDA, then Apple Metal, then CPU.</summary>
             Auto,
-            /// <summary>Force CUDA GPU usage (throws if unavailable).</summary>
+            /// <summary>Force NVIDIA CUDA (throws if unavailable).</summary>
             Cuda,
             /// <summary>Force CPU usage.</summary>
-            Cpu
+            Cpu,
+            /// <summary>Force Apple Metal (MPS) on Apple silicon (throws if unavailable).</summary>
+            Mps,
+            /// <summary>Require any supported GPU (CUDA or Apple Metal); throws if none is available.</summary>
+            Gpu
         }
 
         /// <summary>
@@ -35,12 +40,42 @@ namespace Prima.Core
         public static bool IsCudaAvailable { get; private set; } = false;
 
         /// <summary>
+        /// Whether Apple's Metal Performance Shaders (MPS) backend is available (Apple silicon Macs).
+        /// </summary>
+        public static bool IsMpsAvailable { get; private set; } = false;
+
+        /// <summary>
+        /// Whether the current device is a GPU (CUDA or Apple Metal).
+        /// </summary>
+        public static bool IsGpu => CurrentDevice.type == DeviceType.CUDA || CurrentDevice.type == DeviceType.MPS;
+
+        /// <summary>
+        /// Whether the current device is an NVIDIA CUDA GPU.
+        /// </summary>
+        public static bool IsCuda => CurrentDevice.type == DeviceType.CUDA;
+
+        /// <summary>
+        /// Whether the current device is Apple Metal (MPS).
+        /// </summary>
+        public static bool IsMps => CurrentDevice.type == DeviceType.MPS;
+
+        /// <summary>
+        /// Name of the GPU backend in use ("NVIDIA CUDA" or "Apple Metal"), or null on CPU.
+        /// </summary>
+        public static string? GpuBackendName => CurrentDevice.type switch
+        {
+            DeviceType.CUDA => "NVIDIA CUDA",
+            DeviceType.MPS => "Apple Metal",
+            _ => null
+        };
+
+        /// <summary>
         /// Human-readable description of the current device.
         /// </summary>
         public static string DeviceDescription { get; private set; } = "CPU";
 
         /// <summary>
-        /// GPU memory in bytes (0 if using CPU).
+        /// Dedicated GPU memory in bytes (0 on CPU, and on Apple silicon where memory is shared with the CPU).
         /// </summary>
         public static long GpuMemoryBytes { get; private set; } = 0;
 
@@ -48,8 +83,8 @@ namespace Prima.Core
         /// Initialize device management. Safe to call multiple times.
         /// </summary>
         /// <param name="preference">Device preference setting.</param>
-        /// <param name="minMemoryMb">Minimum GPU memory required in MB (default 512MB).</param>
-        /// <returns>True if GPU is being used, false for CPU.</returns>
+        /// <param name="minMemoryMb">Minimum dedicated GPU memory required in MB (default 512MB; CUDA only).</param>
+        /// <returns>True if a GPU (CUDA or Apple Metal) is being used, false for CPU.</returns>
         public static bool Initialize(
             DevicePreference preference = DevicePreference.Auto,
             int minMemoryMb = 512)
@@ -57,7 +92,7 @@ namespace Prima.Core
             lock (_lock)
             {
                 if (_initialized)
-                    return CurrentDevice.type == DeviceType.CUDA;
+                    return IsGpu;
 
                 // Check for environment variable override
                 var forceCpu = Environment.GetEnvironmentVariable("FORCE_CPU");
@@ -68,8 +103,8 @@ namespace Prima.Core
                     return false;
                 }
 
-                // Probe CUDA availability
-                IsCudaAvailable = cuda.is_available();
+                IsCudaAvailable = SafeProbe(() => cuda.is_available());
+                IsMpsAvailable = SafeProbe(() => mps_is_available());
 
                 if (preference == DevicePreference.Cpu)
                 {
@@ -78,66 +113,138 @@ namespace Prima.Core
                     return false;
                 }
 
-                if (!IsCudaAvailable)
+                var failures = new List<string>();
+
+                // CUDA first (Auto, Cuda, Gpu)
+                if (preference is DevicePreference.Auto or DevicePreference.Cuda or DevicePreference.Gpu)
                 {
+                    if (TryUseCuda(preference, minMemoryMb, out string? cudaFailure))
+                    {
+                        _initialized = true;
+                        return true;
+                    }
+
+                    if (cudaFailure != null) failures.Add(cudaFailure);
                     if (preference == DevicePreference.Cuda)
                     {
                         throw new InvalidOperationException(
-                            "CUDA was explicitly requested but is not available. " +
-                            "Ensure NVIDIA drivers and CUDA toolkit are installed.");
+                            $"CUDA was explicitly requested but is not usable: {cudaFailure}. " +
+                            "CUDA needs an NVIDIA GPU with a recent driver on x64 Windows or Linux.");
                     }
-                    SetCpuDevice("CUDA not available");
-                    _initialized = true;
-                    return false;
                 }
 
-                long minMemoryBytes = (long)minMemoryMb * 1024 * 1024;
-                long totalMemoryBytes = GetCudaTotalMemoryBytes();
-
-                if (totalMemoryBytes > 0 && totalMemoryBytes < minMemoryBytes)
+                // Then Apple Metal (Auto, Mps, Gpu)
+                if (preference is DevicePreference.Auto or DevicePreference.Mps or DevicePreference.Gpu)
                 {
-                    if (preference == DevicePreference.Cuda)
+                    if (TryUseMps(out string? mpsFailure))
+                    {
+                        _initialized = true;
+                        return true;
+                    }
+
+                    if (mpsFailure != null) failures.Add(mpsFailure);
+                    if (preference == DevicePreference.Mps)
                     {
                         throw new InvalidOperationException(
-                            $"CUDA was explicitly requested but GPU memory ({totalMemoryBytes / (1024 * 1024)} MB) " +
-                            $"is below the minimum required ({minMemoryMb} MB).");
+                            $"Apple Metal (MPS) was explicitly requested but is not usable: {mpsFailure}. " +
+                            "Metal needs an Apple silicon Mac.");
                     }
+                }
 
-                    SetCpuDevice(
-                        $"GPU memory below minimum ({totalMemoryBytes / (1024 * 1024)} MB < {minMemoryMb} MB)");
-                    _initialized = true;
+                if (preference == DevicePreference.Gpu)
+                {
+                    throw new InvalidOperationException(
+                        "A GPU was explicitly requested but none is usable (" + string.Join("; ", failures) + "). " +
+                        "Supported GPUs: NVIDIA (CUDA) on x64 Windows/Linux, and Apple silicon (Metal) on macOS.");
+                }
+
+                SetCpuDevice(failures.Count > 0 ? string.Join("; ", failures) : "no supported GPU found");
+                _initialized = true;
+                return false;
+            }
+        }
+
+        private static bool TryUseCuda(DevicePreference preference, int minMemoryMb, out string? failure)
+        {
+            failure = null;
+            if (!IsCudaAvailable)
+            {
+                failure = "CUDA not available";
+                return false;
+            }
+
+            long minMemoryBytes = (long)minMemoryMb * 1024 * 1024;
+            long totalMemoryBytes = GetCudaTotalMemoryBytes();
+            if (totalMemoryBytes > 0 && totalMemoryBytes < minMemoryBytes)
+            {
+                failure = $"GPU memory below minimum ({totalMemoryBytes / (1024 * 1024)} MB < {minMemoryMb} MB)";
+                return false;
+            }
+
+            try
+            {
+                using var testTensor = zeros(10, device: CUDA);
+                using var result = testTensor + 1;
+
+                CurrentDevice = CUDA;
+                int deviceCount = cuda.device_count();
+                GpuMemoryBytes = totalMemoryBytes > 0 ? totalMemoryBytes : 0;
+                DeviceDescription = totalMemoryBytes > 0
+                    ? $"CUDA GPU (Device 0 of {deviceCount}, {totalMemoryBytes / (1024 * 1024)} MB)"
+                    : $"CUDA GPU (Device 0 of {deviceCount})";
+                return true;
+            }
+            catch (Exception ex) when (preference != DevicePreference.Cuda)
+            {
+                failure = $"CUDA initialization failed: {ex.Message}";
+                return false;
+            }
+        }
+
+        private static bool TryUseMps(out string? failure)
+        {
+            failure = null;
+            if (!IsMpsAvailable)
+            {
+                failure = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(
+                    System.Runtime.InteropServices.OSPlatform.OSX)
+                    ? "Apple Metal not available"
+                    : null; // Not a Mac: nothing worth reporting
+                return false;
+            }
+
+            try
+            {
+                var mpsDevice = new Device(DeviceType.MPS);
+                using var a = ones(8, 8, device: mpsDevice);
+                using var b = a.matmul(a);
+                if (b.cpu().sum().item<float>() <= 0f)
+                {
+                    failure = "Apple Metal self-test returned an unexpected result";
                     return false;
                 }
 
-                // CUDA is available - verify it works
-                try
-                {
-                    // Test tensor creation on GPU
-                    using var testTensor = zeros(10, device: CUDA);
-                    using var result = testTensor + 1;
+                CurrentDevice = mpsDevice;
+                GpuMemoryBytes = 0; // Unified memory: shared with the CPU
+                DeviceDescription = "Apple GPU (Metal)";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                failure = $"Apple Metal initialization failed: {ex.Message}";
+                return false;
+            }
+        }
 
-                    // GPU is good to use
-                    CurrentDevice = CUDA;
-                    int deviceCount = cuda.device_count();
-                    if (totalMemoryBytes > 0)
-                    {
-                        GpuMemoryBytes = totalMemoryBytes;
-                        DeviceDescription = $"CUDA GPU (Device 0 of {deviceCount}, {totalMemoryBytes / (1024 * 1024)} MB)";
-                    }
-                    else
-                    {
-                        DeviceDescription = $"CUDA GPU (Device 0 of {deviceCount})";
-                        GpuMemoryBytes = 0;
-                    }
-                    _initialized = true;
-                    return true;
-                }
-                catch (Exception ex) when (preference == DevicePreference.Auto)
-                {
-                    SetCpuDevice($"GPU initialization failed: {ex.Message}");
-                    _initialized = true;
-                    return false;
-                }
+        private static bool SafeProbe(Func<bool> probe)
+        {
+            try
+            {
+                return probe();
+            }
+            catch
+            {
+                return false;
             }
         }
 
@@ -176,7 +283,7 @@ namespace Prima.Core
                     return 0;
                 }
 
-                string line = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                string? line = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
                     .FirstOrDefault();
 
                 if (string.IsNullOrWhiteSpace(line))
@@ -231,6 +338,12 @@ namespace Prima.Core
                 System.Runtime.InteropServices.OSPlatform.OSX) ? "macOS" : "Unknown";
 
         /// <summary>
+        /// Gets the process architecture (e.g. "x64", "arm64").
+        /// </summary>
+        public static string Architecture =>
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+
+        /// <summary>
         /// Print device information to console.
         /// </summary>
         public static void PrintDeviceInfo()
@@ -238,24 +351,15 @@ namespace Prima.Core
             if (!_initialized)
                 Initialize();
 
-            Console.WriteLine($"Operating System: {OperatingSystem}");
+            Console.WriteLine($"Operating System: {OperatingSystem} ({Architecture})");
             Console.WriteLine($"Runtime: {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}");
             Console.WriteLine($"Device: {DeviceDescription}");
             Console.WriteLine($"CUDA Available: {IsCudaAvailable}");
+            Console.WriteLine($"Apple Metal Available: {IsMpsAvailable}");
 
             if (IsCudaAvailable)
             {
                 Console.WriteLine($"CUDA Device Count: {cuda.device_count()}");
-            }
-            else
-            {
-                Console.WriteLine("CUDA Backend: " + (OperatingSystem switch
-                {
-                    "Windows" => "TorchSharp-cuda-windows (if installed)",
-                    "Linux" => "TorchSharp-cuda-linux (if installed)",
-                    "macOS" => "Not available (CUDA not supported on macOS)",
-                    _ => "Unknown"
-                }));
             }
         }
 
@@ -270,6 +374,7 @@ namespace Prima.Core
                 CurrentDevice = CPU;
                 DeviceDescription = "CPU";
                 IsCudaAvailable = false;
+                IsMpsAvailable = false;
                 GpuMemoryBytes = 0;
             }
         }

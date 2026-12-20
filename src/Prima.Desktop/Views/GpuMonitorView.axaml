@@ -45,15 +45,16 @@
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                 <Border Classes="IconBadge">
                     <Panel>
-                        <mi:MaterialIcon Kind="ExpansionCard" IsVisible="{Binding IsGpuAvailable}" />
-                        <mi:MaterialIcon Kind="Cpu64Bit" IsVisible="{Binding !IsGpuAvailable}" />
+                        <mi:MaterialIcon Kind="ExpansionCard" IsVisible="{Binding HasAnyGpu}" />
+                        <mi:MaterialIcon Kind="Cpu64Bit" IsVisible="{Binding !HasAnyGpu}" />
                     </Panel>
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="{Binding DeviceName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                     <TextBlock Classes="Caption" IsVisible="{Binding IsGpuAvailable}"
                                Text="{Binding MemoryTotal, Converter={StaticResource BytesToHuman}, Mode=OneWay, StringFormat='GPU · {0} memory'}" />
-                    <TextBlock Classes="Caption" Text="No compatible GPU — using the CPU" TextWrapping="Wrap" IsVisible="{Binding !IsGpuAvailable}" />
+                    <TextBlock Classes="Caption" Text="No compatible GPU — using the CPU" TextWrapping="Wrap" IsVisible="{Binding IsCpuOnlyMode}" />
+                    <TextBlock Classes="Caption" Text="Apple Metal · shares system memory · temperature is reported as macOS thermal pressure" TextWrapping="Wrap" IsVisible="{Binding IsAppleGpu}" />
                 </StackPanel>
                 <Border Grid.Column="2" Classes="Pill" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="5">
@@ -118,7 +119,7 @@
             </StackPanel>
 
             <!-- CPU-only -->
-            <Border Classes="Banner Info" IsVisible="{Binding !IsGpuAvailable}">
+            <Border Classes="Banner Info" IsVisible="{Binding IsCpuOnlyMode}">
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                     <mi:MaterialIcon Classes="BannerIcon" />
                     <TextBlock Grid.Column="1" Classes="BannerText"

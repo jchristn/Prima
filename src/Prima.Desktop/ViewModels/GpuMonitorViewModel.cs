@@ -39,6 +39,18 @@ public partial class GpuMonitorViewModel : ViewModelBase
 
     // CPU-only mode
     [ObservableProperty] private bool _isCpuOnlyMode;
+
+    /// <summary>True on Apple silicon Macs, where training and inference run on the GPU through Apple Metal.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAnyGpu))]
+    [NotifyPropertyChangedFor(nameof(DeviceCaption))]
+    private bool _isAppleGpu;
+
+    /// <summary>True when any supported GPU (NVIDIA or Apple) is present.</summary>
+    public bool HasAnyGpu => IsGpuAvailable || IsAppleGpu;
+
+    /// <summary>Second line of the device status when no NVIDIA metrics are shown.</summary>
+    public string DeviceCaption => IsAppleGpu ? "Apple Metal  ·  shares system memory" : "Running on CPU";
     [ObservableProperty] private int _cpuUsagePercent;
     [ObservableProperty] private int _cpuThreadCount;
     [ObservableProperty] private string _cpuModeWarning = string.Empty;
@@ -83,9 +95,14 @@ public partial class GpuMonitorViewModel : ViewModelBase
         _navigationService = navigationService;
 
         IsGpuAvailable = _gpuMonitorService.IsGpuAvailable;
-        IsCpuOnlyMode = !IsGpuAvailable;
+        IsAppleGpu = !IsGpuAvailable && Prima.Core.RngUtilities.IsMpsAvailable;
+        IsCpuOnlyMode = !IsGpuAvailable && !IsAppleGpu;
 
-        if (!IsGpuAvailable)
+        if (IsAppleGpu)
+        {
+            DeviceName = "Apple GPU (Metal)";
+        }
+        else if (!IsGpuAvailable)
         {
             DeviceName = "No GPU detected";
         }
@@ -103,7 +120,9 @@ public partial class GpuMonitorViewModel : ViewModelBase
         {
             // Start CPU monitoring in CPU-only mode
             StartCpuMonitoring();
-            CpuModeWarning = "No GPU detected. Running in CPU-only mode. Training and inference will be significantly slower.";
+            CpuModeWarning = IsAppleGpu
+                ? string.Empty
+                : "No GPU detected. Running in CPU-only mode. Training and inference will be significantly slower.";
         }
 
         // Load safety mode settings and apply retention policy

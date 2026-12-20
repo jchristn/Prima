@@ -98,10 +98,10 @@
                             <Panel VerticalAlignment="Center">
                                 <mi:MaterialIcon Kind="ExpansionCard" Width="20" Height="20"
                                                  Foreground="{DynamicResource TextSecondaryBrush}"
-                                                 IsVisible="{Binding GpuMonitor.IsGpuAvailable}" />
+                                                 IsVisible="{Binding GpuMonitor.HasAnyGpu}" />
                                 <mi:MaterialIcon Kind="Cpu64Bit" Width="20" Height="20"
                                                  Foreground="{DynamicResource TextSecondaryBrush}"
-                                                 IsVisible="{Binding !GpuMonitor.IsGpuAvailable}" />
+                                                 IsVisible="{Binding !GpuMonitor.HasAnyGpu}" />
                                 <Ellipse Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                                          Margin="0,0,-3,-2"
                                          Stroke="{DynamicResource NavRailBackgroundBrush}" StrokeThickness="1.5"
@@ -117,7 +117,7 @@
                                     <TextBlock Classes="Caption" FontSize="11"
                                                Text="{Binding GpuMonitor.Utilization, StringFormat={}  ·  {0}% busy}" />
                                 </StackPanel>
-                                <TextBlock Classes="Caption" FontSize="11" Text="Running on CPU"
+                                <TextBlock Classes="Caption" FontSize="11" Text="{Binding GpuMonitor.DeviceCaption}"
                                            IsVisible="{Binding !GpuMonitor.IsGpuAvailable}" />
                             </StackPanel>
                             <mi:MaterialIcon Grid.Column="2" Width="16" Height="16" VerticalAlignment="Center"

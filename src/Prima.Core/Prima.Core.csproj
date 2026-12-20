@@ -7,25 +7,49 @@
     <NoWarn>$(NoWarn);CS8600</NoWarn>
   </PropertyGroup>
 
-  <!-- Core TorchSharp library (always required) -->
+  <!--
+    TorchSharp native backend selection.
+    The backend is chosen for the TARGET platform: the RuntimeIdentifier when one is given (dotnet publish -r <rid>),
+    otherwise the platform of the machine running the build. Override with -p:PrimaTorchRid=<rid>.
+    See COMPATIBILITY.md for the full matrix.
+  -->
+  <PropertyGroup>
+    <TorchSharpVersion>0.107.0</TorchSharpVersion>
+    <LibTorchVersion>2.10.0</LibTorchVersion>
+    <PrimaTorchRid Condition="'$(PrimaTorchRid)' == ''">$(RuntimeIdentifier)</PrimaTorchRid>
+    <PrimaTorchRid Condition="'$(PrimaTorchRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</PrimaTorchRid>
+    <PrimaTorchBackend Condition="'$(PrimaTorchRid)' == 'win-x64'">cuda-windows</PrimaTorchBackend>
+    <PrimaTorchBackend Condition="'$(PrimaTorchRid)' == 'linux-x64'">cuda-linux</PrimaTorchBackend>
+    <PrimaTorchBackend Condition="'$(PrimaTorchRid)' == 'osx-arm64'">cpu-osx-arm64</PrimaTorchBackend>
+    <PrimaTorchBackend Condition="'$(PrimaTorchRid)' == 'win-arm64'">cpu-win-arm64</PrimaTorchBackend>
+  </PropertyGroup>
+
+  <!-- Managed TorchSharp (always required) -->
   <ItemGroup>
-    <PackageReference Include="TorchSharp" Version="0.107.0" />
+    <PackageReference Include="TorchSharp" Version="$(TorchSharpVersion)" />
   </ItemGroup>
 
-  <!-- Windows: Use CUDA backend (includes CPU fallback) -->
-  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
-    <PackageReference Include="TorchSharp-cuda-windows" Version="0.107.0" />
+  <!-- Windows x64 / Linux x64: CUDA 12.8 backend (includes the CPU backend) -->
+  <ItemGroup Condition="'$(PrimaTorchBackend)' == 'cuda-windows'">
+    <PackageReference Include="TorchSharp-cuda-windows" Version="$(TorchSharpVersion)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PrimaTorchBackend)' == 'cuda-linux'">
+    <PackageReference Include="TorchSharp-cuda-linux" Version="$(TorchSharpVersion)" />
   </ItemGroup>
 
-  <!-- Linux: Use CUDA backend (includes CPU fallback) -->
-  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
-    <PackageReference Include="TorchSharp-cuda-linux" Version="0.107.0" />
+  <!-- macOS on Apple silicon: CPU + Apple Metal (MPS) backend -->
+  <ItemGroup Condition="'$(PrimaTorchBackend)' == 'cpu-osx-arm64'">
+    <PackageReference Include="libtorch-cpu-osx-arm64" Version="$(LibTorchVersion)" />
   </ItemGroup>
 
-  <!-- macOS: CPU only (no CUDA support on macOS) -->
-  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
-    <PackageReference Include="TorchSharp-cpu" Version="0.107.0" />
+  <!-- Windows on ARM64 (e.g. Snapdragon X): native ARM64 CPU backend -->
+  <ItemGroup Condition="'$(PrimaTorchBackend)' == 'cpu-win-arm64'">
+    <PackageReference Include="libtorch-cpu-win-arm64" Version="$(LibTorchVersion)" />
   </ItemGroup>
+
+  <Target Name="PrimaWarnUnsupportedTorchPlatform" BeforeTargets="Build" Condition="'$(PrimaTorchBackend)' == ''">
+    <Warning Code="PRIMA001" Text="TorchSharp $(TorchSharpVersion) ships no native backend for '$(PrimaTorchRid)'. Prima will build but cannot train or run models on this platform. Supported: win-x64, linux-x64, osx-arm64, win-arm64. See COMPATIBILITY.md." />
+  </Target>
 
 </Project>
 

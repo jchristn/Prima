@@ -100,7 +100,9 @@ public partial class SettingsViewModel : WorkspaceViewModel
     [ObservableProperty] private bool _isCudaAvailable;
     [ObservableProperty] private string _deviceTestResult = "";
 
-    public bool HasGpuDevice => IsGpuAvailable;
+    public bool HasGpuDevice => IsGpuAvailable || _isAppleGpu;
+
+    private bool _isAppleGpu;
 
     public ObservableCollection<string> ThemeOptions { get; } = new() { "Default", "Light", "Dark" };
     public ObservableCollection<string> AccentColorOptions { get; } = new() { "Blue", "Green", "Purple", "Orange", "Red" };
@@ -417,7 +419,8 @@ public partial class SettingsViewModel : WorkspaceViewModel
                 var metrics = _gpuMonitorService.GetCurrentMetrics();
 
                 IsGpuAvailable = _gpuMonitorService.IsGpuAvailable;
-                IsCudaAvailable = IsGpuAvailable; // Assume CUDA if GPU is available
+                _isAppleGpu = !IsGpuAvailable && Prima.Core.RngUtilities.IsMpsAvailable;
+                IsCudaAvailable = IsGpuAvailable || _isAppleGpu; // "GPU acceleration available"
 
                 if (IsGpuAvailable)
                 {
@@ -434,6 +437,13 @@ public partial class SettingsViewModel : WorkspaceViewModel
                         GpuStatus.Critical => "Critical",
                         _ => "Unknown"
                     };
+                }
+                else if (_isAppleGpu)
+                {
+                    DetectedDeviceName = "Apple GPU (Metal)";
+                    DetectedDeviceMemory = "Shared with system";
+                    DetectedDeviceTemperature = "N/A";
+                    DetectedDeviceStatus = "Metal";
                 }
                 else
                 {
@@ -469,6 +479,28 @@ public partial class SettingsViewModel : WorkspaceViewModel
                 // Simple device test - check if we can get metrics
                 var sw = System.Diagnostics.Stopwatch.StartNew();
 
+                if (_isAppleGpu)
+                {
+                    // Apple GPUs expose no metrics; run a small computation on Metal instead.
+                    try
+                    {
+                        var mps = new TorchSharp.torch.Device(TorchSharp.DeviceType.MPS);
+                        using var a = TorchSharp.torch.ones(256, 256, device: mps);
+                        using var product = a.matmul(a);
+                        float corner = product[0, 0].cpu().item<float>();
+                        sw.Stop();
+                        DeviceTestResult = corner == 256f
+                            ? $"✓ Apple GPU test passed (256×256 matrix multiply on Metal, {sw.ElapsedMilliseconds}ms)"
+                            : $"⚠ Apple GPU returned an unexpected result ({corner})";
+                    }
+                    catch (Exception ex)
+                    {
+                        DeviceTestResult = $"✗ Apple GPU test failed: {ex.Message}";
+                    }
+
+                    return;
+                }
+
                 // Poll GPU metrics several times to test reliability
                 bool allPassed = true;
                 int successCount = 0;
@@ -493,7 +525,7 @@ public partial class SettingsViewModel : WorkspaceViewModel
 
                 sw.Stop();
 
-                if (!IsGpuAvailable)
+                if (!IsGpuAvailable && !_isAppleGpu)
                 {
                     DeviceTestResult = "No GPU available. Using CPU for all operations.";
                 }

@@ -205,7 +205,9 @@ namespace Test
 
     static string DevicePreferenceLabel(DeviceManager.DevicePreference preference) => preference switch
     {
-        DeviceManager.DevicePreference.Cuda => "GPU (required)",
+        DeviceManager.DevicePreference.Gpu => "GPU (required)",
+        DeviceManager.DevicePreference.Cuda => "NVIDIA CUDA (required)",
+        DeviceManager.DevicePreference.Mps => "Apple Metal (required)",
         DeviceManager.DevicePreference.Cpu => "CPU",
         _ => "Auto (GPU when available)",
     };
@@ -1038,7 +1040,7 @@ Answer: Fine-tuning is the process of taking a pre-trained model and training it
     {
         Ui.Line();
         Ui.Section("Select device");
-        Ui.Line($"  {Ui.Green("1")}  Auto {Ui.Dim("(use a GPU when available, otherwise the CPU)")}");
+        Ui.Line($"  {Ui.Green("1")}  Auto {Ui.Dim("(use a GPU when available: NVIDIA CUDA, then Apple Metal; otherwise the CPU)")}");
         Ui.Line($"  {Ui.Green("2")}  GPU {Ui.Dim("(fail if no supported GPU is found)")}");
         Ui.Line($"  {Ui.Green("3")}  CPU");
         Ui.Line();
@@ -1047,7 +1049,7 @@ Answer: Fine-tuning is the process of taking a pre-trained model and training it
         string? choice = Console.ReadLine();
         var pref = choice?.Trim() switch
         {
-            "2" => DeviceManager.DevicePreference.Cuda,
+            "2" => DeviceManager.DevicePreference.Gpu,
             "3" => DeviceManager.DevicePreference.Cpu,
             _ => DeviceManager.DevicePreference.Auto
         };

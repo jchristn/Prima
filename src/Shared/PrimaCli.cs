@@ -300,7 +300,9 @@ namespace Prima.Cli
         {
             return args.GetChoice("--device", "auto") switch
             {
-                "gpu" or "cuda" => DeviceManager.DevicePreference.Cuda,
+                "gpu" => DeviceManager.DevicePreference.Gpu,
+                "cuda" => DeviceManager.DevicePreference.Cuda,
+                "mps" or "metal" => DeviceManager.DevicePreference.Mps,
                 "cpu" => DeviceManager.DevicePreference.Cpu,
                 _ => DeviceManager.DevicePreference.Auto,
             };
@@ -318,10 +320,28 @@ namespace Prima.Cli
                 throw new CliException(
                     ExitCodes.Device,
                     $"Could not use the requested GPU: {ex.Message}",
-                    DeviceManager.OperatingSystem == "macOS"
-                        ? "GPU acceleration is not yet supported on macOS; use --device=auto or --device=cpu."
-                        : "Use --device=auto to fall back to the CPU automatically, or --device=cpu. Run with --device-info to see what was detected.");
+                    DeviceHint(preference));
             }
+        }
+
+        private static string DeviceHint(DeviceManager.DevicePreference preference)
+        {
+            bool mac = DeviceManager.OperatingSystem == "macOS";
+            if (preference == DeviceManager.DevicePreference.Cuda && DeviceManager.IsMpsAvailable)
+            {
+                return "This Mac has an Apple GPU: use --device=mps (or --device=auto, which picks it automatically).";
+            }
+
+            if (preference == DeviceManager.DevicePreference.Mps && !mac)
+            {
+                return DeviceManager.IsCudaAvailable
+                    ? "Apple Metal exists only on Macs; this machine has an NVIDIA GPU, so use --device=cuda or --device=auto."
+                    : "Apple Metal exists only on Macs; use --device=auto or --device=cpu.";
+            }
+
+            return mac
+                ? "Apple Metal needs an Apple silicon Mac; use --device=auto to fall back to the CPU automatically, or --device=cpu."
+                : "Use --device=auto to fall back to the CPU automatically, or --device=cpu. Run with --device-info to see what was detected.";
         }
 
         /// <summary>The device name without the CPU fallback reason.</summary>
@@ -335,7 +355,7 @@ namespace Prima.Cli
                 string reason = description.Substring(index + marker.Length, description.Length - index - marker.Length - 1);
                 reason = reason switch
                 {
-                    "CUDA not available" => "no supported GPU found",
+                    "CUDA not available" or "no supported GPU found" or "CUDA not available; Apple Metal not available" => "no supported GPU found",
                     "User requested CPU" => "requested with --device=cpu",
                     _ => reason,
                 };
@@ -349,7 +369,7 @@ namespace Prima.Cli
         public static void PrintHardware(GpuMonitor? monitor, bool detailed = false)
         {
             (string name, string? reason) = SplitDeviceDescription();
-            bool onGpu = DeviceManager.CurrentDevice.type == TorchSharp.DeviceType.CUDA;
+            bool onGpu = DeviceManager.IsGpu;
 
             List<(string, string)> rows = new List<(string, string)>
             {
@@ -369,23 +389,29 @@ namespace Prima.Cli
             }
             else if (detailed)
             {
-                rows.Add(("GPU", DeviceManager.IsCudaAvailable ? "available (monitoring unavailable)" : Ui.Dim("none detected")));
+                rows.Add(("GPU", DeviceManager.IsCudaAvailable || DeviceManager.IsMpsAvailable
+                    ? (DeviceManager.IsMpsAvailable && !DeviceManager.IsCudaAvailable ? "Apple GPU (shares system memory)" : "available (monitoring unavailable)")
+                    : Ui.Dim("none detected")));
             }
 
             if (detailed)
             {
                 rows.Add(("GPU backend", DeviceManager.IsCudaAvailable
                     ? $"NVIDIA CUDA {Ui.Dot} {TorchSharp.torch.cuda.device_count()} device(s)"
+                    : DeviceManager.IsMpsAvailable
+                    ? "Apple Metal (MPS)"
                     : DeviceManager.OperatingSystem switch
                     {
-                        "macOS" => "none (GPU acceleration is not yet supported on macOS)",
-                        "Windows" => "none (needs an NVIDIA GPU, driver and the TorchSharp-cuda-windows package)",
+                        "macOS" => "none (Apple Metal needs an Apple silicon Mac)",
+                        "Windows" => DeviceManager.Architecture == "arm64"
+                            ? "none (no GPU training backend exists for Windows on ARM; training runs natively on the ARM64 CPU)"
+                            : "none (needs an NVIDIA GPU, driver and the TorchSharp-cuda-windows package)",
                         "Linux" => "none (needs an NVIDIA GPU, driver and the TorchSharp-cuda-linux package)",
                         _ => "none",
                     }));
             }
 
-            rows.Add(("System", $"{DeviceManager.OperatingSystem} {Ui.Dot} {Versions.Runtime} {Ui.Dot} TorchSharp {Versions.TorchSharp}"));
+            rows.Add(("System", $"{DeviceManager.OperatingSystem} {DeviceManager.Architecture} {Ui.Dot} {Versions.Runtime} {Ui.Dot} TorchSharp {Versions.TorchSharp}"));
             Ui.Block("Hardware", rows);
         }
 
@@ -423,7 +449,7 @@ namespace Prima.Cli
 
             List<(string, string)> rows = new List<(string, string)>();
             string mode = settings.Mode.ToString().ToLowerInvariant();
-            bool onGpu = DeviceManager.CurrentDevice.type == TorchSharp.DeviceType.CUDA;
+            bool onGpu = DeviceManager.IsGpu;
             if (!settings.ThermalProtectionEnabled)
             {
                 rows.Add(("Mode", $"{mode}  {Ui.Yellow("thermal protection OFF")}"));
@@ -442,7 +468,7 @@ namespace Prima.Cli
                     rows.Add(("Telemetry", Ui.Yellow("none") + Ui.Dim("  (no temperature sensor readable; thermal limits cannot trigger)")));
                 }
 
-                HardwareDeviceKind kind = reading?.DeviceKind ?? provider?.DeviceKind ?? (onGpu ? HardwareDeviceKind.NvidiaGpu : HardwareDeviceKind.Cpu);
+                HardwareDeviceKind kind = reading?.DeviceKind ?? provider?.DeviceKind ?? (DeviceManager.IsCuda ? HardwareDeviceKind.NvidiaGpu : HardwareDeviceKind.Cpu);
                 if (reading != null && !reading.HasTemperature && reading.ThermalPressure != ThermalPressureLevel.Unknown)
                 {
                     rows.Add(("Limits", "OS thermal pressure: fair warns, serious throttles, critical pauses"));
