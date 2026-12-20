@@ -3,6 +3,7 @@ using Prima.Desktop.Data;
 using Prima.Desktop.Models;
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -343,16 +344,16 @@ public class TrainingService : ITrainingService
         }
 
         // Parse batch progress: "X/Y (Z%)"
-        var batchMatch = Regex.Match(message, @"(\d+)/(\d+)\s*\(");
+        var batchMatch = Regex.Match(message, @"(\d[\d,]*)/(\d[\d,]*)\s*\(");
         if (batchMatch.Success)
         {
-            batch = int.Parse(batchMatch.Groups[1].Value);
-            totalBatches = int.Parse(batchMatch.Groups[2].Value);
+            batch = int.Parse(batchMatch.Groups[1].Value.Replace(",", ""), CultureInfo.InvariantCulture);
+            totalBatches = int.Parse(batchMatch.Groups[2].Value.Replace(",", ""), CultureInfo.InvariantCulture);
         }
 
         // Parse loss: "loss: X.XXXX"
         var lossMatch = Regex.Match(message, @"loss:\s*([0-9.]+)");
-        if (lossMatch.Success && float.TryParse(lossMatch.Groups[1].Value, out var parsedLoss))
+        if (lossMatch.Success && float.TryParse(lossMatch.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedLoss))
         {
             loss = parsedLoss;
         }

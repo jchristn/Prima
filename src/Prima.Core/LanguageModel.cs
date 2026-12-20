@@ -167,7 +167,7 @@ namespace Prima.Core
                     }
 
                     int totalBatches = TextDataLoader.CountBatches(sequenceCount, _configuration.BatchSize);
-                    string progressPrefix = $"  [{fileIndex + 1}/{files.Length}] {file.Name} | {file.Length:N0} bytes | {sequenceCount:N0} seq |";
+                    string progressPrefix = FormattableString.Invariant($"  [{fileIndex + 1}/{files.Length}] {file.Name} | {file.Length:N0} bytes | {sequenceCount:N0} seq |");
 
                     IEnumerable<TrainingBatch> batches = streaming
                         ? TextDataLoader.CreateStreamingTrainingBatches(tokens, _configuration.ContextSize, _configuration.BatchSize, _configuration.SlidingWindowOverlap)
@@ -278,7 +278,7 @@ namespace Prima.Core
                     }
 
                     int totalBatches = TextDataLoader.CountBatches(sequenceCount, _configuration.BatchSize);
-                    string progressPrefix = $"  [{recordIndex + 1}/{recordCount}] {recordName} | {sequenceCount:N0} seq |";
+                    string progressPrefix = FormattableString.Invariant($"  [{recordIndex + 1}/{recordCount}] {recordName} | {sequenceCount:N0} seq |");
 
                     IEnumerable<TrainingBatch> batches = streaming
                         ? TextDataLoader.CreateStreamingTrainingBatches(tokens, _configuration.ContextSize, _configuration.BatchSize, _configuration.SlidingWindowOverlap)
@@ -398,7 +398,7 @@ namespace Prima.Core
         {
             Action<string> report = session.Report;
             report(
-                $"\r{progressPrefix} 0/{totalBatches:N0} (0%) | file {FormatElapsed(TimeSpan.Zero)} | run {FormatElapsed(totalStopwatch.Elapsed)}");
+                FormattableString.Invariant($"\r{progressPrefix} 0/{totalBatches:N0} (0%) | file {FormatElapsed(TimeSpan.Zero)} | run {FormatElapsed(totalStopwatch.Elapsed)}"));
 
             Stopwatch unitStopwatch = Stopwatch.StartNew();
             double loss = 0.0;
@@ -471,7 +471,7 @@ namespace Prima.Core
             unitStopwatch.Stop();
             double avgLoss = batchCount > 0 ? loss / batchCount : 0.0;
             report(
-                $"\r{progressPrefix} {batchCount:N0}/{totalBatches:N0} (100%) | loss: {avgLoss:F4} | file {FormatElapsed(unitStopwatch.Elapsed)} | run {FormatElapsed(totalStopwatch.Elapsed)}\n");
+                FormattableString.Invariant($"\r{progressPrefix} {batchCount:N0}/{totalBatches:N0} (100%) | loss: {avgLoss:F4} | file {FormatElapsed(unitStopwatch.Elapsed)} | run {FormatElapsed(totalStopwatch.Elapsed)}\n"));
 
             unitLoss = loss;
             unitBatchCount = batchCount;
@@ -655,7 +655,7 @@ namespace Prima.Core
             if (totalBatchCount > 0)
             {
                 double avgEpochLoss = epochLoss / totalBatchCount;
-                report($"  Epoch {epoch + 1} complete - Average Loss: {avgEpochLoss:F4}");
+                report(FormattableString.Invariant($"  Epoch {epoch + 1} complete - Average Loss: {avgEpochLoss:F4}"));
             }
         }
 
@@ -681,7 +681,7 @@ namespace Prima.Core
                         ? Math.Min(1.0, batchIndex / (double)totalBatches)
                         : 1.0;
                     report(
-                        $"\r{progressPrefix} {batchIndex:N0}/{totalBatches:N0} ({percent:P0}) | file {FormatElapsed(fileElapsed())} | run {FormatElapsed(runElapsed())}");
+                        FormattableString.Invariant($"\r{progressPrefix} {batchIndex:N0}/{totalBatches:N0} ({percent * 100:F0}%) | file {FormatElapsed(fileElapsed())} | run {FormatElapsed(runElapsed())}"));
                 },
                 null,
                 intervalMs,
