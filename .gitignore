@@ -179,3 +179,8 @@ libtorch/
 
 # Jupyter notebooks checkpoints
 .ipynb_checkpoints/
+
+# TorchSharp source build outputs (see eng/torchsharp/README.md)
+third_party/libtorch-cpu/
+third_party/libtorch-cuda-*/
+third_party/TorchSharp/bin/
