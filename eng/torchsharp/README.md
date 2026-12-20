@@ -3,6 +3,7 @@
 Prima builds TorchSharp from its own copy of the source, so TorchSharp changes can be made, tested and shipped from this repository without waiting for an upstream release. Each change is also submitted upstream; once a change is merged and released, the local copy is updated and the patch goes away.
 
 **What this covers:** the layout, which patches are applied, how to rebuild the package, how to send a change upstream, and how to update to a new TorchSharp release.
+**Who it's for:** contributors changing TorchSharp itself. Building Prima needs none of this: a plain `dotnet build` restores the committed package.
 
 ## Layout
 
@@ -15,6 +16,7 @@ Prima builds TorchSharp from its own copy of the source, so TorchSharp changes c
 | `eng/LinuxArm64Libtorch.targets` | Downloads (once, checksum-verified) and copies libtorch into applications built for `linux-arm64`, where nuget.org has no libtorch package. |
 | `eng/torchsharp/build.sh` | Rebuilds the package from `third_party/TorchSharp`. |
 | `eng/torchsharp/upstream.sh` | Sends Prima commits that change `third_party/TorchSharp` to a branch on your TorchSharp fork, optionally opening a pull request. |
+| `eng/torchsharp/linux-native.sh`, `repack.py` | Helpers called by `build.sh`: the Linux native build inside the container, and the repackaging step. Not meant to be run directly. |
 
 The libtorch binaries themselves (70 MB to several GB per platform) are not rebuilt: Prima uses PyTorch's official builds, through the `libtorch-*` packages on nuget.org or, for Linux ARM64, PyTorch's official CPU wheel.
 

@@ -32,10 +32,10 @@
 
 <img src="assets/screenshots/conversion-light.png" alt="The Convert screen with a source model, GGUF output and Q4_0 quantization selected" width="720">
 
-1. Open **Convert** in the sidebar (<kbd>Ctrl</kbd>+<kbd>6</kbd>), or click the **Export / convert** button on a model in the **Models** library.
+1. Open **Convert** in the sidebar (<kbd>Ctrl</kbd>+<kbd>6</kbd>), or click the **Export / convert** icon on a model in the **Models** library.
 2. **Source model**: leave the format as **PrimaBinary** and choose your `.bin` file. Keep its `.json` metadata next to it so the architecture and tokenizer are read correctly.
 3. **Output**: pick **GGUF** or **ONNX** and where to save the file.
-   - GGUF: choose a **Quantization** (F32, F16, Q8_0, Q4_0). See [Quantization Options](#quantization-options). Models trained with the word tokenizer cannot be exported to GGUF; the conversion fails with an explanation (see [Tokenizer Support](#tokenizer-support)).
+   - GGUF: choose a **Quantization** (F32, F16, Q8_0, Q4_0; the screen starts on Q4_0, while the .NET API defaults to F16). See [Quantization Options](#quantization-options). Models trained with the word tokenizer cannot be exported to GGUF; the conversion fails with an explanation (see [Tokenizer Support](#tokenizer-support)).
    - ONNX: choose an **opset** from 13 to 21 (default 17). Opset 17 and later use ONNX's native `LayerNormalization`; 13 to 16 use an equivalent decomposition for older runtimes.
 4. Optionally keep **Add the converted model to the Model Library** checked.
 5. Click **Convert now**, or **Add to queue** to line up several conversions and then **Run queue**.
@@ -233,6 +233,7 @@ The graph mirrors Prima's forward pass: token and position `Gather`, then per la
 
 | Key | Value |
 |---|---|
+| `prima.format_version` | `1` |
 | `prima.model_name`, `prima.architecture` | model name, `gpt2-prenorm` |
 | `prima.vocabulary_size`, `prima.embedding_dimension`, `prima.head_count`, `prima.layer_count`, `prima.feed_forward_dimension`, `prima.context_size`, `prima.layer_norm_epsilon`, `prima.opset` | from the model configuration |
 | `prima.tokenizer.type` | `byte`, `character`, `word` or `bpe` |

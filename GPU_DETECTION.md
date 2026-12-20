@@ -25,21 +25,21 @@
 - **Windows on ARM64 runs natively on the ARM64 CPU** (there is no GPU training backend for Qualcomm GPUs or NPUs). This build has not yet been run on Windows ARM64 hardware; see [COMPATIBILITY.md](COMPATIBILITY.md#windows-on-arm64-snapdragon-x-and-similar).
 - **Linux on ARM64 also runs natively on the ARM64 CPU**; GPU training there is not yet supported. It has been verified in a `linux/arm64` Docker container on an Apple silicon Mac, not yet on physical ARM hardware; see [COMPATIBILITY.md](COMPATIBILITY.md#linux-on-arm64).
 - **AMD, Intel and Qualcomm GPUs are not used for training or native inference.** See the [compatibility matrix](COMPATIBILITY.md#training-and-native-inference-matrix).
-- With the default `--device=auto`, Prima uses a working NVIDIA CUDA GPU, then Apple Metal, when it finds one and quietly falls back to the CPU when it doesn't, so a missing GPU never stops a run.
+- With the default `--device=auto`, Prima uses a working NVIDIA CUDA GPU or, failing that, Apple Metal, and quietly falls back to the CPU when neither works, so a missing GPU never stops a run.
 
 ## Choosing a Device
 
 | Where | Setting | Values |
 |---|---|---|
 | CLIs | `--device=<type>` | `auto` (default): GPU if usable (CUDA, then Metal), else CPU · `gpu`: require any supported GPU · `cuda`: require NVIDIA CUDA · `mps` (alias `metal`): require Apple Metal · `cpu`: always use the CPU. `gpu`, `cuda` and `mps` fail with exit code 4 if that device isn't usable |
-| Desktop app | **Settings → Compute device → Preferred device**, or **Training → Device and safety → Device** | Auto · GPU · CPU. Auto and GPU pick NVIDIA CUDA or Apple Metal automatically. **Always use the CPU** ignores the GPU entirely. |
+| Desktop app | **Training → Device and safety → Device** | Auto · GPU · CPU. Auto and GPU both behave like `auto` (NVIDIA CUDA, then Apple Metal, then the CPU); CPU always uses the CPU. Fine-tuning, inference and conversion always use `auto`. The **Settings → Compute device** choices (**Preferred device**, **Minimum free GPU memory**, **Always use the CPU**) are saved but not applied yet; set `FORCE_CPU=1` before starting the app to keep it off the GPU. |
 | .NET API | `ModelConfiguration.DevicePreference` | `DeviceManager.DevicePreference.Auto` / `Gpu` / `Cuda` / `Mps` / `Cpu` |
-| Environment | `FORCE_CPU=1` (or `true`) | Forces the CPU regardless of the other settings |
+| Environment | `FORCE_CPU=1` (or `true`) | Forces the CPU regardless of the other settings, even `--device=gpu`, `cuda` or `mps` (no error) |
 
 How `auto` decides (`src/Prima.Core/DeviceManager.cs`):
 
 1. If `FORCE_CPU` is set, or the preference is `cpu`, use the CPU.
-2. **NVIDIA CUDA** (for `auto`, `gpu` and `cuda`): if TorchSharp reports a CUDA device with at least `MinimumGpuMemoryMb` of memory (default **512 MB**; desktop: **Minimum free GPU memory**; read with `nvidia-smi`) and a test tensor can be created on it, use GPU 0. If `cuda` was requested and this fails, stop with an error.
+2. **NVIDIA CUDA** (for `auto`, `gpu` and `cuda`): if TorchSharp reports a CUDA device with at least `ModelConfiguration.MinimumGpuMemoryMb` of total memory (default **512 MB**, read with `nvidia-smi`; skipped if `nvidia-smi` gives no answer) and a test tensor can be created on it, use GPU 0. The CLIs always use 512 MB. If `cuda` was requested and this fails, stop with an error.
 3. **Apple Metal** (for `auto`, `gpu` and `mps`): if TorchSharp reports Metal available and a small matrix multiply on it succeeds, use the Apple GPU. There is no memory check, because Apple silicon shares memory with the CPU. If `mps` was requested and this fails, stop with an error.
 4. Otherwise use the CPU, or fail if `gpu` was requested.
 
@@ -72,7 +72,7 @@ Telemetry
 
 The **Telemetry** block lists every sensor source Prima knows about and what each reads right now (see [Hardware Telemetry](#hardware-telemetry)). On a working NVIDIA system, **Device** shows `CUDA GPU (Device 0 of N, … MB)` and a **GPU status** line shows temperature, power, utilization and memory. On Windows on ARM64, **GPU backend** reads `none (no GPU training backend exists for Windows on ARM; training runs natively on the ARM64 CPU)`; on Linux on ARM64, `none (GPU training is not yet supported on Linux on ARM; training runs natively on the ARM64 CPU)`; on x64 Windows or Linux without a usable NVIDIA GPU, `none (needs an NVIDIA GPU and a recent driver)`. Add `--device=gpu` (or `--device=cuda` / `--device=mps`) to make the check fail loudly (exit code 4) if that GPU can't be used.
 
-In the desktop app, the sidebar footer always shows the active device (on an Apple silicon Mac, **Apple GPU (Metal)** with the caption *Apple Metal · shares system memory*); click it to open the device monitor. **Settings → Compute device → Run test** re-runs detection.
+In the desktop app, the sidebar footer always shows the active device (on an Apple silicon Mac, **Apple GPU (Metal)** with the caption *Apple Metal · shares system memory*); click it to open the device monitor. In **Settings → Compute device**, the refresh button (*Detect devices again*) updates the device card and **Run test** runs a quick check: a 256×256 matrix multiply on Metal, or five `nvidia-smi` readings on NVIDIA. The device itself is chosen once per process, so restart the app after installing a driver.
 
 ## Getting NVIDIA CUDA Working
 
@@ -95,7 +95,6 @@ What is different from CUDA:
 - **Telemetry and safety.** macOS reports no temperatures without root, so Metal runs use the same `MacOsTelemetryProvider` thermal-pressure readings as CPU runs on a Mac (the desktop shows temperature as N/A). Power limits are not available. See [Hardware Telemetry](#hardware-telemetry).
 - **Reproducibility.** Seeding (`RngUtilities.SeedAll` / `torch.manual_seed`) also seeds Metal's random generator in Prima's TorchSharp build, so random ops on Metal (`randn`, dropout, sampling) repeat exactly for the same seed (verified by the test `DeviceSelection.MetalRandomOpsFollowSeed`). See [TorchSharp in Prima](eng/torchsharp/README.md).
 - **Portability.** Models trained on Metal load and generate on the CPU and on other machines, and exports do not depend on the training device.
-- **Desktop test.** **Settings → Compute device → Run test** runs a 256×256 matrix multiply on Metal.
 
 Intel Macs are not supported at all (TorchSharp no longer ships Intel macOS binaries).
 
@@ -123,14 +122,16 @@ Where readings are shown:
 
 ### Safety Modes
 
-A safety mode is a named profile of thermal limits and related settings. Choose one with `--safety-mode=<mode>` (default `balanced`). Individual values can be overridden (for example `--gpu-throttle-temp=78`). The desktop app's training currently always uses the **balanced** profile; its **Settings → Hardware safety** values are not passed to training yet.
+A safety mode is a named profile of thermal limits and related settings. Choose one with `--safety-mode=<mode>` (default `balanced`). Individual values can be overridden (for example `--gpu-throttle-temp=78`).
+
+In the desktop app, pick the mode under **Training → Device and safety → Safety Mode**; fine-tuning uses **Settings → Hardware safety → Default safety mode** (balanced unless changed). Training and fine-tuning also apply the **Settings → Hardware safety** temperature limits (where you changed them from the defaults), **Eco mode** and **Log thermal events** (to `<output>-thermal.log`), plus the checkpoint interval (**Settings → Training and inference**) and **Checkpoint folder** (**Settings → Storage**).
 
 | Setting | Conservative | Balanced (default) | Performance | Unrestricted |
 |---|---|---|---|---|
 | Warning temperature | 70 °C | 75 °C | 80 °C | — |
 | Throttle temperature | 75 °C | 80 °C | 85 °C | — |
 | Critical (pause) temperature | 80 °C | 85 °C | 88 °C | — |
-| Shutdown temperature | 85 °C | 90 °C | 92 °C | — |
+| Shutdown temperature | 85 °C | 90 °C | 92 °C | 100 °C in the CLIs (see below); off in the desktop app |
 | Cool-down target (pause ends) | 65 °C | 70 °C | 75 °C | — |
 | Throttle delay | 150 ms | 100 ms | 50 ms | 0 |
 | Epoch cool-down (maximum) | 60 s | 30 s | 10 s | 0 |
@@ -139,12 +140,13 @@ A safety mode is a named profile of thermal limits and related settings. Choose 
 | Intended for | Consumer GPUs, laptops | Most desktops | Well-cooled or datacenter GPUs | Requires `--i-accept-the-risk` |
 
 - The temperatures are GPU temperatures. **CPU sensors use every limit plus 10 °C** (`SafetySettings.CpuTemperatureOffset`), because CPUs are built to run hotter (most throttle themselves near 100 °C). Balanced on a CPU: warn 85, throttle 90, pause 95 (resume at 80), stop 100 °C.
-- `--eco-mode` lowers every temperature limit by 10 °C (with floors of 50/55/60/65 °C) and, on NVIDIA, caps power at 70% of the GPU's default limit.
+- `--eco-mode` lowers every temperature limit by 10 °C (with floors of 50/55/60/65 °C, and 45 °C for the cool-down target) and, on NVIDIA, caps power at 70% of the GPU's default limit.
+- **Unrestricted** removes throttling, pauses, the epoch cool-down, periodic checkpoints and the batch-size cap. The desktop app also turns thermal protection off completely. The CLIs keep reading telemetry with every limit at 100 °C (110 °C on CPU sensors), so a run that gets that hot is still checkpointed and stopped (exit **75**), and the GPU memory pre-flight check still applies; add `--disable-thermal-protection` to remove the last-resort stop as well.
 - Inference uses `--max-tokens-per-second` (default unlimited) and `--generation-timeout` (default 300 s); the per-mode inference values in `SafetySettings` are overridden by these.
 
 ### How the Safety Governor Works
 
-One component, `SafetyGovernor` (`src/Prima.Core/SafetyGovernor.cs`), protects training, fine-tuning and generation alike. `LanguageModel.Train` (both the text and JSONL overloads, which fine-tuning also uses) asks it before every batch, and `Generate`, `GenerateStreaming` and `GenerateWithCallback` ask it before every token. If no governor is set, `LanguageModel` creates one from the model's `ModelConfiguration`.
+One component, `SafetyGovernor` (`src/Prima.Core/SafetyGovernor.cs`), protects training, fine-tuning and generation alike. `LanguageModel.Train` (both the text and JSONL overloads, which fine-tuning also uses) asks it before every batch, and every generation method (`Generate`, `GenerateStreaming`, `GenerateWithCallback`, `GenerateTokens`) asks it before every token. If no governor is set, `LanguageModel` creates one from the model's `ModelConfiguration`.
 
 - **Sampling is cheap.** Training reads telemetry at most every 2 seconds; generation every `--thermal-check-interval` tokens. Between readings the governor reuses the last decision.
 - **One policy.** `SafetyPolicy` maps a reading to an action, using temperature when there is one and OS thermal pressure otherwise (the more severe wins when both exist):
@@ -174,7 +176,7 @@ One component, `SafetyGovernor` (`src/Prima.Core/SafetyGovernor.cs`), protects t
 | `--no-gc-between-epochs` | Garbage collection runs between epochs unless given |
 | `--thermal-log` | Appends a start line, readings (at most one a minute), every event, per-epoch lines and a final summary |
 | `--power-limit-watts`, `--eco-mode` power cap | Applied with `nvidia-smi -pl` at the first batch and restored when the run ends. Without administrator rights (or on a non-NVIDIA device) a warning explains why and training continues on temperature limits alone |
-| `--disable-thermal-protection`, `unrestricted` mode | No telemetry is read and no thermal action is taken; periodic checkpoints still run |
+| `--disable-thermal-protection` (and Unrestricted in the desktop app) | No telemetry is read and no thermal action is taken; periodic checkpoints still run if an interval is set |
 
 **Generation** (`Prima.Inference`, desktop inference, `LanguageModel.Generate*`):
 
@@ -184,7 +186,7 @@ One component, `SafetyGovernor` (`src/Prima.Core/SafetyGovernor.cs`), protects t
 | `--generation-timeout` | Generation stops at the timeout; the text so far is returned and `LanguageModel.LastGenerationStopReason` says why |
 | `--thermal-check-interval` | Reads telemetry every N tokens and throttles, pauses or stops with the same policy as training. A thermal stop exits with code **75** in `Prima.Inference` |
 
-The desktop app's inference uses the same governor with the limits saved in the model's metadata (by default: no rate cap, 300 s timeout, a check every 100 tokens); its **Generation limits** controls are not passed through yet.
+The desktop app's inference uses the same governor. The rate cap and timeout come from the Inference screen, which starts from **Settings → Training and inference → Generation limits** (by default 100 tokens per second with **Limit generation speed** on, and a 300 s timeout); the thermal check interval comes from the model's metadata (every 100 tokens by default).
 
 **Before the run** (CLIs):
 
@@ -205,7 +207,7 @@ The desktop app's inference uses the same governor with the limits saved in the 
 
 ### What Cannot Be Enforced
 
-- **Temperatures on macOS.** Without root, macOS only reports thermal pressure, so on a Mac the temperature limits are replaced by the pressure levels above. The macOS provider works on Intel and Apple silicon.
+- **Temperatures on macOS.** Without root, macOS only reports thermal pressure, so on a Mac the temperature limits are replaced by the pressure levels above.
 - **Power limits without administrator rights, or off NVIDIA.** `nvidia-smi -pl` needs root/administrator; AMD, Apple and CPU power caps have no unprivileged interface. Prima warns and relies on temperature limits.
 - **Machines with no readable sensor** (for example a Windows desktop without ACPI thermal zones, or a container without `/sys/class/hwmon`). Thermal limits cannot trigger; checkpoints, the epoch cool-down (full length), rate limits and timeouts still apply. The **Safety** block says `Telemetry none`.
 - **Resuming from a checkpoint** continues from the saved weights (fine-tune from the checkpoint's `model.bin`), but restoring the optimizer state and the exact batch position is not implemented yet.

@@ -1,7 +1,7 @@
 # Model Export: Converting Prima Models to ONNX and GGUF
 
 > [!NOTE]
-> **Historical design document.** This is the original implementation plan for Prima's model export, written before the code existed. It is kept for contributors and is **not** a description of current behavior: the shipped exporters differ in important ways (for example, there is no `--export-*` CLI flag, and the "ONNX" exporter writes a Prima-specific container rather than an ONNX protobuf). For how export works today, see [Exporting Models](../../MODEL_EXPORT.md).
+> **Historical design document.** This is the original implementation plan for Prima's model export, written before the code existed. It is kept for contributors and is **not** a description of current behavior: the shipped exporters differ in important ways (for example, there is no `--export-*` CLI flag; export runs from the desktop app or `LanguageModel.ExportToOnnx`/`ExportToGguf`, and the files load in ONNX Runtime and llama.cpp). For how export works today, see [Exporting Models](../../MODEL_EXPORT.md).
 
 
 This document outlines the steps and code changes required to implement native model format conversion from Prima's TorchSharp binary format (`.bin`) to ONNX and GGUF formats.

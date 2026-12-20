@@ -35,7 +35,7 @@ The examples on this page use the default **byte tokenizer**, where one token is
 - Total bytes = all the text in your training data
 - Sequences = overlapping 128-token windows over that text. Prima slides the window forward **one token at a time**, so every position in the text starts a new sequence.
 
-If you have 12,800 bytes of text, that's 12,800 − 128 = 12,672 sequences, not 100. That is why even small files produce a lot of training work (see [Why Training Is Slow](TRAINING.md#why-training-is-slow)). The `--streaming` option instead steps the window by `context − overlap` tokens, which produces far fewer sequences.
+If you have a 12,800-byte file, that's 12,802 tokens (Prima adds a BOS and an EOS token to each file) and 12,802 − 128 = 12,674 sequences, not 100. That is why even small files produce a lot of training work (see [Why Training Is Slow](TRAINING.md#why-training-is-slow)). The `--streaming` option instead steps the window by `context − overlap` tokens, which produces far fewer sequences.
 
 ### Tokenization in Prima
 
@@ -218,7 +218,7 @@ For larger models, keep these relationships in mind:
 - More layers = deeper understanding but slower training
 - Larger context = more memory but better long-range dependencies
 
-Some starting points. Small and Medium match the desktop app's size presets.
+Some starting points. Small, Medium and Large match the desktop app's **Small (Fast)**, **Medium (Balanced)** and **Large (Quality)** size presets (Large uses 8 heads there).
 
 | Size | Layers | Heads | Embedding | Feed-forward | Context | Notes |
 |---|---|---|---|---|---|---|
@@ -432,11 +432,13 @@ The model learns to predict the next token given all previous tokens, which teac
 Text generation uses **autoregressive sampling**:
 
 1. Encode the prompt into tokens
-2. Feed tokens through the transformer to get logits for the next token
+2. Feed tokens through the transformer to get logits for the next token (once the text is longer than the context size, only the most recent `context_size` tokens are fed in)
 3. Apply temperature scaling: `logits = logits / temperature`
 4. Convert logits to probabilities via softmax
 5. Sample from the probability distribution
 6. Append the new token and repeat until the length limit or an end-of-sequence token
+
+The command-line tool exposes only temperature and length. The desktop app's **Advanced sampling** and the library's `GenerationOptions` add a repetition penalty (applied to the logits before step 3), and top-k and top-p (nucleus) filtering (applied before sampling); `GenerationOptions` also takes a `Seed` for repeatable sampling. A temperature of 0 there means greedy decoding (always the most likely token); the command line requires a temperature above 0.
 
 ### Temperature
 

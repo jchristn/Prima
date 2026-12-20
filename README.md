@@ -5,29 +5,72 @@
 <h1 align="center">Prima</h1>
 
 <p align="center">
-  <strong>Train, fine-tune and run your own small language models, entirely on your own computer.</strong><br>
+  <strong>Train, fine-tune and run your own language models, entirely on your own computer.</strong><br>
+  No cloud account. No Python. No GPU required. Your data never leaves your machine.
+</p>
+
+<p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="#why-prima">Why Prima</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="COMPATIBILITY.md">Platform support</a> ·
   <a href="src/Prima.Desktop/README.md">Desktop app</a> ·
-  <a href="CLI.md">Command line</a>
+  <a href="CLI.md">Command line</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-Prima is a from-scratch GPT-style transformer written in C# on [TorchSharp](https://github.com/dotnet/TorchSharp). Point it at a folder of text and it trains a language model that writes in the same style; then fine-tune it, chat with it, and export it. It comes as a friendly **desktop app** for non-experts, three scriptable **command-line tools**, and a **.NET library** for developers. No cloud account is needed, and your data never leaves your machine. The code is small and readable, so Prima doubles as a hands-on way to learn how language models work.
+Prima turns a folder of text into a working language model. Point it at your documents, press **Start training**, and a few minutes later you have a GPT-style model that writes in the style of what it read: one you own outright, can fine-tune, chat with, and export to the standard GGUF and ONNX formats.
+
+It comes three ways, all built on the same engine:
+
+- a **desktop app** that walks newcomers through data, model, training and chat step by step;
+- three scriptable **command-line tools** for training, fine-tuning and generation;
+- a **.NET library** (`Prima.Core`) for putting model training inside your own application.
 
 <p align="center">
   <img src="assets/screenshots/training-light.png" alt="The Prima desktop app's Training screen, with numbered steps for data, model, settings and save location" width="820">
 </p>
 
+## Why Prima
+
+Most "train your own model" paths assume a Python environment, a cloud GPU and a lot of patience. Prima is built for everyone else.
+
+- **Private by design.** Everything runs locally: training data, checkpoints, models and prompts stay on your disk. That makes it usable for material you can't or won't upload, such as internal documents, client records or unpublished writing.
+- **Runs on the computer you already have.** Native builds for Windows, Linux and macOS on both x64 and ARM64. NVIDIA GPUs are used through CUDA and Apple silicon GPUs through Metal, picked automatically; everything also runs on the CPU. See [Platform support](#platform-support).
+- **One `git clone`, one `dotnet build`.** No Python, no conda, no CUDA toolkit install, no C++ compiler. The PyTorch engine (libtorch) is downloaded for your platform on the first build.
+- **Safe to leave running.** A hardware safety governor watches GPU and CPU temperature (and macOS thermal pressure), and throttles, pauses, checkpoints or stops training before your machine overheats. Periodic checkpoints keep a recent copy of the model on disk if a run is stopped.
+- **Models you can take anywhere.** Export to **GGUF** (F32, F16, Q8_0, Q4_0) for llama.cpp and to standard **ONNX** for ONNX Runtime. Both have been verified to load and generate in those runtimes, and the test suite checks the file layouts they depend on.
+- **Repeatable.** From code, `RngUtilities.SeedAll` makes seeded runs reproducible on the CPU and on Apple Metal alike.
+- **Readable, so you can learn from it.** The transformer, tokenizers and training loop are compact, plain C#, and the guides explain each piece in plain language, from [what a layer is](REFERENCE.md) to [a batch's journey through training](TRAINING.md) with tensor shapes.
+- **.NET native.** Embed training and generation in a .NET 8 or .NET 10 app in a few lines of code ([example below](#use-it-from-net)), with no Python service to deploy beside it.
+
+### Who it's for
+
+| You are… | Prima gives you… |
+|---|---|
+| **Curious about how language models work** | A model you train yourself in minutes on a laptop, a desktop app that shows every setting, and guides that explain what each one does |
+| **A teacher or student** | A hands-on lab for transformers, tokenization, overfitting and fine-tuning that runs on classroom hardware, offline |
+| **A writer, researcher or hobbyist** | A model trained only on the texts you choose, such as an author, an archive, or your own notes, with nothing uploaded |
+| **A .NET developer** | Training, fine-tuning, generation and export as a library, with streaming generation, cancellation and safety limits built in |
+| **A team with private data** | Small domain models trained on-premises, exported to standard formats for your own serving stack |
+
+Prima trains small models from scratch, from thousands to tens of millions of parameters. That is the right size for learning, for style and domain models, and for experiments; it is not a way to build a general-purpose assistant like ChatGPT.
+
 ## What You Can Do
 
-- **Train** a model from scratch on your own `.txt` or JSONL files, with live loss, speed and time-remaining readouts.
+- **Train** a model from scratch on plain text or JSONL files (the desktop app also reads `.md`), with live loss, speed and time-remaining readouts.
 - **Fine-tune** an existing model on a smaller, focused dataset to teach it a style or task.
-- **Generate** text from a prompt in the desktop chat screen or with one command.
-- **Choose a tokenizer**: byte (default, works for any language), character, word or BPE.
-- **Export** to GGUF (F32, F16, Q8_0, Q4_0) for llama.cpp or to standard ONNX for ONNX Runtime, both verified against those runtimes *(see [Exporting Models](MODEL_EXPORT.md))*.
-- **Use your GPU** automatically (NVIDIA CUDA, or Apple Metal on Apple silicon Macs), or run anywhere on the CPU.
-- **Hardware safety that acts:** training, fine-tuning and generation throttle, pause, checkpoint and stop when the GPU or CPU runs hot (or, on macOS, when the OS reports thermal pressure), with periodic checkpoints, epoch cool-downs, thermal logs, power limits and generation rate limits/timeouts.
+- **Generate** text from a prompt in the desktop chat screen or with one command, with temperature, top-k, top-p and repetition controls.
+- **Choose a tokenizer:** byte (the default, works for any language), character, word or BPE.
+- **Export** to GGUF for llama.cpp or to ONNX for ONNX Runtime *(see [Exporting Models](MODEL_EXPORT.md))*.
+- **Use your GPU** automatically (NVIDIA CUDA, or Metal on Apple silicon Macs), or run anywhere on the CPU.
+- **Stay within safe limits:** thermal throttling and shutdown, checkpoints, epoch cool-downs, thermal logs, power limits, and generation rate limits and timeouts. These apply in the desktop app, the CLIs and the library.
+- **Script it:** every CLI has `--help`, meaningful exit codes, and a `--device-info` check, so runs fit into batch jobs and pipelines.
+
+<p align="center">
+  <img src="assets/screenshots/training-dark-progress.png" alt="Training in progress in the desktop app's dark theme, with loss, speed and time remaining" width="49%">
+  <img src="assets/screenshots/models-light-details.png" alt="The Models screen showing a trained model's details" width="49%">
+</p>
 
 ## Platform Support
 
@@ -37,19 +80,19 @@ Prima is a from-scratch GPT-style transformer written in C# on [TorchSharp](http
 | Linux x64 | ✅ | ✅ NVIDIA CUDA |
 | macOS on Apple silicon | ✅ | ✅ Apple Metal |
 | Windows on ARM64 | ✅ CPU (native ARM64 build; not yet run on hardware) | — |
-| Linux on ARM64 | ✅ CPU (native ARM64 build; not yet run on physical hardware) | — |
+| Linux on ARM64 | ✅ CPU (native ARM64 build; tested in containers, not yet on physical hardware) | — |
 | Intel Macs | ❌ not today | — |
 
 AMD, Intel and Qualcomm GPUs are not used. The full OS × CPU × GPU matrix, and what it would take to support more, is in **[COMPATIBILITY.md](COMPATIBILITY.md)**.
 
-**Requirements:** the [.NET 10 SDK](https://dotnet.microsoft.com/download) (projects target `net8.0` and `net10.0`). For GPU training, an NVIDIA GPU with a recent driver on x64 Windows or Linux, or an Apple silicon Mac.
+**Requirements:** the [.NET 10 SDK](https://dotnet.microsoft.com/download) (projects target `net8.0` and `net10.0`). For GPU training, an NVIDIA GPU with a recent driver on Windows or Linux x64, or any Apple silicon Mac.
 
 ## Quick Start
 
-Get the code. The first build downloads libtorch (PyTorch's native library), which takes a few minutes (several GB with CUDA on Windows and Linux x64; on Linux ARM64, PyTorch's CPU wheel). TorchSharp itself is built from source in `third_party/TorchSharp` and committed as a package, so no C++ toolchain is needed; see [TorchSharp in Prima](eng/torchsharp/README.md).
+Get the code and build it. The first build downloads libtorch for your platform, which takes a few minutes: several GB with CUDA on Windows and Linux x64, a few hundred MB elsewhere.
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/jchristn/Prima.git
 cd Prima
 ```
 
@@ -70,7 +113,7 @@ The [desktop guide](src/Prima.Desktop/README.md) tours every screen.
 Train a tiny model on one book (about a minute on a laptop CPU), then generate text with it:
 
 ```bash
-# 1. Put some text in a folder (Prima reads the .txt files directly inside it)
+# 1. Put some text in a folder (the CLI reads the .txt files directly inside it; add --jsonl for JSONL)
 mkdir -p data
 cp "sample/Text/Childrens Books/legend-of-sleepy-hollow.txt" data/
 
@@ -103,10 +146,47 @@ Training ends with a summary and the commands to try next:
   Sample     "The were learreright, readack to you custry-tory pows "
 ```
 
-A one-epoch tiny model writes word-like fragments. Drop `--device=cpu` to use your GPU (NVIDIA or Apple silicon), raise `--epochs`, `--layers` and `--embedding`, and give it more text to get real sentences. Every option is in the **[Command-Line Reference](CLI.md)**, and each tool explains itself with `--help`.
+A one-epoch tiny model writes word-like fragments. Drop `--device=cpu` to use your GPU, raise `--epochs`, `--layers` and `--embedding`, and give it more text to get real sentences. [Model Concepts](REFERENCE.md) suggests sizes for your hardware, every option is in the **[Command-Line Reference](CLI.md)**, and each tool explains itself with `--help`.
 
 > [!TIP]
 > Not sure what your machine will use? Run `dotnet run --project src/Prima.Training -f net10.0 -- --device-info`.
+
+### Use It from .NET
+
+Reference `src/Prima.Core` and train, save, reload and generate:
+
+```csharp
+using Prima.Core;
+
+var config = new ModelConfiguration
+{
+    ModelName = "MyModel",
+    Epochs = 10,
+    NumberOfLayers = 4,
+    NumberOfHeads = 4,
+    EmbeddingDimension = 128,   // must be divisible by NumberOfHeads
+    ContextSize = 128,
+    TokenizerType = TokenizerType.Byte,
+};
+
+using (var model = new LanguageModel(config))
+{
+    model.Train(new TextDataLoader("./training-data"), Console.WriteLine);
+    model.Save("./models/mymodel.bin");
+    ModelSerializer.SaveMetadata(model, "./models/mymodel.json");
+}
+
+ModelMetadata metadata = ModelSerializer.LoadMetadata("./models/mymodel.json");
+using LanguageModel loaded = ModelSerializer.CreateModelFromMetadata(metadata);
+loaded.Load("./models/mymodel.bin");
+
+foreach (string token in loaded.GenerateStreaming("Once upon a time", maxLength: 200, temperature: 0.8f))
+{
+    Console.Write(token);
+}
+```
+
+The [Developer Guide](DEVELOPER_GUIDE.md) covers JSONL data, fine-tuning, safety settings, export and the rest of the API.
 
 ## Documentation
 
@@ -119,13 +199,19 @@ A one-epoch tiny model writes word-like fragments. Drop `--device=cpu` to use yo
 | [Fine-Tuning Guide](FINE_TUNING.md) | Adapt an existing model, choose settings, and avoid catastrophic forgetting |
 | [Tokenization Guide](TOKENIZATION.md) | Choose between Prima's byte, character, word and BPE tokenizers, and learn how tokenizers compare |
 | [Exporting Models](MODEL_EXPORT.md) | Export to GGUF or ONNX, pick a quantization, and understand current compatibility limits |
-| [GPUs and Hardware Safety](GPU_DETECTION.md) | Get CUDA working, choose a device, and see what the hardware-safety governor does |
+| [GPUs and Hardware Safety](GPU_DETECTION.md) | Get CUDA or Metal working, choose a device, and see what the hardware-safety governor does |
 | [Platform Compatibility](COMPATIBILITY.md) | Check OS / CPU / GPU support today and what's possible next |
 | [Troubleshooting](TROUBLESHOOTING.md) | Fix errors, slow training, out-of-memory and poor output |
 | [Developer Guide](DEVELOPER_GUIDE.md) | Build from source, embed `Prima.Core` in your own app, browse the API, and run the tests |
+| [TorchSharp in Prima](eng/torchsharp/README.md) | Change the bundled TorchSharp, rebuild its package, and send patches upstream |
 | [Roadmap](ROADMAP.md) | See what's planned for the engine and for platform support |
+| [Changelog](CHANGELOG.md) | See what changed and when |
 
-## Project Structure
+## How It's Built
+
+Prima is a decoder-only transformer (GPT-style: token and position embeddings, multi-head causal self-attention, feed-forward blocks, layer norm) written in C# on [TorchSharp](https://github.com/dotnet/TorchSharp), .NET's binding to PyTorch's libtorch. The desktop app uses [Avalonia](https://avaloniaui.net/), so the same UI runs on Windows, Linux and macOS.
+
+TorchSharp is included as source in `third_party/TorchSharp`, with a prebuilt package committed in `eng/packages`, so Prima can carry fixes (such as Linux ARM64 support and Metal seeding) before they ship upstream. Every change there is also offered back to TorchSharp. A normal build needs no C++ toolchain; see [TorchSharp in Prima](eng/torchsharp/README.md).
 
 ```text
 Prima/
@@ -155,8 +241,12 @@ A file-by-file tour is in the [Developer Guide](DEVELOPER_GUIDE.md#project-struc
 dotnet run --project src/Test.Automated -f net10.0
 ```
 
-xUnit and NUnit adapters are also available; see [Developer Guide → Automated Tests](DEVELOPER_GUIDE.md#automated-tests).
+The suite covers the model, tokenizers, training, safety, device selection and export formats, on both target frameworks. xUnit and NUnit adapters are also available; see [Developer Guide → Automated Tests](DEVELOPER_GUIDE.md#automated-tests).
+
+## Contributing
+
+Issues and pull requests are welcome. Start with the [Developer Guide](DEVELOPER_GUIDE.md) for building, testing and code layout, and the [Roadmap](ROADMAP.md) for where help is most useful. Platform reports are especially valuable: if you run Prima on Windows on ARM, physical Linux ARM64 hardware, or a GPU setup not listed above, please open an issue with the output of `--device-info`.
 
 ## License
 
-Prima is licensed under the MIT License. See [LICENSE.md](LICENSE.md). `third_party/TorchSharp` is TorchSharp's source, MIT licensed under its own license (`third_party/TorchSharp/LICENSE.txt`).
+Prima is licensed under the MIT License; see [LICENSE.md](LICENSE.md). `third_party/TorchSharp` is TorchSharp's source, MIT licensed under its own license (`third_party/TorchSharp/LICENSE.txt`).

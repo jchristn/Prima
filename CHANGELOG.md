@@ -1,0 +1,98 @@
+# Changelog
+
+All notable changes to Prima are recorded here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Prima has no numbered releases yet, so changes are grouped by date. The first tagged release will take over the **Unreleased** section.
+
+## [Unreleased]
+
+### Platforms
+- **Apple Metal GPU support.** Training, fine-tuning and generation run on the GPU of any Apple silicon Mac. `--device=mps` selects Metal, `--device=gpu` selects whichever GPU is present, and `auto` (the default) prefers CUDA, then Metal, then CPU. The desktop app and the interactive console pick it up too.
+- **Native Windows on ARM64 builds** run on the ARM64 CPU, with no x64 emulation. They are built but not yet run on hardware.
+- **Native Linux on ARM64 builds** run on the ARM64 CPU, for example on Graviton, Ampere, Grace or Raspberry Pi 5 machines. libtorch comes from PyTorch's official CPU wheel, which is downloaded once and checked against a pinned SHA-256 hash. Cross-publishing with `dotnet publish -r linux-arm64` from another machine works. So far this is tested in ARM64 Linux containers, not on physical hardware.
+- **Seeded runs are now repeatable on Metal:** `torch.manual_seed` also seeds the Metal generator. The earlier workaround that sampled tokens on the CPU is gone.
+- Each build gets the libtorch package for its target platform only, so a Mac or ARM build no longer downloads the multi-GB CUDA packages. Unsupported targets get a clear build warning (`PRIMA001`).
+- `--device-info` explains, for each platform, which GPU backend is available and why.
+
+### TorchSharp built from source
+- TorchSharp 0.107.0's source is now included as a git subtree in `third_party/TorchSharp`, with Prima's patches applied. The package built from it is committed in `eng/packages` and restored through `nuget.config`. A normal clone and `dotnet build` still need no C++ toolchain.
+- `eng/torchsharp/build.sh` rebuilds the package. `eng/torchsharp/upstream.sh` turns Prima commits into upstream TorchSharp pull requests. Two have been submitted so far: Linux ARM64 support ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)) and Metal seeding ([dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)).
+
+### Hardware safety
+- A new vendor-neutral **safety governor** applies to all training, fine-tuning and generation: the desktop app, the CLIs and the library. As temperatures rise it warns, throttles, pauses until the hardware cools, and finally saves a checkpoint and stops (exit code 75).
+- Telemetry comes from NVIDIA (`nvidia-smi`), AMD (`amd-smi`/`rocm-smi`), Linux sysfs, macOS thermal pressure (no root needed) and Windows thermal zones.
+- Other safety features: periodic checkpoints with pruning, epoch cool-downs, a thermal log, NVIDIA power limits and an eco mode, a tokens-per-second cap and a generation timeout.
+- The desktop app passes its safety settings and generation limits through to the governor, and generation runs on a background thread.
+
+### Export
+- **GGUF exports load in llama.cpp.** They use llama.cpp's `gpt2` architecture, with fused Q/K/V and the byte tokenizer mapped to llama.cpp's byte-level BPE. Supported types are F32, F16, Q8_0 and Q4_0.
+- **ONNX exports are standard ONNX** and run in ONNX Runtime.
+
+### Desktop app
+- Every screen has been redesigned on a shared light/dark design system: numbered steps, progressive disclosure, and empty and loading states.
+- Training and fine-tuning work end to end:
+  - They accept a folder or a single file of `.txt`, `.md` or `.jsonl` data.
+  - JSONL options appear only for JSONL data.
+  - Character, word and BPE vocabularies are learned from the training data and saved exactly with the model.
+- Inference exposes temperature, top-k, top-p and repetition penalty.
+- Fixes:
+  - Training and fine-tuning screens no longer appear blank.
+  - The Large preset is valid again.
+  - Number parsing now accepts thousands separators.
+
+### Command line
+- The three CLIs and the interactive console share one console layer: consistent `--help`, color that respects `NO_COLOR`, live progress, errors on stderr with hints, and validation of unknown options.
+- Exit codes are documented: 0 success, 1 failure, 2 usage, 3 input not found, 4 device, 5 safety check refused to start, 75 safety stop, 130 cancelled.
+- Training ends with a summary, a text sample and suggested next commands.
+- Batch counts in progress readouts are now correct for every data path.
+- In the console, `config device=gpu` means any GPU.
+
+### Library
+- Additive generation API: `GenerationOptions`, `TokenSampler`, `LanguageModel.Generate(prompt, options)` and `GenerateTokens`.
+- `TrainingDataSource` discovers training files; `TokenizerBuilder` learns vocabularies; `DeviceManager` selects devices with a `DevicePreference`.
+- Progress text is culture-invariant.
+
+### Documentation
+- New guides: [COMPATIBILITY.md](COMPATIBILITY.md), [CLI.md](CLI.md), [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md), [TROUBLESHOOTING.md](TROUBLESHOOTING.md), [TorchSharp in Prima](eng/torchsharp/README.md) and this changelog.
+- The README is rewritten as the front door, and the design plans moved to `docs/design`.
+
+## 2026-08-15
+
+### Changed
+- Updated dependencies: Avalonia 12.1.1, LiveChartsCore 2.0.5, Microsoft.Extensions.DependencyInjection 10.0.11, Microsoft.NET.Test.Sdk 18.9.0 and xunit.runner.visualstudio 4.0.0.
+
+### Added
+- Edge-case tokenizer tests: null and empty input, multibyte UTF-8 round-trips, and handling of out-of-vocabulary characters and words.
+
+## 2026-06-16
+
+### Changed
+- The automated tests moved to Touchstone. One shared suite (`Test.Shared`) runs from a console runner (`Test.Automated`) and from xUnit and NUnit adapters, with expanded coverage.
+
+## 2026-01-20
+
+### Added
+- **Prima Desktop**, an Avalonia app for Windows, Linux and macOS, with Home, Data, Training, Fine-tuning, Inference, Models, Conversion, GPU monitor and Settings screens, plus a welcome wizard.
+- GPU monitoring and the first inference safety limits.
+- Dataset hashing helpers (not yet wired into training).
+- Seed utilities for repeatable runs.
+- A roadmap.
+
+### Fixed
+- Desktop startup issues and build warnings.
+
+## 2026-01-06 to 2026-01-08
+
+### Added
+- **JSONL training data** for training and fine-tuning, with split, metadata, feature and annotation options.
+- Beginning- and end-of-sequence tokens.
+- Streaming generation.
+- Sample datasets of public-domain children's books, Mark Twain and JSONL examples.
+- Live training progress for training and fine-tuning.
+
+## 2025-12-03 to 2025-12-04
+
+### Added
+- First code: a GPT-style transformer in C# on TorchSharp, with the training, fine-tuning and inference CLIs and an interactive test console.
+- **Four tokenizers:** byte, character, word and BPE.
+- **Model export** to GGUF and ONNX, with a test project.
+- Guides for training, fine-tuning, tokenization, model concepts and GPU detection.
+- The console prompts for epochs and learning rate.

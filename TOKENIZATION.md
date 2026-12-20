@@ -33,7 +33,7 @@ Prima ships four tokenizers behind the `ITokenizer` interface. Choose one with `
 | **Byte** (default) | `byte` | 259 | none | impossible: every byte has a token | Any text, any language; first models |
 | **Character** | `character` (or `char`) | 4 + number of characters | none (`--charset` optional) | becomes `UNK` | One token per visible character, emoji-friendly |
 | **Word** | `word` | 4 + words in the vocabulary file | `--vocab` | becomes `UNK` | Small, fixed-vocabulary domains |
-| **BPE** | `bpe` | 4 + vocabulary entries (typically 8,000–50,000) | `--vocab` and `--merges` | becomes `UNK` | Larger datasets; shorter sequences |
+| **BPE** | `bpe` | entries in the vocabulary file, special tokens included (typically 4,000–50,000) | `--vocab` and `--merges` | becomes `UNK` | Larger datasets; shorter sequences |
 
 ```bash
 # Character tokenizer with the extended ASCII set
@@ -77,9 +77,9 @@ Maps each Unicode text element (grapheme, so an emoji with modifiers is one char
 - **Character set** (`--charset`):
   - `ascii` (default when `--charset` is omitted): the 95 printable ASCII characters (space through `~`)
   - `extended`: code points 0-255
-  - any other value: the literal characters you list, e.g. `--charset="abcdefghijklmnopqrstuvwxyz .,!?"`
-- **Pros:** one token per visual character; handles emoji correctly
-- **Cons:** characters outside the set become UNK. Note that the default ASCII set has no newline character.
+  - any other value: the literal characters you list, e.g. `--charset="abcdefghijklmnopqrstuvwxyz .,!?"`. The list is read one UTF-16 code unit at a time, so it cannot include emoji or other characters outside the Basic Multilingual Plane; to get those, let the desktop app or `TokenizerBuilder` build the set from your data.
+- **Pros:** one token per visual character; handles emoji correctly when the set comes from your data
+- **Cons:** characters outside the set become UNK. Note that the `ascii` and literal sets have no newline unless you include one, so with `ascii` every line break in your data becomes UNK (and is dropped on decoding).
 
 ### Word Tokenizer
 
@@ -93,8 +93,9 @@ Maps each word or punctuation mark to a token. Text is split with the pattern `\
 | 3 | UNK (unknown word) |
 | 4+ | Words from the vocabulary |
 
-- **Vocabulary size:** 4 + number of words in the vocabulary file
-- **Required:** `--vocab=<path>`, a text file with one word per line
+- **Vocabulary size:** 4 + number of distinct words in the vocabulary file (blank lines are ignored; words differing only in case count once)
+- **Required:** `--vocab=<path>`, a text file with one word per line. Do not list the special tokens; IDs 0-3 are reserved automatically.
+- **Decoding:** a space is inserted only between two consecutive words, so `Hello, world!` comes back as `hello,world!` (in the vocabulary file's capitalization); the original spacing and line breaks are not preserved
 - **Pros:** semantic tokens, compact sequences
 - **Cons:** large vocabulary; words not in the vocabulary become UNK
 
@@ -110,10 +111,16 @@ Byte Pair Encoding for subword tokenization; balances vocabulary size against co
 | 3 | UNK (unknown token) |
 | 4+ | Subword tokens |
 
-- **Vocabulary size:** configurable (typically 8,000-50,000)
-- **Required:** `--vocab=<path>` (one token per line, in ID order) and `--merges=<path>` (one merge per line: `left right`)
+- **Vocabulary size:** the number of entries in the vocabulary (the desktop app builds 4,000 by default; 8,000-50,000 is common for larger corpora)
+- **Required:** `--vocab=<path>` and `--merges=<path>`:
+  - **Vocabulary file:** one token per line, in ID order (line *n* is token ID *n*, counting from 0). The first four lines must be `<PAD>`, `<BOS>`, `<EOS>` and `<UNK>`, because IDs 0-3 are always treated as those special tokens. Blank and whitespace-only lines are skipped.
+  - **Merges file:** one merge per line, in the order learned, written as `left right` and split at the first space.
+- **Pre-tokenization:** text is first split with a GPT-2-style pattern (contractions, words and numbers with an optional leading space, punctuation runs, whitespace), then merges are applied within each piece. A character with no vocabulary entry becomes UNK.
 - **Pros:** good balance of vocabulary size and coverage; handles rare words
 - **Cons:** requires training or pre-trained vocabulary/merges files
+
+> [!WARNING]
+> The plain-text files cannot represent tokens that contain spaces or line breaks, and Prima's own BPE training produces such tokens (for example ` the`, with a leading space). A vocabulary written with `BpeTokenizer.Save` therefore does not load back with the same IDs through `--vocab` / `--merges`. To train with a BPE vocabulary learned by Prima, build it in the desktop app or pass the tokenizer object to the `LanguageModel` constructor; the model's `.json` metadata stores it losslessly.
 
 ### Creating Vocabulary Files
 
@@ -123,7 +130,7 @@ Prima.Core can build vocabularies from your own text. `TokenizerBuilder` is what
 using Prima.Core;
 
 // Build Character, Word or BPE from the training data, as the desktop app does
-TrainingDataSource data = TrainingDataSource.Discover("./data");   // .txt/.md/.jsonl directly inside the folder, or one file
+TrainingDataSource data = TrainingDataSource.Discover("./data");   // .txt/.md/.text/.jsonl directly inside the folder, or one file
 ITokenizer tokenizer = TokenizerBuilder.Build(
     TokenizerType.Bpe,
     data.EnumerateTrainingTexts(),
@@ -140,6 +147,7 @@ WordTokenizer words = WordTokenizer.FromText(corpus, maxVocabularySize: 50000, m
 words.SaveVocabulary("./tok/words.txt");
 
 // BPE: learn merges up to the target vocabulary size
+// (Save writes text files; see the warning above before reusing them with --vocab/--merges)
 BpeTokenizer bpe = BpeTokenizer.Train(corpus, vocabSize: 8000);
 bpe.Save("./tok/vocab.txt", "./tok/merges.txt");
 
@@ -147,7 +155,7 @@ bpe.Save("./tok/vocab.txt", "./tok/merges.txt");
 CharacterTokenizer chars = CharacterTokenizer.FromText(corpus);
 ```
 
-Then pass the files with `--vocab` / `--merges`. A tokenizer built in code needs no files at all: pass it to the `LanguageModel` constructor and it is saved with the model. The interactive test console's `tokenize` and `vocab` commands are handy for checking the result (see [CLI → Interactive Test Console](CLI.md#interactive-test-console)).
+Then pass the files with `--vocab` / `--merges` (the word list round-trips cleanly; for BPE see the warning above). A tokenizer built in code needs no files at all: pass it to the `LanguageModel` constructor and it is saved with the model. The interactive test console's `tokenize` and `vocab` commands are handy for checking the result (see [CLI → Interactive Test Console](CLI.md#interactive-test-console)).
 
 ---
 
@@ -400,6 +408,8 @@ At inference time:
   "café" → <UNK>  (accent)
   "TensorFlow" → <UNK>  (technical term)
 ```
+
+(Prima's `WordTokenizer` matches case-insensitively, so the first case would not happen there; the others would.)
 
 This is why word-level tokenization is rarely used in modern LLMs.
 
@@ -749,14 +759,14 @@ ids = sp.encode('Hello world', out_type=int)
 
 ### Computational Cost
 
-| Method | Encoding Speed | Memory (vocab) | Training Time |
-|--------|---------------|----------------|---------------|
-| Byte | Fastest | ~130 KB | None |
-| Character | Fast | ~50 MB | None |
-| Word | Fast | ~200 MB | Minutes |
-| BPE | Medium | ~12 MB | Hours |
-| WordPiece | Slower | ~12 MB | Hours |
-| Unigram | Medium | ~12 MB | Hours |
+| Method | Encoding Speed | Vocabulary memory | Vocabulary training |
+|--------|---------------|-------------------|---------------------|
+| Byte | Fastest | Negligible (fixed 256 entries) | None |
+| Character | Fast | Small (grows with the character set) | None, or one pass to collect characters |
+| Word | Fast | Large (one entry per word) | One counting pass |
+| BPE | Medium | Moderate (vocabulary + merge list) | Seconds to hours, depending on corpus and vocabulary size |
+| WordPiece | Slower | Moderate | Seconds to hours |
+| Unigram | Medium | Moderate | Seconds to hours |
 
 ---
 
@@ -881,19 +891,19 @@ Prima defaults to byte-level tokenization for several reasons.
 
 1. **Universal**: works for any language, script, or data type
 2. **No OOV**: handles everything from code to emoji
-3. **Small embedding**: 259 × 128 = 33,152 parameters (vs millions for BPE)
+3. **Small embedding**: 259 × 128 = 33,152 parameters (vs about a million for an 8,000-entry BPE vocabulary at the same width)
 4. **Deterministic**: the same input always produces the same output
 
 ### The Trade-off
 
 ```text
-Prima (byte-level):
+Prima (byte-level, defaults):
   Context: 128 bytes ≈ 25 English words ≈ 1-2 sentences
-  Embedding matrix: 33 KB
+  Embedding matrix: 259 × 128 = 33,152 parameters (~130 KB as float32)
 
-GPT-4 (BPE 100K):
-  Context: 128K tokens ≈ 500K English words ≈ a novel
-  Embedding matrix: ~50 MB (for embedding layer alone)
+GPT-4 Turbo (BPE, ~100K vocabulary):
+  Context: 128K tokens ≈ 96K English words ≈ a novel
+  Embedding matrix: ~100,000 rows, each as wide as the model
 ```
 
 For learning and small experiments, the simplicity outweighs the efficiency loss. When you have more data and want longer effective context, switch to [BPE](#bpe-tokenizer).
@@ -902,11 +912,11 @@ For learning and small experiments, the simplicity outweighs the efficiency loss
 
 | Component | Byte | BPE |
 |-----------|------|-----|
-| Vocabulary size | 259 | 8,000-32,000 |
-| Tokenizer | Simple byte mapping | BPE algorithm + vocab/merges files |
-| Embedding matrix | 259 × 128 | 32,000 × 128 |
+| Vocabulary size | 259 | 4,000-32,000 |
+| Tokenizer | Simple byte mapping | BPE merges, learned from your data (desktop app or API) or loaded from vocab/merges files |
+| Embedding matrix | 259 × 128 | vocabulary × 128 (e.g. 4,000 × 128 = 512,000 parameters) |
 | Training data | Any text | Needs a representative corpus for the tokenizer |
-| Effective context | ~25 words | ~100-400 words |
+| Effective context (128 tokens) | ~25 words | roughly 70-100 English words |
 
 ---
 

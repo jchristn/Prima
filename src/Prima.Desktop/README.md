@@ -61,7 +61,7 @@ Create a brand-new model from your own text. The page is a numbered form; the de
 
 | Step | What you choose |
 |---|---|
-| **1 · Training data** | A dataset from your Data Library, or **Browse folder…**. Prima reads the `.txt`, `.md` and `.jsonl` files directly inside the folder, like the CLI (subfolders are not searched; the screen tells you if it skipped any), or a single file added to the Data Library. If the data includes JSONL files, only they are used and **JSONL options** appears (see below). **Preview the data** shows what will be read. |
+| **1 · Training data** | A dataset from your Data Library, or **Browse folder…**. Prima reads the `.txt`, `.md` and `.jsonl` files directly inside the folder (subfolders are not searched, as in the CLI; the screen tells you if it skipped any), or a single file added to the Data Library. If the data includes JSONL files, only they are used and **JSONL options** appears (see below). **Preview the data** shows what will be read. |
 | **2 · Model** | A **Model name** and a **Size preset**: Small (Fast), Medium (Balanced), Large (Quality) or Custom. *Not sure? Start with Small.* |
 | **3 · Training settings** | **Epochs** (full passes over your data). |
 | **4 · Save location** | The output file (named automatically from the model name and time by default), **Add to Model Library when finished**, or **Replace an existing model instead**. A `.json` file with the model's settings and tokenizer is always written beside it; keep the two together. |
@@ -146,11 +146,11 @@ Folders and files of text to train or fine-tune on. Prima reads them in place; n
 - Expand a dataset to see its files and a preview. **Train** opens it in Training (and **Fine-tune** in Fine-Tuning) with the dataset selected.
 
 > [!IMPORTANT]
-> Training and fine-tuning read the `.txt`, `.md` and `.jsonl` files **directly inside** a dataset folder, as the CLI does; subfolders are not searched. If a folder has both text and JSONL files, only the JSONL records are used. A `.json` file (a single JSON document) is not read: save one record per line as `.jsonl`.
+> Training and fine-tuning read the `.txt`, `.md` and `.jsonl` files **directly inside** a dataset folder; subfolders are not searched. (The CLI is narrower: it reads only `.txt` files, or `.jsonl` with `--jsonl`.) If a folder has both text and JSONL files, only the JSONL records are used. A `.json` file (a single JSON document) is not read: save one record per line as `.jsonl`.
 
 ## Convert
 
-Export a Prima model to **GGUF** (with F32, F16, Q8_0 or Q4_0 quantization) or Prima's **ONNX** container.
+Export a Prima model to **GGUF** (with F32, F16, Q8_0 or Q4_0 quantization) for llama.cpp, or to a standard **ONNX** model for ONNX Runtime.
 
 <img src="../../assets/screenshots/conversion-light.png" alt="The Convert screen with GGUF output and Q4_0 quantization" width="820">
 
@@ -159,7 +159,7 @@ Export a Prima model to **GGUF** (with F32, F16, Q8_0 or Q4_0 quantization) or P
 3. **Convert now**, or **Add to queue** and **Run queue** for several jobs.
 
 > [!WARNING]
-> Exported files have not been verified in llama.cpp or ONNX Runtime yet, and the ONNX output is Prima-specific. Converting GGUF or ONNX back into Prima isn't implemented yet. Read [Exporting Models](../../MODEL_EXPORT.md) first.
+> Exports load in ONNX Runtime and llama.cpp, with some limits (for example, word-tokenizer models can't be exported to GGUF). Converting GGUF or ONNX back into Prima isn't implemented yet, even though the source **Format** list offers them. Read [Exporting Models](../../MODEL_EXPORT.md#known-limitations) first.
 
 ## Settings
 
@@ -169,7 +169,7 @@ Export a Prima model to **GGUF** (with F32, F16, Q8_0 or Q4_0 quantization) or P
 | **Storage** | Model library folder, data library folder; under **Advanced**, the export folder (or **Ask each time**) and checkpoint folder |
 | **Compute device** | Detected device, memory and GPU availability; **Run test**; **Preferred device** (Auto, GPU, CPU); **Minimum free GPU memory (MB)**; **Always use the CPU** |
 | **Hardware safety** | **Default safety mode**, **Eco mode**, **Log thermal events**; under **Advanced**, the four **Temperature limits** (warn, slow down, pause, stop) with **Check limits** |
-| **Training and inference** | Checkpoint interval, **Checkpoint when paused for heat**, **Resume from checkpoints**; under **Generation limits**, a tokens-per-second limit and a generation timeout |
+| **Training and inference** | Checkpoint interval, **Checkpoint when paused for heat** and **Resume from checkpoints** (both stored but not yet used; see the [Roadmap](../../ROADMAP.md#phase-1-reliability-and-reproducibility)); under **Generation limits**, a tokens-per-second limit and a generation timeout |
 | **Backup and transfer** | **Export settings…**, **Import settings…**, **Open settings folder** |
 | **About** | App version, runtime, operating system and the settings file location |
 
@@ -203,7 +203,7 @@ Shortcuts use <kbd>Ctrl</kbd> on every platform, including macOS. Hover over a s
 - **Training and fine-tuning** use the run's **Safety mode** and **Thermal protection** choice (fine-tuning uses the default mode from **Settings**). Temperature limits you change in **Settings** override the mode's presets; limits left at their defaults keep the preset.
 - **Checkpoints** go to `<output>-checkpoints` next to the model, or to `<checkpoint folder>/<model name>` if you set a checkpoint folder in **Settings**, at the interval set there.
 - **Log thermal events** writes `<output>-thermal.log` next to the model. **Eco mode** lowers every temperature limit by 10 °C and caps GPU power where the driver allows it.
-- **Inference** enforces the tokens-per-second cap (when rate limiting is on) and the generation timeout from the Inference screen. Generation runs off the UI thread, so streamed text appears as it is produced.
+- **Inference** enforces the tokens-per-second cap (when **Limit generation speed** is on) and the generation timeout from **Settings → Training and inference → Generation limits**. Generation runs off the UI thread, so streamed text appears as it is produced.
 
 The rules behind these settings are described in [Hardware Safety](../../GPU_DETECTION.md#what-is-enforced).
 
@@ -245,7 +245,8 @@ dotnet build src/Prima.Desktop
 # Run
 dotnet run --project src/Prima.Desktop -f net10.0
 
-# Publish a self-contained app (pick the runtime of the machine it will run on: win-x64, linux-x64, osx-arm64)
+# Publish a self-contained app (pick the runtime of the machine it will run on: win-x64, linux-x64, osx-arm64,
+# or win-arm64 / linux-arm64 for CPU-only ARM64 builds; see Platform Compatibility)
 dotnet publish src/Prima.Desktop -c Release -f net10.0 -r win-x64 --self-contained
 ```
 

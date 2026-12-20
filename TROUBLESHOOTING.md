@@ -12,6 +12,7 @@
 - [Training Is Slow](#training-is-slow)
 - [High Loss After Training](#high-loss-after-training)
 - [Repetitive or Garbled Output](#repetitive-or-garbled-output)
+- [Training Slows Down, Pauses or Stops for Safety](#training-slows-down-pauses-or-stops-for-safety)
 - [Desktop App](#desktop-app)
 - [Performance Tips](#performance-tips)
 
@@ -26,6 +27,7 @@ CLI errors go to stderr as `error: …` followed by `hint: …`, and the exit co
 | `4` | Device unavailable | You asked for `--device=gpu`, `cuda` or `mps` and that device isn't usable; the `hint:` line names the right choice for this machine. See [GPU Not Detected](#gpu-not-detected), or use `--device=auto`. |
 | `5` | Safety check | Lower `--batch` / `--context`, or pass the `--allow-*` override named in the message. |
 | `75` | Safety stop | The device reached the shutdown temperature (or stayed too hot while paused). See [Training Slows Down, Pauses or Stops for Safety](#training-slows-down-pauses-or-stops-for-safety). |
+| `130` | Cancelled | You pressed Ctrl-C; the partial model was saved (a second Ctrl-C exits without saving). |
 | `1` | Run failed | Rerun with `PRIMA_DEBUG=1` for the full stack trace. |
 
 The full table is in the [Command-Line Reference](CLI.md#output-errors-and-exit-codes).
@@ -48,7 +50,7 @@ The full table is in the [Command-Line Reference](CLI.md#output-errors-and-exit-
 
 **Linux on ARM64 (Graviton, Grace, Ampere, Raspberry Pi 5 and similar).** Prima builds natively for ARM64 and trains on the ARM64 CPU; there is no GPU training there yet. The first build for `linux-arm64` downloads PyTorch's official CPU wheel (a few hundred MB unpacked) into `third_party/libtorch-cpu/`, so it takes longer and needs internet access; later builds reuse it. libtorch from the wheel needs glibc 2.28 or later. This platform has been verified in Docker on an Apple silicon Mac but not yet on physical ARM hardware, so please report problems. See [COMPATIBILITY.md](COMPATIBILITY.md#linux-on-arm64).
 
-**Build error `PRIMA002` ("Checksum mismatch").** The Linux ARM64 libtorch wheel downloaded on the first `linux-arm64` build did not match its pinned SHA-256 (usually an interrupted or altered download). Delete the wheel in `third_party/libtorch-cpu/` (`torch-2.10.0-cpu-…-manylinux_2_28_aarch64.whl`, and any `.partial` file) and build again.
+**Build error `PRIMA002` ("Checksum mismatch").** The Linux ARM64 libtorch wheel downloaded on the first `linux-arm64` build did not match its pinned SHA-256 (usually an interrupted download, or a proxy that altered it). The bad download is deleted automatically, so build again. If a later build fails to load libtorch, delete `third_party/libtorch-cpu/` and build again to start from a fresh download.
 
 **Build warning `PRIMA001` ("ships no native backend").** You are building for a platform TorchSharp has no native libraries for (for example an Intel Mac or 32-bit). The build succeeds but cannot train or run models. Supported targets are `win-x64`, `linux-x64`, `osx-arm64`, `win-arm64` and `linux-arm64`; see [Package selection by target platform](COMPATIBILITY.md#package-selection-by-target-platform).
 
@@ -62,7 +64,7 @@ The full table is in the [Command-Line Reference](CLI.md#output-errors-and-exit-
   - Verify the NVIDIA driver is installed and recent (R570+), and that `nvidia-smi` runs.
   - On Windows, make sure the `libtorch-cuda-12.8-win-x64` package restored; on Linux, `libtorch-cuda-12.8-linux-x64`. These are chosen for the target platform: the build machine's own unless you publish with `-r <rid>`. If you build on one OS and run on another, publish with `-r win-x64` or `-r linux-x64` (see [Package selection](COMPATIBILITY.md#package-selection-by-target-platform)).
   - Check that the GPU has at least 512 MB of memory (`MinimumGpuMemoryMb`), or Auto falls back to the CPU.
-  - Check that `FORCE_CPU` is not set, and that the desktop **Always use the CPU** setting is off.
+  - Check that `FORCE_CPU` is not set (it overrides every device setting).
   - Try `--device=cuda` to force the NVIDIA GPU; it reports the exact reason if it can't (exit code 4).
 
 More background: [GPUs and Hardware Safety](GPU_DETECTION.md).
@@ -113,13 +115,13 @@ The safety governor prints what it does in the run log (`! Throttling: GPU 86°C
 
 ## Desktop App
 
-**"No GPU detected"** — same causes as [GPU Not Detected](#gpu-not-detected). Use **Settings → Compute device → Run test** after fixing drivers.
+**"No GPU detected"** — same causes as [GPU Not Detected](#gpu-not-detected). The device is chosen once per app session, so restart the app after fixing drivers, then check with **Settings → Compute device → Run test**. On the Training screen, make sure **Device** is not set to CPU.
 
 **Thermal warnings appear** — ensure good ventilation and see [Training Slows Down, Pauses or Stops for Safety](#training-slows-down-pauses-or-stops-for-safety). Training pauses automatically at the critical temperature and resumes when the device cools.
 
-**Training ignores some files** — desktop training reads the top-level `.txt` files of the chosen folder. `.md` files, `.jsonl` files and single-file datasets in the Data Library are not used for training yet; use the CLI with `--jsonl` for JSONL data.
+**Training ignores some files** — desktop training reads the `.txt`, `.md`, `.text` and `.jsonl` files directly inside the chosen folder (or a single file of those types). Files in subfolders and other file types are skipped.
 
-**Word or BPE tokenizer fails** — these need vocabulary files (BPE also needs a merges file, which the desktop app can't supply yet). Use the Byte tokenizer, or train from the CLI with `--vocab` / `--merges`.
+**Word or BPE tokenizer from the CLI fails** — the desktop app learns the character, word or BPE vocabulary from your training data, but `Prima.Training` does not yet: with `--tokenizer=word` pass `--vocab`, and with `--tokenizer=bpe` pass both `--vocab` and `--merges`. Or use the default byte tokenizer, which needs no files.
 
 More in the [desktop app guide](src/Prima.Desktop/README.md).
 

@@ -56,7 +56,7 @@ dotnet run --project src/Prima.Training -f net10.0 -- --help
 Prima builds TorchSharp from source in the repository instead of using the nuget.org package, so TorchSharp fixes can ship without waiting for an upstream release:
 
 - `third_party/TorchSharp/` is a `git subtree` of [dotnet/TorchSharp](https://github.com/dotnet/TorchSharp) at the 0.107.0 release commit (`c20b6a1c`), plus Prima's patches: Linux ARM64 CPU support ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)) and `torch.manual_seed` seeding the Apple Metal generator ([dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)), both open upstream.
-- The built package, `eng/packages/TorchSharp.0.107.1-prima.1.nupkg` (3.7 MB), is committed. The repository-root `nuget.config` maps the `TorchSharp` package to that folder; everything else comes from nuget.org. The version is `PrimaTorchSharpVersion` in `eng/TorchSharp.props`.
+- The built package, `eng/packages/TorchSharp.0.107.1-prima.1.nupkg` (about 4 MB), is committed. The repository-root `nuget.config` maps the `TorchSharp` package to that folder; everything else comes from nuget.org. The version is `PrimaTorchSharpVersion` in `eng/TorchSharp.props`.
 - A plain clone and `dotnet build` need neither a C++ toolchain nor a second repository. The libtorch binaries are not rebuilt; they come from PyTorch's official builds.
 - After changing `third_party/TorchSharp`, rebuild the package with `eng/torchsharp/build.sh`; send the change upstream with `eng/torchsharp/upstream.sh`.
 
@@ -75,7 +75,7 @@ Prima/
 │   ├── TorchSharp.props              # TorchSharp and libtorch versions, pinned Linux ARM64 wheel
 │   ├── LinuxArm64Libtorch.targets    # Downloads and copies libtorch for linux-arm64 apps
 │   ├── packages/                     # The committed TorchSharp package
-│   └── torchsharp/                   # build.sh, upstream.sh and the README
+│   └── torchsharp/                   # build.sh, upstream.sh, their helpers and the README
 ├── third_party/
 │   ├── TorchSharp/               #   TorchSharp 0.107.0 source + Prima's patches (MIT, own license)
 │   └── libtorch-cpu/             #   Downloaded Linux ARM64 libtorch (git-ignored)
@@ -95,21 +95,30 @@ Prima/
     │   ├── ModelConfiguration.cs     # Hyperparameters and safety settings
     │   ├── ModelSerializer.cs        # Metadata (.json) save/load
     │   ├── ModelMetadata.cs          # Metadata and tokenizer data records
-    │   ├── TextDataLoader.cs         # *.txt loading and batching
+    │   ├── TextDataLoader.cs         # Plain-text loading and batching
     │   ├── StructuredDataLoader.cs   # *.jsonl loading (StructuredRecord)
+    │   ├── TrainingDataSource.cs     # Finds .txt/.md/.text or .jsonl files in a folder (used by the desktop app)
     │   ├── ITokenizer.cs, TokenizerType.cs, TokenizerFactory.cs
     │   ├── ByteTokenizer.cs, CharacterTokenizer.cs, WordTokenizer.cs, BpeTokenizer.cs
+    │   ├── TokenizerBuilder.cs       # Learns Character/Word/BPE vocabularies from training text
+    │   ├── GenerationOptions.cs, TokenSampler.cs   # Top-k, top-p, repetition penalty, seeded sampling
     │   ├── DeviceManager.cs          # CUDA/Metal/CPU selection
-    │   ├── GpuMonitor.cs             # nvidia-smi telemetry
-    │   ├── SafetyMode.cs             # Safety modes and SafetySettings
+    │   ├── GpuMonitor.cs             # nvidia-smi metrics
+    │   ├── SafetyGovernor.cs         # Enforces hardware safety in training and generation
+    │   ├── SafetyMode.cs, SafetyPolicy.cs        # Safety modes, SafetySettings, threshold decisions
+    │   ├── HardwareTelemetry.cs, TelemetryProviders.cs,
+    │   │   *TelemetryProvider.cs     # NVIDIA, AMD, Linux sysfs, macOS, Windows telemetry
+    │   ├── TrainingCheckpoint*.cs    # Checkpoints: weights, optimizer state, CPU RNG state, metadata
     │   ├── ThermalThrottleController.cs, TrainingSafetyManager.cs,
-    │   │   InferenceSafetyManager.cs, ThermalLogger.cs,
-    │   │   TrainingCheckpoint*.cs     # Safety building blocks (see GPU_DETECTION.md)
-    │   ├── DatasetHasher.cs, SeedUtilities.cs, RngUtilities.cs, TrainingRun*.cs
+    │   │   InferenceSafetyManager.cs, ThermalLogger.cs   # Earlier safety classes; the CLIs use the controller
+    │   │                             #   to validate settings, enforcement is SafetyGovernor's
+    │   ├── DatasetHasher.cs, SeedUtilities.cs, RngUtilities.cs, TrainingRun*.cs   # Reproducibility helpers
     │   └── Export/
     │       ├── GgufExporter.cs       # GGUF writer and Q8_0/Q4_0 quantization
     │       ├── GgufConstants.cs      # GGUF magic, version and type enums
-    │       └── OnnxExporter.cs       # Standard ONNX model writer (opset 13-21) + metadata reader
+    │       ├── ExportTokenizer.cs    # Tokenizer → GGUF/ONNX vocabulary
+    │       ├── OnnxExporter.cs       # Standard ONNX model writer (opset 13-21) + metadata reader
+    │       └── OnnxProto.cs          # Minimal ONNX protobuf encoder
     ├── Shared/                   # Code compiled into all three CLIs
     │   ├── CliArgs.cs                # Option parser, --help renderer, exit codes
     │   ├── PrimaCli.cs               # Shared options, hardware/safety blocks, error handling
@@ -143,7 +152,7 @@ var config = new ModelConfiguration
     NumberOfHeads = 4,
     EmbeddingDimension = 128,   // must be divisible by NumberOfHeads
     ContextSize = 128,
-    TokenizerType = TokenizerType.Byte,   // or Character, Word, Bpe
+    TokenizerType = TokenizerType.Byte,   // Word and Bpe need a vocabulary; see below
 };
 
 using var model = new LanguageModel(config);
@@ -166,6 +175,19 @@ model.Train(new StructuredDataLoader("./sample/JSONL"),
 
 If the token is cancelled, `Train` returns after the current batch and the model can still be saved.
 
+`new LanguageModel(config)` builds the tokenizer with `TokenizerFactory.Create`: `Byte` needs nothing, `Character` uses `CharacterSet` (ASCII by default), and `Word` and `Bpe` throw unless `TokenizerVocabularyPath` (and, for BPE, `TokenizerMergesPath`) point at vocabulary files. To learn the vocabulary from your data instead, as the desktop app does, build the tokenizer first and pass it in:
+
+```csharp
+var source = TrainingDataSource.Discover("./training-data");   // top-level .txt/.md/.text, or .jsonl
+var config = new ModelConfiguration { ModelName = "MyModel", TokenizerType = TokenizerType.Bpe };
+
+ITokenizer tokenizer = TokenizerBuilder.CreateForTraining(config, () => source.EnumerateTrainingTexts());
+using var model = new LanguageModel(config, tokenizer);
+model.Train(source.CreateTextLoader(), Console.WriteLine);   // CreateStructuredLoader() for JSONL data
+```
+
+Training applies hardware safety automatically (throttle, pause, checkpoint and stop; see [How the Safety Governor Works](GPU_DETECTION.md#how-the-safety-governor-works)). Afterwards, `model.SafetyStopReason` says why the run was stopped early, if it was, and `model.LastCheckpointPath` gives the latest checkpoint. Set `model.SafetyGovernor` to your own `SafetyGovernor` to subscribe to its `SafetyEvent` or supply a custom telemetry provider.
+
 ### Generate Text
 
 ```csharp
@@ -184,9 +206,27 @@ foreach (string token in model.GenerateStreaming("Once upon a time", maxLength: 
     Console.Write(token);
 }
 
-// Streaming with a callback; returns the full text
+// Streaming with a callback; returns the full text (includes the prompt)
 model.GenerateWithCallback("Once upon a time", token => Console.Write(token), maxLength: 500);
+
+// Full sampling control: top-k, top-p, repetition penalty, a fixed seed
+var options = new GenerationOptions
+{
+    MaxNewTokens = 200,
+    Temperature = 0.8f,
+    TopK = 40,                 // 0 = off
+    TopP = 0.9f,               // 1 = off
+    RepetitionPenalty = 1.2f,  // 1 = off
+    Seed = 1234,               // same seed, same output
+};
+string sampled = model.Generate("Once upon a time", options);               // includes the prompt
+foreach (GeneratedToken token in model.GenerateTokens("Once upon a time", options))
+{
+    Console.Write(token.Text);                                              // token.TokenId is the ID
+}
 ```
+
+`Generate`, `GenerateStreaming` and `GenerateWithCallback` also have overloads that take a `CancellationToken`. Generation honors the configuration's timeout and tokens-per-second limit; if output ends early, `model.LastGenerationStopReason` says why.
 
 ### Export a Model
 
@@ -264,9 +304,16 @@ public class LanguageModel : IDisposable
     public LanguageModel(ModelConfiguration configuration, ITokenizer tokenizer);
 
     public ModelConfiguration Configuration { get; }
-    public ITokenizer Tokenizer { get; }
+    public ITokenizer Tokenizer { get; }   // Configuration.VocabularySize is set from it
     public bool IsInitialized { get; }
     public void Initialize();   // called automatically by Train
+
+    // Hardware safety
+    public SafetyGovernor? SafetyGovernor { get; set; }   // null: one is created per call from Configuration
+    public bool AutomaticSafety { get; set; } = true;     // false (with no governor): no safety checks
+    public string? SafetyStopReason { get; }              // why the last training run was stopped, or null
+    public string? LastCheckpointPath { get; }
+    public string? LastGenerationStopReason { get; }      // timeout, thermal stop, or null
 
     // Training
     public void Train(TextDataLoader dataLoader, Action<string>? progressCallback = null,
@@ -275,10 +322,12 @@ public class LanguageModel : IDisposable
                       Action<string>? progressCallback = null,
                       CancellationToken cancellationToken = default, int progressIntervalMs = 1000);
 
-    // Generation
+    // Generation (each of the first three also has an overload ending in CancellationToken)
     public string Generate(string prompt, int maxLength = 1024, float temperature = 1.0f);
     public IEnumerable<string> GenerateStreaming(string prompt, int maxLength = 1024, float temperature = 1.0f);
     public string GenerateWithCallback(string prompt, Action<string> onToken, int maxLength = 1024, float temperature = 1.0f);
+    public string Generate(string prompt, GenerationOptions options);
+    public IEnumerable<GeneratedToken> GenerateTokens(string prompt, GenerationOptions options);
 
     // Persistence
     public void Save(string filePath);
@@ -315,15 +364,35 @@ public static class TokenizerFactory
 }
 ```
 
-Building vocabularies yourself: `CharacterTokenizer.FromText(text)`, `WordTokenizer.FromText(text, maxVocabularySize: 50000, minFrequency: 2)` + `SaveVocabulary(path)`, and `BpeTokenizer.Train(text, vocabSize: 8000)` + `Save(vocabPath, mergesPath)`. See [Tokenization](TOKENIZATION.md#tokenizers-in-prima).
+Building vocabularies yourself: `TokenizerBuilder.Build(type, texts, options)` (or `CreateForTraining(config, () => texts)`, which uses configured files when present) with a `TokenizerBuildOptions` (`VocabularySize`, defaults 20,000 for Word and 4,000 for BPE; `MinWordFrequency`; `MinPairFrequency`; `IncludeAsciiInCharacterVocabulary`). Lower-level: `CharacterTokenizer.FromText(text)`, `WordTokenizer.FromText(text, maxVocabularySize: 50000, minFrequency: 2)` + `SaveVocabulary(path)`, and `BpeTokenizer.Train(text, vocabSize: 8000)` + `Save(vocabPath, mergesPath)`. See [Tokenization](TOKENIZATION.md#tokenizers-in-prima).
+
+### GenerationOptions
+
+```csharp
+public sealed class GenerationOptions
+{
+    public int MaxNewTokens { get; set; } = 1024;
+    public float Temperature { get; set; } = 1.0f;      // 0 = greedy
+    public int TopK { get; set; }                       // 0 = off
+    public float TopP { get; set; } = 1.0f;             // 1 = off
+    public float RepetitionPenalty { get; set; } = 1.0f; // 1 = off
+    public int RepetitionPenaltyWindow { get; set; }    // 0 = whole context
+    public int? Seed { get; set; }
+    public bool StopAtEndOfSequence { get; set; } = true;
+    public bool IncludeSpecialTokens { get; set; }
+}
+
+public readonly record struct GeneratedToken(long TokenId, string Text);
+```
 
 ### TextDataLoader and StructuredDataLoader
 
 ```csharp
 public class TextDataLoader
 {
-    public TextDataLoader(string dataDirectory);
-    public FileInfo[] GetTextFiles();   // top-level *.txt; throws if none
+    public TextDataLoader(string dataDirectory);           // top-level *.txt
+    public TextDataLoader(IEnumerable<string> filePaths);  // explicit files (any extension), in order
+    public FileInfo[] GetTextFiles();                      // throws if a directory has no *.txt
     public string LoadFile(string filePath);
     public IEnumerable<(FileInfo File, string Content)> EnumerateFiles();
     public IEnumerable<TrainingBatch> CreateTrainingBatches(string text, ITokenizer tokenizer, int contextSize, int batchSize);
@@ -334,13 +403,28 @@ public class TextDataLoader
 
 public class StructuredDataLoader
 {
-    public StructuredDataLoader(string dataDirectory);   // *.jsonl
+    public StructuredDataLoader(string dataDirectory);              // top-level *.jsonl
+    public StructuredDataLoader(IEnumerable<string> jsonlFilePaths);
     public IEnumerable<StructuredRecord> EnumerateRecords(string? split = null);
     public int GetRecordCount(string? split = null);
     public string BuildTrainingText(StructuredRecord record, StructuredTrainingOptions options);
     // plus CreateTrainingBatchesForRecord(...) and GetSequenceCount(...)
 }
+
+public sealed class TrainingDataSource   // what the desktop app uses to read a folder or a single file
+{
+    public static TrainingDataSource Discover(string path);   // .txt/.md/.text, or .jsonl (JSONL wins if both)
+    public TrainingDataKind Kind { get; }                     // None, Text or Jsonl
+    public IReadOnlyList<FileInfo> TrainingFiles { get; }
+    public IReadOnlyList<FileInfo> IgnoredFiles { get; }
+    public int SubfolderCount { get; }                        // subfolders are not read
+    public TextDataLoader CreateTextLoader();
+    public StructuredDataLoader CreateStructuredLoader();
+    public IEnumerable<string> EnumerateTrainingTexts(StructuredTrainingOptions? jsonlOptions = null);
+}
 ```
+
+`StructuredTrainingOptions`: `Split` (default `"train"`; null for all records), `IncludeMetadata` (default `true`), `IncludeFeatures`, `IncludeAnnotations`, and the `MetadataPrefix`/`FeaturePrefix`/`AnnotationPrefix` labels (`META`, `FEAT`, `ANN`).
 
 ### DeviceManager and GpuMonitor
 
@@ -378,15 +462,49 @@ public sealed class GpuMonitor : IDisposable   // nvidia-smi based
 }
 ```
 
+`DeviceManager.Initialize` runs once per process; call `Reset()` before choosing a different device.
+
+### SafetyGovernor
+
+`LanguageModel` creates one per call unless you assign your own. The full behavior is in [How the Safety Governor Works](GPU_DETECTION.md#how-the-safety-governor-works).
+
+```csharp
+public sealed class SafetyGovernor : IDisposable
+{
+    public SafetyGovernor(SafetySettings settings, IHardwareTelemetryProvider? provider = null,
+                          SafetyGovernorOptions? options = null, bool ownsProvider = false);
+    public static SafetyGovernor CreateForConfiguration(ModelConfiguration configuration,
+                          SafetyGovernorOptions? options = null, bool useConfiguredPaths = true);
+
+    public event EventHandler<SafetyEventArgs>? SafetyEvent;   // Kind, Message, Snapshot, ...
+    public ThermalState State { get; }
+    public HardwareTelemetrySnapshot? LastSnapshot { get; }
+    public SafetyStatistics Statistics { get; }
+    public string? StopReason { get; }
+}
+
+public sealed class SafetyGovernorOptions
+{
+    public string? ThermalLogPath { get; set; }
+    public string? CheckpointDirectory { get; set; }
+    public int CheckpointsToKeep { get; set; } = 3;
+    public bool ApplyPowerLimit { get; set; } = true;
+    public ISafetyClock? Clock { get; set; }          // replaceable for tests
+    // plus PausePollInterval and PauseReportInterval
+}
+```
+
+`IHardwareTelemetryProvider` (`Name`, `DeviceKind`, `IsAvailable`, `Read()`) is the extension point for new hardware; `ScriptedTelemetryProvider.FromTemperatures(...)` feeds fixed readings for tests.
+
 ### Export API
 
 ```csharp
 public class GgufExporter
 {
     public GgufExporter(TransformerModel model, ModelConfiguration config,
-                        GgufConstants.GgmlType quantizationType = GgufConstants.GgmlType.F16,
-                        ITokenizer? tokenizer = null);   // throws NotSupportedException for word tokenizers
-    public void Export(string outputPath);
+                        GgufConstants.GgmlType quantizationType = GgufConstants.GgmlType.F16,  // F32, F16, Q8_0 or Q4_0
+                        ITokenizer? tokenizer = null);   // null: recreated from config if possible
+    public void Export(string outputPath);   // throws NotSupportedException for word tokenizers
 
     public static byte[] QuantizeQ8_0(float[] data);
     public static float[] DequantizeQ8_0(byte[] data, int originalLength);
@@ -427,23 +545,28 @@ public static class GgufConstants
 
 ## Automated Tests
 
-All automated coverage lives in `src/Test.Shared` as Touchstone descriptors and runs through three front ends:
+All automated coverage lives in `src/Test.Shared` as Touchstone descriptors (211 cases) and runs through three front ends:
 
 ```bash
-dotnet run  --project src/Test.Automated -f net10.0   # console runner
-dotnet test src/Test.Xunit                            # xUnit adapter
-dotnet test src/Test.Nunit                            # NUnit adapter
+dotnet run  --project src/Test.Automated -f net10.0   # console runner, one framework
+dotnet test src/Test.Xunit                            # xUnit adapter, net8.0 and net10.0
+dotnet test src/Test.Nunit                            # NUnit adapter, net8.0 and net10.0
 ```
+
+Each front end runs the same 211 cases per target framework. The suite trains and exports tiny models on whatever device is available; checks that need a particular GPU (such as Apple Metal seeding) return early on machines without one.
 
 The shared descriptors cover:
 
-- core data loading, JSONL parsing, hashing, tokenizer factories and serializer edge cases;
+- core data loading, data discovery (`TrainingDataSource`), JSONL parsing, hashing, tokenizer factories, learned vocabularies and serializer edge cases;
+- device selection (CUDA/Metal/CPU preferences, Metal seeding) and sampling (top-k, top-p, repetition penalty, seeds);
 - GPU/device safety, inference safety, training safety and thermal logging and the safety governor, policy and telemetry providers (fake telemetry and a fake clock; see [Hardware Safety](GPU_DETECTION.md#how-the-safety-governor-works));
 - training, fine-tuning, metadata and model reload workflows;
 - GGUF export with every implemented quantization (F32, F16, Q8_0, Q4_0), file-size ordering (F32 > F16 > Q8_0 > Q4_0), tensor names and shapes, and metadata;
 - standard ONNX export (protobuf structure, opsets, metadata) and configuration round-trip; GGUF block sizes, alignment and required llama.cpp metadata;
 - quantization accuracy bounds (Q8_0 ≤ 2%, Q4_0 ≤ 20% error) and forward-pass determinism;
-- desktop repositories (models, datasets, conversion jobs, settings, training runs, thermal events) and desktop infrastructure helpers (notifications, shortcuts, debouncing, throttling, chart optimization).
+- desktop repositories (models, datasets, conversion jobs, settings, training runs, thermal events), database migrations, background tasks, value converters, safety-setting mapping and infrastructure helpers (notifications, shortcuts, debouncing, throttling, chart optimization).
+
+`src/Test` is a separate interactive console for poking at a model by hand; it is not part of the automated run.
 
 ## Design Documents
 

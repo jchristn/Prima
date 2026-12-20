@@ -81,14 +81,14 @@ Running a tool with no arguments prints a short usage summary and exits with cod
 
   Warnings use `warning: …` with an optional `hint: …`.
 - **`-q` / `--quiet`** prints only results and errors. `Prima.Training` and `Prima.FineTuning` print the output model path; `Prima.Inference` prints just the generated text.
-- **Color** is used on interactive terminals. It is turned off by `--no-color`, by the `NO_COLOR` environment variable (any value), by `TERM=dumb`, and when output is redirected. `FORCE_COLOR=1` forces it on.
+- **Color** is used on interactive terminals. It is turned off by `--no-color`, by the `NO_COLOR` environment variable (any non-empty value), by `TERM=dumb`, and when output is redirected. `FORCE_COLOR=1` forces it on.
 
 | Exit code | Meaning | Typical cause |
 |---|---|---|
 | `0` | Success | |
 | `1` | Run failed | Training, loading or generation error |
 | `2` | Usage error | Unknown option, missing argument, bad value, `--embedding` not divisible by `--heads` |
-| `3` | Input not found | Model file, its `.json` metadata, or the data directory (or no `*.txt` / `*.jsonl` files in it) |
+| `3` | Input not found | Model file, its `.json` metadata, a `--vocab` / `--merges` file, or the data directory (or no `*.txt` / `*.jsonl` files in it) |
 | `4` | Device unavailable | `--device=gpu` with no usable GPU, or `--device=cuda` / `--device=mps` when that backend isn't available. The hint names what to use instead (for example, asking for `cuda` on an Apple silicon Mac suggests `--device=mps`) |
 | `5` | Refused by a safety check | `--safety-mode=unrestricted` without `--i-accept-the-risk`; batch, context or memory limits (see [Hardware Safety](GPU_DETECTION.md#what-is-enforced)) |
 | `75` | Stopped by the safety governor | The device reached the shutdown temperature, or stayed too hot for 10 minutes while paused. Training and fine-tuning save a checkpoint and the partial model first; inference keeps the text generated so far |
@@ -326,21 +326,22 @@ Prima.Training 1.0.0
 
 ## JSONL Data Format
 
-With `--jsonl`, each line of each `*.jsonl` file in `<input-dir>` is one JSON object with a `text` field and optional `id`, `split`, `metadata`, `features` and `annotations`:
+With `--jsonl`, each line of each `*.jsonl` file in `<input-dir>` is one JSON object with a `text` field and optional `id`, `source`, `split`, `metadata`, `features` and `annotations`. Field names are case-insensitive; `metadata`, `features` and `annotations` are objects whose values must be JSON strings (write `"year":"1884"`, not `"year":1884`). Blank lines are skipped; a record in the selected split with missing or empty `text` stops the run with an error. Records without a `split` field are left out unless you pass `--jsonl-split=`.
 
 ```json
 {"id":"doc-001","split":"train","text":"The river was quiet at dusk.","metadata":{"author":"Mark Twain"},"features":{"language":"en"}}
 ```
 
-Prima turns the extra fields into tag lines in front of the text, so the model learns to associate them with what follows:
+Prima turns the extra fields into tag lines in front of the text, so the model learns to associate them with what follows. With `--jsonl-features`, the record above becomes:
 
 ```text
+<META:id=doc-001>
 <META:author=Mark Twain>
 <FEAT:language=en>
 The river was quiet at dusk.
 ```
 
-Metadata is included by default; features and annotations are opt-in (`--jsonl-features`, `--jsonl-annotations`). To steer generation later, start your prompt with the same tags. Examples are in [`sample/JSONL`](sample/JSONL). More detail: [How Training Works → JSONL](TRAINING.md#jsonl-with-metadata-and-features).
+Metadata lines (including `id` and `source`, when present) are included by default; features and annotations are opt-in (`--jsonl-features`, `--jsonl-annotations`). To steer generation later, start your prompt with the same tags. Examples are in [`sample/JSONL`](sample/JSONL). More detail: [How Training Works → JSONL](TRAINING.md#jsonl-with-metadata-and-features).
 
 ## Scripting Recipes
 
@@ -382,11 +383,12 @@ Prima.Training --device-info --device=gpu || echo "GPU not usable (exit $?)"
 
 | Variable | Effect |
 |---|---|
-| `NO_COLOR` | Any value disables color ([no-color.org](https://no-color.org)) |
-| `FORCE_COLOR` | `1` forces color even when output is redirected (ignored if `NO_COLOR` or `--no-color` is set) |
+| `NO_COLOR` | Any non-empty value disables color ([no-color.org](https://no-color.org)) |
+| `FORCE_COLOR` | Any value other than `0` or `false` (for example `1`) forces color even when output is redirected (ignored if `NO_COLOR` or `--no-color` is set) |
 | `TERM=dumb` | Disables color and live progress redraws |
 | `PRIMA_DEBUG=1` | Print the full stack trace after an unexpected error |
 | `FORCE_CPU=1` (or `true`) | Always use the CPU, whatever `--device` says |
+| `PRIMA_FAKE_TELEMETRY` | Replace real temperature readings with a scripted sequence, to rehearse safety actions without heating anything (see [Trying It Without Overheating Anything](GPU_DETECTION.md#trying-it-without-overheating-anything)) |
 
 ## Interactive Test Console
 

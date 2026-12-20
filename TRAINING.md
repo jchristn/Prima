@@ -23,12 +23,13 @@ The examples use the default configuration: byte tokenizer, 4 layers, 4 heads, 1
 12. [Hardware Safety During Training](#hardware-safety-during-training)
 13. [Concrete Example](#concrete-example)
 14. [Parameter Count](#parameter-count)
+15. [Summary](#summary)
 
 ---
 
 ## Overview
 
-Training teaches the model to predict "what byte comes next?" given a sequence of bytes. The model sees millions of examples and gradually adjusts its weights to make better predictions.
+Training teaches the model to predict "what token comes next?" given a sequence of tokens (with the default byte tokenizer, each token is one byte). The model sees millions of examples and gradually adjusts its weights to make better predictions.
 
 ```text
 Input:  "The cat sa"  →  Model  →  Prediction: "t" (hopefully!)
@@ -50,13 +51,14 @@ Every forward pass involves many large matrix multiplications:
 | Token embedding lookup | 259 × 128 | - |
 | Q, K, V projections (×3) | [batch × seq × 128] × [128 × 128] | 3 × batch × 128 × 128 × 128 |
 | Attention scores | [batch × 4 × seq × 32] × [batch × 4 × 32 × seq] | batch × 4 × seq × 32 × seq |
+| Attention × values | [batch × 4 × seq × seq] × [batch × 4 × seq × 32] | batch × 4 × seq × seq × 32 |
 | Output projection | [batch × seq × 128] × [128 × 128] | batch × 128 × 128 × 128 |
 | Feed-forward layer 1 | [batch × seq × 128] × [128 × 512] | batch × 128 × 128 × 512 |
 | Feed-forward layer 2 | [batch × seq × 512] × [512 × 128] | batch × 128 × 512 × 128 |
 
-**Per transformer block**: ~500 million floating-point operations for batch=32, seq=128
-**With 4 layers**: ~2 billion operations per forward pass
-**Plus backward pass**: ~6 billion operations per batch (backward is ~2x forward)
+**Per transformer block**: ~0.94 billion multiply-adds (~1.9 billion floating-point operations) for batch=32, seq=128
+**With 4 layers plus the final vocabulary projection**: ~3.9 billion multiply-adds (~8 billion operations) per forward pass
+**Plus backward pass**: ~12 billion multiply-adds (~24 billion operations) per batch (backward is ~2x forward)
 
 ### 2. Many Sequences Per File
 
@@ -92,6 +94,11 @@ Directory: ./data/
 // TextDataLoader.cs
 public string LoadFile(string filePath)
 {
+    if (!File.Exists(filePath))
+    {
+        throw new FileNotFoundException($"File not found: {filePath}");
+    }
+
     return File.ReadAllText(filePath);
 }
 ```
@@ -104,6 +111,7 @@ If you train from JSONL (`--jsonl`), each record has `text` plus optional `metad
 and `annotations`. Prima converts these fields into lines that are prepended to the
 record text before tokenization. Metadata is included by default; features and annotations
 are added with `--jsonl-features` and `--jsonl-annotations` (see the [JSONL options](CLI.md#jsonl-data-options)).
+The record's top-level `id` and `source` fields, when present, also become metadata lines.
 The lines look like this:
 
 ```text
@@ -216,14 +224,16 @@ Sequence 2:
 Number of sequences = Total tokens - Context size
 
 Example:
-  File with 1,000 bytes ≈ 1,000 tokens (1,002 with BOS and EOS)
+  File with 1,000 bytes = 1,002 tokens (1,000 bytes plus BOS and EOS)
   Context size = 128
-  Sequences ≈ 1,000 - 128 = 872 sequences
+  Sequences = 1,002 - 128 = 874 sequences
 ```
+
+A file with no more tokens than the context size yields no sequences; it is reported as `skipped (too short)` and contributes nothing to training.
 
 With `--streaming`, the window instead advances by `context - overlap` tokens each time (in order, not shuffled), giving `(tokens - context - 1) / (context - overlap) + 1` sequences (rounded down): far fewer, at the cost of seeing each position in fewer contexts.
 
-The batch total on the progress line (`[1/2] story.txt  12/28 batches`) is exactly `ceil(sequences / batch size)` for the mode in use. It comes from `TextDataLoader.CountSequences` / `CountBatches` (also exposed as `TextDataLoader.GetBatchCount`), the same arithmetic the batch iterators use, so it is right for text files, JSONL records, streaming and fine-tuning alike.
+The batch total on the progress line (the `28` in `[1/2] story.txt … 43%  12/28`) is exactly `ceil(sequences / batch size)` for the mode in use. It comes from `TextDataLoader.CountSequences` / `CountBatches` (also exposed as `TextDataLoader.GetBatchCount`), the same arithmetic the batch iterators use, so it is right for text files, JSONL records, streaming and fine-tuning alike.
 
 ### Why This Works
 
@@ -257,18 +267,20 @@ random.Shuffle(indices);
 
 **Why shuffle?** Prevents the model from learning patterns based on sequence order rather than content.
 
+**Repeatability:** because the shuffle seed is fixed, every run sees the same batches in the same order. Weight initialization and dropout draw from TorchSharp's random number generator, which the CLIs and the desktop app do not seed, so two runs of the same command still end with slightly different models. From code, call `RngUtilities.SeedAll(seed)` before the model is initialized (before `Initialize()` or the first `Train` call) to make CPU and Apple Metal runs repeatable; GPU kernels on CUDA are not guaranteed to be deterministic.
+
 ### Batch Creation
 
 ```text
-Total sequences: 872
+Total sequences: 874
 Batch size: 32
 
 Batch 0: sequences at shuffled indices [0-31]   → 32 sequences
 Batch 1: sequences at shuffled indices [32-63]  → 32 sequences
 ...
-Batch 27: sequences at shuffled indices [864-871] → 8 sequences (remainder)
+Batch 27: sequences at shuffled indices [864-873] → 10 sequences (remainder)
 
-Total batches: ceil(872 / 32) = 28 batches
+Total batches: ceil(874 / 32) = 28 batches
 ```
 
 ### Tensor Shapes
@@ -463,7 +475,7 @@ Each position outputs 259 scores (one per possible token)
 
 ## Phase 6: Loss Calculation
 
-**Code**: `LanguageModel.cs` (`Train`)
+**Code**: `LanguageModel.cs` (`TrainStep`, called by `Train` for each batch)
 
 ### Reshape for Cross-Entropy
 
@@ -498,7 +510,7 @@ Lower loss = higher probability assigned to correct answer = better!
 
 ## Phase 7: Backward Pass
 
-**Code**: `LanguageModel.cs` (`Train`)
+**Code**: `LanguageModel.cs` (`TrainStep`, called by `Train` for each batch)
 
 ```csharp
 loss.backward();
@@ -524,7 +536,7 @@ The forward pass must store intermediate values (activations) for the backward p
 
 ## Phase 8: Weight Update
 
-**Code**: `LanguageModel.cs` (`Train`)
+**Code**: `LanguageModel.cs` (`TrainStep`, called by `Train` for each batch)
 
 ```csharp
 optimizer.step();
@@ -582,9 +594,11 @@ For each epoch (1 to 10):
 
             optimizer.step()               # Update weights
 
-            print(f"Batch loss: {loss}")
+            # The progress line refreshes every --progress-interval-ms (1 s by default)
 
-    print(f"Epoch {epoch} complete")
+        print(f"File average loss: {file_loss}")
+
+    print(f"Epoch {epoch} average loss: {epoch_loss}")
     safety_governor.complete_epoch()   # Garbage collection, then cool down (not after the last epoch)
 
 Save model to disk
@@ -617,6 +631,8 @@ File: "The cat sat."  (12 characters = 12 bytes)
 Context size: 4 (tiny for illustration)
 Batch size: 2
 ```
+
+For readability this example leaves out the BOS and EOS tokens that wrap each file during real training; with them the file is 14 tokens and yields 10 sequences.
 
 ### Tokenization
 

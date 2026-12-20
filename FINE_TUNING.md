@@ -152,17 +152,19 @@ int batchSize = args.GetInt("--batch", 1) ?? 16;                           // vs
 
 ### The Learning Rate Effect
 
+Shown as a plain gradient step (`weight - learning rate × gradient`). Prima actually uses AdamW, whose steps are roughly the learning rate in size whatever the gradient, but the 10× difference works the same way.
+
 ```text
 Learning Rate = 0.001 (training):
   Before: weights = [0.5, -0.3, 0.8, ...]
   Gradient: [0.1, -0.2, 0.05, ...]
-  After:  weights = [0.4999, -0.2998, 0.7999, ...]
+  After:  weights = [0.4999, -0.2998, 0.79995, ...]
   Change: Large jumps, fast learning, potential instability
 
 Learning Rate = 0.0001 (fine-tuning):
   Before: weights = [0.5, -0.3, 0.8, ...]
   Gradient: [0.1, -0.2, 0.05, ...]
-  After:  weights = [0.49999, -0.29998, 0.79999, ...]
+  After:  weights = [0.49999, -0.29998, 0.799995, ...]
   Change: Tiny nudges, preserve knowledge, stable
 ```
 
@@ -199,7 +201,7 @@ The metadata file contains (abridged; the full `Configuration` also holds tokeni
   "Version": "1.1",
   "Architecture": "Transformer",
   "TokenizerType": 0,
-  "Tokenizer": { "Characters": null, "Vocabulary": null, "Merges": null }
+  "Tokenizer": { "Characters": null, "Vocabulary": null, "Merges": null, "MergePairs": null, "CharacterList": null }
 }
 ```
 
@@ -270,9 +272,13 @@ The fine-tuning data should be:
 
 ### JSONL with Metadata and Features
 
-If you fine-tune from JSONL, each record can include `metadata`, `features`,
-and `annotations` alongside `text`. Prima injects these as tagged lines
-before the text, for example:
+If you fine-tune from JSONL (`--jsonl`), each record can include `metadata`,
+`features` and `annotations` alongside `text`. Prima injects them as tagged
+lines before the text: metadata (plus the record's `id` and `source`) by
+default, features only with `--jsonl-features`, and annotations only with
+`--jsonl-annotations` (`--jsonl-no-metadata` turns the metadata lines off).
+Only records whose split is `train` are used unless you pass `--jsonl-split`.
+For example:
 
 ```text
 <META:author=Mark Twain>
@@ -477,20 +483,20 @@ All weights reflect general English patterns
 
 **Step 2: Tokenize Shakespeare**
 ```text
-100,000 bytes → 100,000 tokens
-Example: "To be, or not to be" → [87, 114, 35, 101, 104, ...]
+100,000 bytes → 100,002 tokens (one per byte, plus <BOS> and <EOS>)
+Example: "To be, or not to be" → [1, 87, 114, 35, 101, 104, ...]   (1 = <BOS>, then byte + 3)
 ```
 
 **Step 3: Create sequences**
 ```text
-Number of sequences = 100,000 - 128 = 99,872 sequences
+Number of sequences = 100,002 - 128 = 99,874 sequences
 ```
 
 **Step 4: Training loop**
 ```text
-Sequences per epoch: 99,872
-Batches per epoch: ceil(99,872 / 16) = 6,242 batches
-Total batches (5 epochs): 31,210 batches
+Sequences per epoch: 99,874
+Batches per epoch: ceil(99,874 / 16) = 6,243 batches
+Total batches (5 epochs): 31,215 batches
 
 Each batch:
   - Forward pass through 4 transformer blocks

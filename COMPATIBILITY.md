@@ -32,7 +32,7 @@
 
 ² Builds, trains, runs inference and passes the full automated test suite in a native `linux/arm64` Docker container on an Apple silicon Mac; not yet run on physical ARM servers or boards. See [Linux on ARM64](#linux-on-arm64).
 
-In short: **GPU training is NVIDIA CUDA on x64 Linux/Windows, or Apple Metal on Apple silicon Macs; CPU training also runs natively on Windows and Linux on ARM64.** With the default `--device=auto`, Prima picks CUDA, then Metal, then the CPU. Exported ONNX and GGUF models run on far more hardware through ONNX Runtime and llama.cpp; see [Running Exported Models Elsewhere](#running-exported-models-elsewhere).
+In short: **GPU training is NVIDIA CUDA on x64 Linux/Windows, or Apple Metal on Apple silicon Macs; CPU training also runs natively on Windows and Linux on ARM64.** AMD, Intel and Qualcomm GPUs are not used for training (those machines train on the CPU), and Intel Macs are not supported. With the default `--device=auto`, Prima picks CUDA, then Metal, then the CPU. Exported ONNX and GGUF models run on far more hardware through ONNX Runtime and llama.cpp; see [Running Exported Models Elsewhere](#running-exported-models-elsewhere).
 
 ## How Prima Reaches Hardware
 
@@ -80,16 +80,16 @@ Legend:
 - ❌ **Not possible** with current libtorch/TorchSharp
 - — Hardware combination does not exist
 
-| OS / Architecture | CPU | NVIDIA | Apple GPU | AMD GPU | Qualcomm GPU/NPU |
-|---|---|---|---|---|---|
-| **Linux x64** | ✅ | ✅ CUDA 12.8 | — | 🔧 ROCm | — |
-| **Linux ARM64** | ✅² | 🔧 CUDA (GH200, GB200, DGX Spark, Jetson) | — | ❌ | ❌ (CPU ✅²) |
-| **Linux x86 (32-bit)** | ❌ | ❌ | — | ❌ | — |
-| **Windows x64** | ✅ | ✅ CUDA 12.8 | — | ❌ | — |
-| **Windows ARM64** | ✅¹ | — | — | — | ❌ Adreno / Hexagon (CPU ✅¹) |
-| **Windows x86 (32-bit)** | ❌ | ❌ | — | ❌ | — |
-| **macOS ARM64 (Apple silicon)** | ✅ | — | ✅ Metal (MPS) | — | — |
-| **macOS x64 (Intel)** | ❌ | — | — | ❌ | — |
+| OS / Architecture | CPU | NVIDIA | Apple GPU | AMD GPU | Intel GPU | Qualcomm GPU/NPU |
+|---|---|---|---|---|---|---|
+| **Linux x64** | ✅ | ✅ CUDA 12.8 | — | 🔧 ROCm | ❌ | — |
+| **Linux ARM64** | ✅² | 🔧 CUDA (GH200, GB200, DGX Spark, Jetson) | — | ❌ | — | ❌ (CPU ✅²) |
+| **Linux x86 (32-bit)** | ❌ | ❌ | — | ❌ | ❌ | — |
+| **Windows x64** | ✅ | ✅ CUDA 12.8 | — | ❌ | ❌ | — |
+| **Windows ARM64** | ✅¹ | — | — | — | — | ❌ Adreno / Hexagon (CPU ✅¹) |
+| **Windows x86 (32-bit)** | ❌ | ❌ | — | ❌ | ❌ | — |
+| **macOS ARM64 (Apple silicon)** | ✅ | — | ✅ Metal (MPS) | — | — | — |
+| **macOS x64 (Intel)** | ❌ | — | — | ❌ | ❌ | — |
 
 ¹ Builds natively (verified by cross-publishing `win-arm64` from a Mac); not yet run on Windows ARM64 hardware.
 
@@ -151,6 +151,10 @@ Notes:
 - **Linux x64**: PyTorch publishes ROCm builds of libtorch; TorchSharp does not. A custom LibTorchSharp build against ROCm libtorch is feasible. Under ROCm, AMD GPUs appear as `cuda` devices, so Prima's existing CUDA code paths would largely work unchanged (safety telemetry already has an AMD provider; see [Hardware Telemetry](GPU_DETECTION.md#hardware-telemetry)).
 - **Windows**: DirectML support for PyTorch (`torch-directml`) is Python-only, so there is no .NET path today.
 
+### Intel GPUs
+
+Not used for training. PyTorch's Intel GPU backend (XPU) has no TorchSharp or libtorch package for .NET, so Intel Arc and integrated GPUs train on the CPU. Exported models can use them through llama.cpp (Vulkan) or ONNX Runtime (DirectML); see [Running Exported Models Elsewhere](#running-exported-models-elsewhere).
+
 ### 32-bit x86
 
 libtorch is not built for 32-bit platforms, so Prima cannot run on them.
@@ -160,7 +164,7 @@ libtorch is not built for 32-bit platforms, so Prima cannot run on them.
 Items that previously blocked Apple silicon GPUs, Windows ARM64 and Linux ARM64, now done:
 
 1. ~~**Package selection by build host instead of target**~~ **Done:** packages are chosen for the target runtime identifier, `win-arm64` references `libtorch-cpu-win-arm64`, and cross-publishing works. See [Package selection by target platform](#package-selection-by-target-platform).
-2. ~~**CUDA-only device selection**~~ **Done:** `DeviceManager.DevicePreference` has `Auto`, `Cuda`, `Cpu`, `Mps` and `Gpu`; `Auto` prefers CUDA, then Apple Metal, then the CPU, and `Gpu` requires any supported GPU. See [Developer Guide](DEVELOPER_GUIDE.md) for the API.
+2. ~~**CUDA-only device selection**~~ **Done:** `DeviceManager.DevicePreference` has `Auto`, `Cuda`, `Cpu`, `Mps` and `Gpu`; `Auto` prefers CUDA, then Apple Metal, then the CPU, and `Gpu` requires any supported GPU. See [Developer Guide → DeviceManager](DEVELOPER_GUIDE.md#devicemanager-and-gpumonitor) for the API.
 3. ~~**NVIDIA-only GPU telemetry**~~ **Done:** safety uses vendor-neutral telemetry providers (`nvidia-smi`, `amd-smi`/`rocm-smi`, Linux sysfs, macOS thermal pressure, Windows thermal zones); see [Hardware Telemetry](GPU_DETECTION.md#hardware-telemetry).
 4. ~~**Hard-coded CUDA in the UI and CLI**~~ **Done:** `--device` accepts `auto`, `gpu`, `cuda`, `mps` (alias `metal`) and `cpu`; the desktop app offers Auto/GPU/CPU and shows the Apple GPU in the sidebar, GPU monitor and Settings.
 5. ~~**No TorchSharp for Linux ARM64**~~ **Done:** Prima builds TorchSharp from `third_party/TorchSharp` with a `linux-arm64` native layer and takes libtorch from PyTorch's official CPU wheel. See [Linux on ARM64](#linux-on-arm64).
@@ -169,7 +173,7 @@ Items that previously blocked Apple silicon GPUs, Windows ARM64 and Linux ARM64,
 Remaining limitations:
 
 - **Upstream patches.** Linux ARM64 and Metal seeding rely on Prima's patches to TorchSharp ([#1587](https://github.com/dotnet/TorchSharp/pull/1587), [#1588](https://github.com/dotnet/TorchSharp/pull/1588)), which are open upstream.
-- **No GPU on Linux ARM64** yet.
+- **No GPU on Linux ARM64** yet, and **no AMD, Intel or Qualcomm GPU training** on any platform.
 - **Power limits** remain NVIDIA-only.
 - **Windows ARM64** has not yet been run on hardware, and **Linux ARM64** only in Docker on an Apple silicon Mac.
 
@@ -197,7 +201,7 @@ Suggested order, from cheapest and most valuable to most expensive:
 4. ~~**Linux ARM64 CPU**~~: done, through Prima's TorchSharp build (not yet run on physical ARM hardware; upstream: [dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)).
 5. **Linux ARM64 CUDA** (GH200, DGX Spark-class systems): next; needs CUDA libtorch builds for ARM64.
 6. **Linux ROCm (AMD GPUs)**: requires a custom native build; significant ongoing maintenance, so upstream TorchSharp support is preferable.
-7. **Qualcomm and AMD on Windows**: serve these through the export path rather than native training.
+7. **Qualcomm, Intel, and AMD on Windows**: serve these through the export path rather than native training.
 
 ## Verification Details
 
