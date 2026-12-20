@@ -11,6 +11,11 @@ namespace Test.Shared
     {
         internal static List<GgufTensorInfo> ReadTensorInfo(string filePath)
         {
+            return ReadTensorInfo(filePath, out _);
+        }
+
+        internal static List<GgufTensorInfo> ReadTensorInfo(string filePath, out long dataStart)
+        {
             List<GgufTensorInfo> tensors = new List<GgufTensorInfo>();
 
             using FileStream stream = File.OpenRead(filePath);
@@ -50,6 +55,10 @@ namespace Test.Shared
                 });
             }
 
+            Dictionary<string, object> metadata = ReadMetadata(filePath);
+            uint alignment = metadata.TryGetValue("general.alignment", out object? value) ? (uint)value : 32u;
+            long infoEnd = reader.BaseStream.Position;
+            dataStart = (infoEnd + alignment - 1) / alignment * alignment;
             return tensors;
         }
 
@@ -91,7 +100,24 @@ namespace Test.Shared
         private static object ReadGgufMetadataValue(BinaryReader reader)
         {
             GgufConstants.MetadataValueType type = (GgufConstants.MetadataValueType)reader.ReadUInt32();
+            if (type == GgufConstants.MetadataValueType.Array)
+            {
+                GgufConstants.MetadataValueType elementType = (GgufConstants.MetadataValueType)reader.ReadUInt32();
+                ulong count = reader.ReadUInt64();
+                object[] items = new object[count];
+                for (ulong index = 0; index < count; index++)
+                {
+                    items[index] = ReadGgufScalar(reader, elementType);
+                }
 
+                return items;
+            }
+
+            return ReadGgufScalar(reader, type);
+        }
+
+        private static object ReadGgufScalar(BinaryReader reader, GgufConstants.MetadataValueType type)
+        {
             switch (type)
             {
                 case GgufConstants.MetadataValueType.Uint8:
@@ -126,7 +152,23 @@ namespace Test.Shared
         private static void SkipGgufMetadataValue(BinaryReader reader)
         {
             GgufConstants.MetadataValueType type = (GgufConstants.MetadataValueType)reader.ReadUInt32();
+            if (type == GgufConstants.MetadataValueType.Array)
+            {
+                GgufConstants.MetadataValueType elementType = (GgufConstants.MetadataValueType)reader.ReadUInt32();
+                ulong count = reader.ReadUInt64();
+                for (ulong index = 0; index < count; index++)
+                {
+                    SkipGgufScalar(reader, elementType);
+                }
 
+                return;
+            }
+
+            SkipGgufScalar(reader, type);
+        }
+
+        private static void SkipGgufScalar(BinaryReader reader, GgufConstants.MetadataValueType type)
+        {
             switch (type)
             {
                 case GgufConstants.MetadataValueType.Uint8:

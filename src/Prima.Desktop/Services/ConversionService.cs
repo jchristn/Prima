@@ -105,7 +105,7 @@ public class ConversionService : IConversionService
                             break;
 
                         case ConversionFormat.ONNX:
-                            var opsetVersion = config.OnnxOpsetVersion ?? 14;
+                            var opsetVersion = config.OnnxOpsetVersion ?? OnnxExporter.DefaultOpsetVersion;
                             ProgressUpdated?.Invoke(0.5f, $"Exporting to ONNX (opset {opsetVersion})...");
                             model.ExportToOnnx(config.OutputPath, opsetVersion);
                             break;
@@ -163,7 +163,7 @@ public class ConversionService : IConversionService
                     }
                     else if (config.TargetFormat == ConversionFormat.ONNX)
                     {
-                        var opsetVersion = config.OnnxOpsetVersion ?? 14;
+                        var opsetVersion = config.OnnxOpsetVersion ?? OnnxExporter.DefaultOpsetVersion;
                         model.ExportToOnnx(config.OutputPath, opsetVersion);
                     }
                 }

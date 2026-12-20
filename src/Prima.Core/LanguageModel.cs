@@ -667,10 +667,11 @@ namespace Prima.Core
         }
 
         /// <summary>
-        /// Exports the model to GGUF format for use with llama.cpp and compatible inference engines.
+        /// Exports the model to GGUF (llama.cpp "gpt2" architecture) for use with llama.cpp and compatible inference engines.
         /// </summary>
         /// <param name="outputPath">The path for the output .gguf file.</param>
-        /// <param name="quantization">The quantization type (default: F16).</param>
+        /// <param name="quantization">The storage type for weight matrices: F32, F16 (default), Q8_0 or Q4_0.</param>
+        /// <exception cref="NotSupportedException">The model uses a tokenizer llama.cpp cannot reproduce (the word tokenizer).</exception>
         public void ExportToGguf(string outputPath, Export.GgufConstants.GgmlType quantization = Export.GgufConstants.GgmlType.F16)
         {
             if (_model == null)
@@ -678,23 +679,23 @@ namespace Prima.Core
                 throw new InvalidOperationException("Model has not been initialized. Call Initialize() or Train() first.");
             }
 
-            var exporter = new Export.GgufExporter(_model, _configuration, quantization);
+            var exporter = new Export.GgufExporter(_model, _configuration, quantization, _tokenizer);
             exporter.Export(outputPath);
         }
 
         /// <summary>
-        /// Exports the model to ONNX format.
+        /// Exports the model to a standard ONNX model (input_ids int64 [batch, sequence] to logits float32 [batch, sequence, vocabulary]).
         /// </summary>
         /// <param name="outputPath">The path for the output .onnx file.</param>
-        /// <param name="opsetVersion">The ONNX opset version (default: 14).</param>
-        public void ExportToOnnx(string outputPath, int opsetVersion = 14)
+        /// <param name="opsetVersion">The ONNX opset version, 13 to 21 (default: 17).</param>
+        public void ExportToOnnx(string outputPath, int opsetVersion = Export.OnnxExporter.DefaultOpsetVersion)
         {
             if (_model == null)
             {
                 throw new InvalidOperationException("Model has not been initialized. Call Initialize() or Train() first.");
             }
 
-            var exporter = new Export.OnnxExporter(_model, _configuration);
+            var exporter = new Export.OnnxExporter(_model, _configuration, _tokenizer);
             exporter.Export(outputPath, opsetVersion);
         }
 

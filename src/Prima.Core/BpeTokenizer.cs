@@ -344,5 +344,15 @@ namespace Prima.Core
                 .Select(m => $"{m.Item1} {m.Item2}")
                 .ToList();
         }
+
+        /// <summary>
+        /// Gets the merge rules in priority order as (left, right) pairs.
+        /// Unlike <see cref="GetMergesList"/>, this is unambiguous when tokens contain spaces.
+        /// </summary>
+        /// <returns>The ordered merge rules.</returns>
+        public IReadOnlyList<(string Left, string Right)> GetMerges()
+        {
+            return _merges.AsReadOnly();
+        }
     }
 }

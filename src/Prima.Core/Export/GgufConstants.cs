@@ -17,6 +17,26 @@ namespace Prima.Core.Export
         public const uint Version = 3;
 
         /// <summary>
+        /// Number of values per Q8_0 block.
+        /// </summary>
+        public const int QK8_0 = 32;
+
+        /// <summary>
+        /// Bytes per Q8_0 block: an fp16 scale followed by 32 int8 values.
+        /// </summary>
+        public const int BlockQ8_0Bytes = 2 + QK8_0;
+
+        /// <summary>
+        /// Number of values per Q4_0 block.
+        /// </summary>
+        public const int QK4_0 = 32;
+
+        /// <summary>
+        /// Bytes per Q4_0 block: an fp16 scale followed by 16 bytes of packed 4-bit values.
+        /// </summary>
+        public const int BlockQ4_0Bytes = 2 + QK4_0 / 2;
+
+        /// <summary>
         /// GGML data types for tensor storage.
         /// </summary>
         public enum GgmlType : uint
@@ -73,8 +93,8 @@ namespace Prima.Core.Export
             {
                 GgmlType.F32 => 4.0f,
                 GgmlType.F16 => 2.0f,
-                GgmlType.Q8_0 => 36.0f / 32.0f, // 36 bytes per 32 elements
-                GgmlType.Q4_0 => 18.0f / 32.0f, // 18 bytes per 32 elements
+                GgmlType.Q8_0 => BlockQ8_0Bytes / (float)QK8_0, // fp16 scale + 32 x int8 = 34 bytes per 32 elements
+                GgmlType.Q4_0 => BlockQ4_0Bytes / (float)QK4_0, // fp16 scale + 32 x 4-bit = 18 bytes per 32 elements
                 GgmlType.Q4_1 => 20.0f / 32.0f,
                 GgmlType.Q5_0 => 22.0f / 32.0f,
                 GgmlType.Q5_1 => 24.0f / 32.0f,

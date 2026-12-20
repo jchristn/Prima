@@ -25,7 +25,7 @@ Prima is a from-scratch GPT-style transformer written in C# on [TorchSharp](http
 - **Fine-tune** an existing model on a smaller, focused dataset to teach it a style or task.
 - **Generate** text from a prompt in the desktop chat screen or with one command.
 - **Choose a tokenizer**: byte (default, works for any language), character, word or BPE.
-- **Export** to GGUF (F32, F16, Q8_0, Q4_0) or Prima's ONNX container *(experimental; see [Exporting Models](MODEL_EXPORT.md))*.
+- **Export** to GGUF (F32, F16, Q8_0, Q4_0) for llama.cpp or to standard ONNX for ONNX Runtime, both verified against those runtimes *(see [Exporting Models](MODEL_EXPORT.md))*.
 - **Use your NVIDIA GPU** automatically, with temperature monitoring and pre-flight safety checks, or run anywhere on the CPU.
 
 ## Platform Support

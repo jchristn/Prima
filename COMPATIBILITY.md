@@ -28,7 +28,7 @@
 | macOS on Intel | ❌ | ❌ (dropped by TorchSharp 0.105) |
 | Any 32-bit x86 | ❌ | ❌ |
 
-In short: **today, GPU training is NVIDIA CUDA on x64 Linux/Windows only.** Apple silicon Macs train on the CPU; Metal has been verified to work with Prima's model and is the first item on the [roadmap](#roadmap). Exported models are meant to reach far more hardware, but the exporters still have gaps; see [Running Exported Models Elsewhere](#running-exported-models-elsewhere).
+In short: **today, GPU training is NVIDIA CUDA on x64 Linux/Windows only.** Apple silicon Macs train on the CPU; Metal has been verified to work with Prima's model and is the first item on the [roadmap](#roadmap). Exported ONNX and GGUF models run on far more hardware through ONNX Runtime and llama.cpp; see [Running Exported Models Elsewhere](#running-exported-models-elsewhere).
 
 ## How Prima Reaches Hardware
 
@@ -125,10 +125,10 @@ Training and Prima's native inference are limited to the matrix above. Third-par
 | llama.cpp (GGUF) | CPU on x64 and ARM64 (Linux, Windows, macOS), CUDA, Metal, AMD ROCm/HIP, Vulkan (AMD, Intel, Qualcomm, NVIDIA), OpenCL (Qualcomm Adreno) |
 | ONNX Runtime (ONNX) | CPU on x64 and ARM64, CUDA, DirectML (any DirectX 12 GPU on Windows: AMD, Intel, Qualcomm, NVIDIA), CoreML (Apple), QNN (Qualcomm Hexagon NPU) |
 
-> [!WARNING]
-> **Prima's exports cannot use these runtimes yet.** The "ONNX" exporter writes a Prima-specific container rather than an ONNX model, and the GGUF output has known incompatibilities with llama.cpp (Q8_0 block layout, no vocabulary, separate Q/K/V tensors). Details: [Exporting Models → Compatibility and Known Gaps](MODEL_EXPORT.md#compatibility-and-known-gaps).
+> [!NOTE]
+> **Prima's exports load in these runtimes.** ONNX exports are standard ONNX models (verified in ONNX Runtime with all tokenizers), and GGUF exports use llama.cpp's `gpt2` architecture with an embedded vocabulary (verified in llama.cpp for the byte, character and BPE tokenizers; word-tokenizer models can't be exported to GGUF). Only the CPU backends were exercised in that verification. Remaining differences and limits: [Exporting Models → Known Limitations](MODEL_EXPORT.md#known-limitations).
 
-The goal, once those gaps are closed: **train on CUDA (x64 Linux/Windows), or Metal (Apple silicon) once supported, then deploy the exported model almost anywhere**, including Windows on ARM, Linux on ARM, and AMD GPUs.
+So you can **train on CUDA (x64 Linux/Windows), or Metal (Apple silicon) once supported, then deploy the exported model almost anywhere**, including Windows on ARM, Linux on ARM, and AMD GPUs.
 
 ## Roadmap
 

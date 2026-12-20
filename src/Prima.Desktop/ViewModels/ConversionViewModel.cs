@@ -30,7 +30,6 @@ public partial class ConversionQueueItem : ObservableObject
     [ObservableProperty] private string _targetFormat = string.Empty;
     [ObservableProperty] private string? _quantization;
     [ObservableProperty] private int? _onnxOpset;
-    [ObservableProperty] private string? _onnxOptimization;
     [ObservableProperty] private bool _addToLibrary = true;
     [ObservableProperty] private string _status = "Pending";
     [ObservableProperty] private float _progress;
@@ -108,8 +107,7 @@ public partial class ConversionViewModel : WorkspaceViewModel
     [ObservableProperty] private string _targetFormat = "GGUF";
     [ObservableProperty] private string? _targetPath;
     [ObservableProperty] private string _quantization = "Q4_0";
-    [ObservableProperty] private int _onnxOpset = 14;
-    [ObservableProperty] private string _onnxOptimization = "Basic";
+    [ObservableProperty] private int _onnxOpset = Prima.Core.Export.OnnxExporter.DefaultOpsetVersion;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EstimatedOutputSizeDisplay))]
     private long _estimatedOutputSize;
@@ -144,7 +142,6 @@ public partial class ConversionViewModel : WorkspaceViewModel
     public ObservableCollection<string> SourceFormats { get; } = new() { "PrimaBinary", "GGUF", "ONNX" };
     public ObservableCollection<string> TargetFormats { get; } = new() { "PrimaBinary", "GGUF", "ONNX" };
     public ObservableCollection<string> Quantizations { get; } = new() { "F32", "F16", "Q8_0", "Q4_0" };
-    public ObservableCollection<string> OnnxOptimizations { get; } = new() { "None", "Basic", "Extended", "All" };
     public ObservableCollection<ConversionQueueItem> ConversionQueue { get; } = new();
     public ObservableCollection<ConversionJob> ConversionHistory { get; } = new();
     public ObservableCollection<ModelEntry> FilteredModels { get; } = new();
@@ -342,7 +339,6 @@ public partial class ConversionViewModel : WorkspaceViewModel
             TargetFormat: Enum.Parse<ConversionFormat>(TargetFormat),
             GgufQuantization: TargetFormat == "GGUF" ? Enum.Parse<GgufQuantization>(Quantization) : null,
             OnnxOpsetVersion: TargetFormat == "ONNX" ? OnnxOpset : null,
-            OnnxOptimization: TargetFormat == "ONNX" ? Enum.Parse<OnnxOptimizationLevel>(OnnxOptimization) : null,
             AddToLibrary: AddToLibrary
         );
 
@@ -570,7 +566,6 @@ public partial class ConversionViewModel : WorkspaceViewModel
             TargetFormat = TargetFormat,
             Quantization = TargetFormat == "GGUF" ? Quantization : null,
             OnnxOpset = TargetFormat == "ONNX" ? OnnxOpset : null,
-            OnnxOptimization = TargetFormat == "ONNX" ? OnnxOptimization : null,
             AddToLibrary = AddToLibrary,
             EstimatedTimeSeconds = estimatedTime,
             StatusMessage = $"Waiting... (est. {FormatTime(estimatedTime)})"
@@ -618,7 +613,6 @@ public partial class ConversionViewModel : WorkspaceViewModel
                     TargetFormat: Enum.Parse<ConversionFormat>(item.TargetFormat),
                     GgufQuantization: item.Quantization != null ? Enum.Parse<GgufQuantization>(item.Quantization) : null,
                     OnnxOpsetVersion: item.OnnxOpset,
-                    OnnxOptimization: item.OnnxOptimization != null ? Enum.Parse<OnnxOptimizationLevel>(item.OnnxOptimization) : null,
                     AddToLibrary: item.AddToLibrary
                 );
 

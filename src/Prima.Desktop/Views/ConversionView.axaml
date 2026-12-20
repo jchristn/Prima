@@ -104,12 +104,12 @@
                         <StackPanel Classes="Field">
                             <StackPanel Classes="LabelRow">
                                 <TextBlock Text="ONNX opset" Classes="FieldLabel" />
-                                <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="The ONNX operator-set version. Newer opsets support more features but need a newer ONNX Runtime. Leave the default unless your runtime requires a specific version." />
+                                <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="The ONNX operator-set version (13 to 21). The default, 17, uses the native LayerNormalization operator and runs on ONNX Runtime 1.13 or newer; pick 13 to 16 only for older runtimes." />
                             </StackPanel>
-                            <NumericUpDown Value="{Binding OnnxOpset}" Minimum="11" Maximum="18" AutomationProperties.Name="ONNX opset" />
+                            <NumericUpDown Value="{Binding OnnxOpset}" Minimum="13" Maximum="21" AutomationProperties.Name="ONNX opset" />
                         </StackPanel>
                         <TextBlock Grid.Column="1" Classes="Helper" VerticalAlignment="Center" Margin="0,22,0,0"
-                                   Text="Keep the default unless your runtime needs a specific version." />
+                                   Text="Keep the default (17) unless your runtime needs a specific version. The file loads in ONNX Runtime: input_ids in, logits out." />
                     </Grid>
 
                     <Border Classes="Banner" IsVisible="{Binding SourcePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
