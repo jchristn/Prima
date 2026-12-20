@@ -89,7 +89,7 @@ Running a tool with no arguments prints a short usage summary and exits with cod
 | `1` | Run failed | Training, loading or generation error |
 | `2` | Usage error | Unknown option, missing argument, bad value, `--embedding` not divisible by `--heads` |
 | `3` | Input not found | Model file, its `.json` metadata, or the data directory (or no `*.txt` / `*.jsonl` files in it) |
-| `4` | Device unavailable | `--device=gpu` with no usable GPU |
+| `4` | Device unavailable | `--device=gpu` with no usable GPU, or `--device=cuda` / `--device=mps` when that backend isn't available. The hint names what to use instead (for example, asking for `cuda` on an Apple silicon Mac suggests `--device=mps`) |
 | `5` | Refused by a safety check | `--safety-mode=unrestricted` without `--i-accept-the-risk`; batch, context or memory limits (see [Hardware Safety](GPU_DETECTION.md#what-is-enforced)) |
 | `75` | Stopped by the safety governor | The device reached the shutdown temperature, or stayed too hot for 10 minutes while paused. Training and fine-tuning save a checkpoint and the partial model first; inference keeps the text generated so far |
 | `130` | Cancelled with Ctrl-C | Training and fine-tuning save the partial model first |
@@ -145,6 +145,9 @@ Prima.Training MyGPT ./data ./models/mygpt.bin --layers 6 --embedding-dim 256 --
 
 # Gentle on a consumer GPU
 Prima.Training MyGPT ./data ./models/mygpt.bin --safety-mode=conservative --eco-mode
+
+# Require the Apple GPU (Metal) on an Apple silicon Mac; exits with code 4 if it isn't available
+Prima.Training MyGPT ./data ./models/mygpt.bin --device=mps
 
 # Train on JSONL records, including feature tags
 Prima.Training MyGPT ./sample/JSONL ./models/mygpt.bin --jsonl --jsonl-features
@@ -274,7 +277,7 @@ Accepted by all three tools. See [GPUs and Hardware Safety](GPU_DETECTION.md#cho
 
 | Option | Default | Description |
 |---|---|---|
-| `--device=<type>` | `auto` | `auto` uses a GPU when one is usable, else the CPU; `gpu` (alias `cuda`) requires a GPU and exits with code 4 if there isn't one; `cpu` |
+| `--device=<type>` | `auto` | `auto` uses a GPU when one is usable (NVIDIA CUDA, then Apple Metal), else the CPU; `gpu` requires any supported GPU; `cuda` requires an NVIDIA GPU; `mps` (alias `metal`) requires Apple Metal on an Apple silicon Mac; `cpu` always uses the CPU. `gpu`, `cuda` and `mps` exit with code 4 if that device isn't usable |
 | `--device-info` | | Show detected hardware and the device the tool would use, then exit |
 
 ### Safety Options
@@ -349,6 +352,8 @@ model=$(Prima.Training MyGPT ./data ./models/mygpt.bin --quiet --device=cpu)
 Prima.Inference "$model" "Once upon a time" --quiet --temp 0.8 > sample.txt
 ```
 
+`--device=gpu` accepts any supported GPU (NVIDIA CUDA or Apple Metal), so the same script works on a Windows or Linux NVIDIA machine and on an Apple silicon Mac.
+
 ```bash
 Prima.Training MyGPT ./data ./models/mygpt.bin --device=gpu
 case $? in
@@ -421,10 +426,10 @@ prima> prompt Once upon a time
 | `genfinetune` | Write sample fine-tuning text files to a folder |
 | `tokenize` | Show how text is split into tokens |
 | `vocab` | Show tokenizer vocabulary details |
-| `device` | Choose auto, GPU or CPU |
+| `device` | Choose a device: 1 Auto (NVIDIA CUDA, then Apple Metal, else the CPU), 2 GPU (any supported GPU), 3 CPU |
 | `deviceinfo` | Show hardware detection details |
 
-Configuration keys for `config <key>=<value>`: `name`, `epochs`, `context`, `embedding`, `heads`, `layers`, `ff-dim`, `batch`, `learning-rate`, `dropout`, `tokenizer` (`byte`, `character`, `word`, `bpe`), `device` (`auto`, `gpu` or `cuda`, `cpu`).
+Configuration keys for `config <key>=<value>`: `name`, `epochs`, `context`, `embedding`, `heads`, `layers`, `ff-dim`, `batch`, `learning-rate`, `dropout`, `tokenizer` (`byte`, `character`, `word`, `bpe`), `device` (`auto`, `gpu` (any GPU), `cuda`, `mps` (alias `metal`), `cpu`), the same choices as the CLIs' `--device`.
 
 ---
 

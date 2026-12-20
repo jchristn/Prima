@@ -275,13 +275,13 @@ namespace Test
                 else Invalid("tokenizer", "one of Byte, Character, Word, Bpe");
                 break;
             case "device":
-                if (value.Equals("gpu", StringComparison.OrdinalIgnoreCase)) value = "Cuda";
+                if (value.Equals("metal", StringComparison.OrdinalIgnoreCase)) value = "Mps";
                 if (Enum.TryParse<DeviceManager.DevicePreference>(value, true, out var devPref))
                 {
                     _configuration.DevicePreference = devPref;
                     Set("Device preference", DevicePreferenceLabel(devPref));
                 }
-                else Invalid("device", "one of Auto, GPU (or Cuda), Cpu");
+                else Invalid("device", "one of Auto, Gpu (any GPU), Cuda, Mps (or Metal), Cpu");
                 break;
             default:
                 Ui.Error(

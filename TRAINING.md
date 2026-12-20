@@ -68,7 +68,7 @@ You repeat this entire process multiple times (default: 10 epochs).
 
 ### 4. CPU vs GPU
 
-Without a GPU, all these operations run on your CPU, which is orders of magnitude slower for matrix operations.
+Without a GPU, all these operations run on your CPU, which is much slower for matrix operations. Prima uses an NVIDIA GPU (CUDA) or an Apple silicon Mac's GPU (Metal) automatically when one is available; see [GPUs and Hardware Safety](GPU_DETECTION.md).
 
 ---
 

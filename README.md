@@ -26,7 +26,7 @@ Prima is a from-scratch GPT-style transformer written in C# on [TorchSharp](http
 - **Generate** text from a prompt in the desktop chat screen or with one command.
 - **Choose a tokenizer**: byte (default, works for any language), character, word or BPE.
 - **Export** to GGUF (F32, F16, Q8_0, Q4_0) for llama.cpp or to standard ONNX for ONNX Runtime, both verified against those runtimes *(see [Exporting Models](MODEL_EXPORT.md))*.
-- **Use your NVIDIA GPU** automatically, or run anywhere on the CPU.
+- **Use your GPU** automatically (NVIDIA CUDA, or Apple Metal on Apple silicon Macs), or run anywhere on the CPU.
 - **Hardware safety that acts:** training, fine-tuning and generation throttle, pause, checkpoint and stop when the GPU or CPU runs hot (or, on macOS, when the OS reports thermal pressure), with periodic checkpoints, epoch cool-downs, thermal logs, power limits and generation rate limits/timeouts.
 
 ## Platform Support
@@ -35,12 +35,13 @@ Prima is a from-scratch GPT-style transformer written in C# on [TorchSharp](http
 |---|---|---|
 | Windows x64 | ✅ | ✅ NVIDIA CUDA |
 | Linux x64 | ✅ | ✅ NVIDIA CUDA |
-| macOS on Apple silicon | ✅ CPU | ❌ not yet (Metal is on the [roadmap](COMPATIBILITY.md#roadmap)) |
-| Windows on ARM, Linux on ARM, Intel Macs | ❌ not today | — |
+| macOS on Apple silicon | ✅ | ✅ Apple Metal |
+| Windows on ARM64 | ✅ CPU (native ARM64 build; not yet run on hardware) | — |
+| Linux on ARM, Intel Macs | ❌ not today | — |
 
 AMD, Intel and Qualcomm GPUs are not used. The full OS × CPU × GPU matrix, and what it would take to support more, is in **[COMPATIBILITY.md](COMPATIBILITY.md)**.
 
-**Requirements:** the [.NET 10 SDK](https://dotnet.microsoft.com/download) (projects target `net8.0` and `net10.0`). For GPU training, an NVIDIA GPU with a recent driver on x64 Windows or Linux.
+**Requirements:** the [.NET 10 SDK](https://dotnet.microsoft.com/download) (projects target `net8.0` and `net10.0`). For GPU training, an NVIDIA GPU with a recent driver on x64 Windows or Linux, or an Apple silicon Mac.
 
 ## Quick Start
 
@@ -101,7 +102,7 @@ Training ends with a summary and the commands to try next:
   Sample     "The were learreright, readack to you custry-tory pows "
 ```
 
-A one-epoch tiny model writes word-like fragments. Drop `--device=cpu` to use your GPU, raise `--epochs`, `--layers` and `--embedding`, and give it more text to get real sentences. Every option is in the **[Command-Line Reference](CLI.md)**, and each tool explains itself with `--help`.
+A one-epoch tiny model writes word-like fragments. Drop `--device=cpu` to use your GPU (NVIDIA or Apple silicon), raise `--epochs`, `--layers` and `--embedding`, and give it more text to get real sentences. Every option is in the **[Command-Line Reference](CLI.md)**, and each tool explains itself with `--help`.
 
 > [!TIP]
 > Not sure what your machine will use? Run `dotnet run --project src/Prima.Training -f net10.0 -- --device-info`.

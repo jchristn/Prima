@@ -23,7 +23,7 @@ CLI errors go to stderr as `error: …` followed by `hint: …`, and the exit co
 |---|---|---|
 | `2` | Usage | The `hint:` line usually has the corrected option ("Did you mean …?"). Run the tool with `--help`. |
 | `3` | Input not found | The path, and that `name.json` sits next to `name.bin`. Data folders need `*.txt` files directly inside them (or `*.jsonl` with `--jsonl`). |
-| `4` | Device unavailable | You asked for `--device=gpu`; see [GPU Not Detected](#gpu-not-detected), or use `--device=auto`. |
+| `4` | Device unavailable | You asked for `--device=gpu`, `cuda` or `mps` and that device isn't usable; the `hint:` line names the right choice for this machine. See [GPU Not Detected](#gpu-not-detected), or use `--device=auto`. |
 | `5` | Safety check | Lower `--batch` / `--context`, or pass the `--allow-*` override named in the message. |
 | `75` | Safety stop | The device reached the shutdown temperature (or stayed too hot while paused). See [Training Slows Down, Pauses or Stops for Safety](#training-slows-down-pauses-or-stops-for-safety). |
 | `1` | Run failed | Rerun with `PRIMA_DEBUG=1` for the full stack trace. |
@@ -44,17 +44,22 @@ The full table is in the [Command-Line Reference](CLI.md#output-errors-and-exit-
 
 **Intel Mac.** Not supported; TorchSharp no longer ships Intel macOS binaries. See [COMPATIBILITY.md](COMPATIBILITY.md#macos-on-intel).
 
+**Windows on ARM (Snapdragon X and similar).** Prima builds natively for ARM64 and trains on the ARM64 CPU; there is no GPU training on these machines. Building on the device with an ARM64 .NET SDK selects the right package automatically, or publish from another machine with `-r win-arm64`. This build has not yet been run on Windows ARM64 hardware, so please report problems. See [COMPATIBILITY.md](COMPATIBILITY.md#windows-on-arm64-snapdragon-x-and-similar).
+
+**Build warning `PRIMA001` ("ships no native backend").** You are building for a platform TorchSharp has no native libraries for (for example Linux on ARM64, an Intel Mac, or 32-bit). The build succeeds but cannot train or run models. Supported targets are `win-x64`, `linux-x64`, `osx-arm64` and `win-arm64`; see [Package selection by target platform](COMPATIBILITY.md#package-selection-by-target-platform).
+
 ## GPU Not Detected
 
 - Run `--device-info` to see what Prima found and why it chose the CPU.
-- **On a Mac, this is expected.** GPU acceleration is not yet supported on macOS; Prima runs on the CPU. See [COMPATIBILITY.md](COMPATIBILITY.md#macos-on-apple-silicon-metal).
-- **AMD, Intel or Qualcomm GPUs** are not used. Only NVIDIA CUDA on x64 Linux/Windows is supported.
+- **Apple silicon Macs use the GPU (Metal) automatically.** `--device-info` should show `Apple GPU (Metal)`. If it shows the CPU, check that `FORCE_CPU` is not set and try `--device=mps` for the exact reason. Intel Macs are not supported at all. See [Apple Metal on Apple Silicon](GPU_DETECTION.md#apple-metal-on-apple-silicon).
+- **`--device=cuda` on a Mac** fails with exit code 4; use `--device=mps`, `--device=gpu` (any GPU) or `--device=auto`.
+- **AMD, Intel or Qualcomm GPUs** are not used. Only NVIDIA CUDA on x64 Linux/Windows and Apple Metal on Apple silicon are supported.
 - **NVIDIA on Linux/Windows:**
   - Verify the NVIDIA driver is installed and recent (R570+), and that `nvidia-smi` runs.
-  - On Windows, make sure the `TorchSharp-cuda-windows` package restored; on Linux, `TorchSharp-cuda-linux`. These are chosen by the OS that **builds** the project, so build on the target OS.
+  - On Windows, make sure the `TorchSharp-cuda-windows` package restored; on Linux, `TorchSharp-cuda-linux`. These are chosen for the target platform: the build machine's own unless you publish with `-r <rid>`. If you build on one OS and run on another, publish with `-r win-x64` or `-r linux-x64` (see [Package selection](COMPATIBILITY.md#package-selection-by-target-platform)).
   - Check that the GPU has at least 512 MB of memory (`MinimumGpuMemoryMb`), or Auto falls back to the CPU.
   - Check that `FORCE_CPU` is not set, and that the desktop **Always use the CPU** setting is off.
-  - Try `--device=gpu` to force the GPU; it reports the exact reason if it can't (exit code 4).
+  - Try `--device=cuda` to force the NVIDIA GPU; it reports the exact reason if it can't (exit code 4).
 
 More background: [GPUs and Hardware Safety](GPU_DETECTION.md).
 
@@ -98,7 +103,7 @@ The safety governor prints what it does in the run log (`! Throttling: GPU 86°C
 - **A safety stop (exit code 75)** saves a checkpoint (`<output>-checkpoints/...-safety-stop/`, path printed) and the partial model. Once the machine has cooled, continue with `Prima.FineTuning <checkpoint>/model.bin <data> <output>`.
 - **"setting the GPU power limit needs administrator rights"** — `--power-limit-watts` and eco mode's power cap use `nvidia-smi -pl`, which needs root/administrator. Training continues on the temperature limits alone.
 - **"Telemetry none" in the Safety block** — no sensor was readable (common in containers and on some Windows desktops), so temperature limits cannot trigger. Checkpoints, cool-downs and generation limits still work. Run `--device-info` to see each provider.
-- **On a Mac** there is no temperature reading without root; Prima uses macOS thermal pressure (`fair` warns, `serious` throttles, `critical` pauses).
+- **On a Mac** (CPU or Apple Metal) there is no temperature reading without root; Prima uses macOS thermal pressure (`fair` warns, `serious` throttles, `critical` pauses).
 - **Each epoch waits before the next** — that is the epoch cool-down (30 s balanced); it ends early when the device is cool, but runs in full when there is no telemetry. Set `--epoch-cooldown-seconds=0` to skip it.
 - **To rehearse** these without heating anything, set `PRIMA_FAKE_TELEMETRY` (see [Trying It Without Overheating Anything](GPU_DETECTION.md#trying-it-without-overheating-anything)).
 
@@ -116,7 +121,7 @@ More in the [desktop app guide](src/Prima.Desktop/README.md).
 
 ## Performance Tips
 
-1. **Use a GPU where possible.** Prima detects CUDA automatically; verify with `--device-info`.
+1. **Use a GPU where possible.** Prima detects NVIDIA CUDA and Apple Metal automatically; verify with `--device-info`.
 2. **Force the CPU** with `--device=cpu` if the GPU misbehaves, or for quick tests.
 3. **Batch size:** larger batches train faster but use more memory.
 4. **Context size:** smaller context uses less memory and trains faster.

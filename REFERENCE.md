@@ -84,7 +84,7 @@ Think of it like reading through a tiny window that only shows 128 characters. T
 | Slower training | Less coherent long text |
 | Better for complex tasks | Good for simple patterns |
 
-On a GPU, Prima warns above 512 and requires `--allow-large-context` above 1024 (see [Hardware Safety](GPU_DETECTION.md#what-is-enforced)).
+On an NVIDIA GPU with monitoring available, Prima warns above 512 and requires `--allow-large-context` above 1024 (see [Hardware Safety](GPU_DETECTION.md#what-is-enforced)).
 
 ---
 

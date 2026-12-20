@@ -1,6 +1,6 @@
 # GPUs and Hardware Safety
 
-**What this covers:** how Prima picks between the GPU and the CPU, how to get NVIDIA CUDA working, how hardware telemetry works on each platform, and exactly what the hardware-safety governor does.
+**What this covers:** how Prima picks between the GPU and the CPU, how to get NVIDIA CUDA working, how Apple Metal works on Apple silicon Macs, how hardware telemetry works on each platform, and exactly what the hardware-safety governor does.
 **Who it's for:** anyone training on a GPU, or wondering why Prima is running on the CPU.
 
 ## Contents
@@ -9,6 +9,7 @@
 - [Choosing a Device](#choosing-a-device)
 - [Checking What Prima Detected](#checking-what-prima-detected)
 - [Getting NVIDIA CUDA Working](#getting-nvidia-cuda-working)
+- [Apple Metal on Apple Silicon](#apple-metal-on-apple-silicon)
 - [Hardware Telemetry](#hardware-telemetry)
 - [Hardware Safety](#hardware-safety)
   - [Safety Modes](#safety-modes)
@@ -20,26 +21,26 @@
 
 ## In Short
 
-- **GPU acceleration means NVIDIA CUDA on x64 Linux or x64 Windows.** Everything else runs on the CPU.
-- **macOS always runs on the CPU today.** Apple silicon's Metal (MPS) backend is verified to work with Prima's model, but `DeviceManager` does not use it yet. See [COMPATIBILITY.md](COMPATIBILITY.md#macos-on-apple-silicon-metal).
+- **GPU acceleration means NVIDIA CUDA on x64 Linux or x64 Windows, or Apple Metal (MPS) on Apple silicon Macs.** Everything else runs on the CPU.
+- **Windows on ARM64 runs natively on the ARM64 CPU** (there is no GPU training backend for Qualcomm GPUs or NPUs). This build has not yet been run on Windows ARM64 hardware; see [COMPATIBILITY.md](COMPATIBILITY.md#windows-on-arm64-snapdragon-x-and-similar).
 - **AMD, Intel and Qualcomm GPUs are not used for training or native inference.** See the [compatibility matrix](COMPATIBILITY.md#training-and-native-inference-matrix).
-- With the default `--device=auto`, Prima uses a working CUDA GPU when it finds one and quietly falls back to the CPU when it doesn't, so a missing GPU never stops a run.
+- With the default `--device=auto`, Prima uses a working NVIDIA CUDA GPU, then Apple Metal, when it finds one and quietly falls back to the CPU when it doesn't, so a missing GPU never stops a run.
 
 ## Choosing a Device
 
 | Where | Setting | Values |
 |---|---|---|
-| CLIs | `--device=<type>` | `auto` (default): GPU if usable, else CPU · `gpu` (alias `cuda`): require a GPU, fail with exit code 4 if there isn't one · `cpu`: always use the CPU |
-| Desktop app | **Settings → Compute device → Preferred device**, or **Training → Device and safety → Device** | Auto · GPU · CPU. **Always use the CPU** ignores the GPU entirely. |
-| .NET API | `ModelConfiguration.DevicePreference` | `DeviceManager.DevicePreference.Auto` / `Cuda` / `Cpu` |
+| CLIs | `--device=<type>` | `auto` (default): GPU if usable (CUDA, then Metal), else CPU · `gpu`: require any supported GPU · `cuda`: require NVIDIA CUDA · `mps` (alias `metal`): require Apple Metal · `cpu`: always use the CPU. `gpu`, `cuda` and `mps` fail with exit code 4 if that device isn't usable |
+| Desktop app | **Settings → Compute device → Preferred device**, or **Training → Device and safety → Device** | Auto · GPU · CPU. Auto and GPU pick NVIDIA CUDA or Apple Metal automatically. **Always use the CPU** ignores the GPU entirely. |
+| .NET API | `ModelConfiguration.DevicePreference` | `DeviceManager.DevicePreference.Auto` / `Gpu` / `Cuda` / `Mps` / `Cpu` |
 | Environment | `FORCE_CPU=1` (or `true`) | Forces the CPU regardless of the other settings |
 
 How `auto` decides (`src/Prima.Core/DeviceManager.cs`):
 
 1. If `FORCE_CPU` is set, or the preference is `cpu`, use the CPU.
-2. If TorchSharp reports no CUDA device, use the CPU (or fail, if `gpu` was requested).
-3. If the GPU has less memory than `MinimumGpuMemoryMb` (default **512 MB**; desktop: **Minimum free GPU memory**), use the CPU (or fail, if `gpu` was requested). Memory is read with `nvidia-smi`.
-4. Create a test tensor on the GPU. If that works, use GPU 0; otherwise fall back to the CPU.
+2. **NVIDIA CUDA** (for `auto`, `gpu` and `cuda`): if TorchSharp reports a CUDA device with at least `MinimumGpuMemoryMb` of memory (default **512 MB**; desktop: **Minimum free GPU memory**; read with `nvidia-smi`) and a test tensor can be created on it, use GPU 0. If `cuda` was requested and this fails, stop with an error.
+3. **Apple Metal** (for `auto`, `gpu` and `mps`): if TorchSharp reports Metal available and a small matrix multiply on it succeeds, use the Apple GPU. There is no memory check, because Apple silicon shares memory with the CPU. If `mps` was requested and this fails, stop with an error.
+4. Otherwise use the CPU, or fail if `gpu` was requested.
 
 The device is chosen once per process; multi-GPU training is not supported.
 
@@ -51,37 +52,51 @@ Every CLI accepts `--device-info`, which prints the hardware report and exits:
 dotnet run --project src/Prima.Training -f net10.0 -- --device-info
 ```
 
-On a Mac it looks like this:
+On an Apple silicon Mac it looks like this:
 
 ```text
 Hardware
-  Device        CPU  (no supported GPU found)
-  GPU           none detected
-  GPU backend   none (GPU acceleration is not yet supported on macOS)
-  System        macOS · .NET 10.0.14 · TorchSharp 0.107.0
+  Device        Apple GPU (Metal)
+  GPU           Apple GPU (shares system memory)
+  GPU backend   Apple Metal (MPS)
+  System        macOS arm64 · .NET 10.0.14 · TorchSharp 0.107.0
 
 Telemetry
   nvidia-smi            not available
   amd-smi               not available
   macOS thermal state   available  · SoC thermal pressure nominal [macOS thermal state]
 
-✓ Training would run on: CPU
+✓ Training would run on: Apple GPU (Metal)
 ```
 
-The **Telemetry** block lists every sensor source Prima knows about and what each reads right now (see [Hardware Telemetry](#hardware-telemetry)). On a working NVIDIA system, **Device** shows `CUDA GPU (Device 0 of N, … MB)` and a **GPU status** line shows temperature, power, utilization and memory. Add `--device=gpu` to make the check fail loudly (exit code 4) if the GPU can't be used.
+The **Telemetry** block lists every sensor source Prima knows about and what each reads right now (see [Hardware Telemetry](#hardware-telemetry)). On a working NVIDIA system, **Device** shows `CUDA GPU (Device 0 of N, … MB)` and a **GPU status** line shows temperature, power, utilization and memory. On Windows on ARM64, **GPU backend** reads `none (no GPU training backend exists for Windows on ARM; training runs natively on the ARM64 CPU)`. Add `--device=gpu` (or `--device=cuda` / `--device=mps`) to make the check fail loudly (exit code 4) if that GPU can't be used.
 
-In the desktop app, the sidebar footer always shows the active device; click it to open the device monitor. **Settings → Compute device → Run test** re-runs detection.
+In the desktop app, the sidebar footer always shows the active device (on an Apple silicon Mac, **Apple GPU (Metal)** with the caption *Apple Metal · shares system memory*); click it to open the device monitor. **Settings → Compute device → Run test** re-runs detection.
 
 ## Getting NVIDIA CUDA Working
 
 1. **Hardware and OS:** an NVIDIA GPU on **x64** Linux or Windows.
 2. **Driver:** a recent NVIDIA driver (R570 or later for CUDA 12.8; see [COMPATIBILITY.md](COMPATIBILITY.md#linux-x64-and-windows-x64-nvidia)). You do not need to install the CUDA toolkit separately; the CUDA runtime comes with the TorchSharp package.
-3. **Build on the target OS.** `src/Prima.Core/Prima.Core.csproj` picks `TorchSharp-cuda-windows` when built on Windows, `TorchSharp-cuda-linux` when built on Linux, and `TorchSharp-cpu` on macOS. The choice depends on the OS **doing the build**, so build on the machine (or OS) you will run on.
+3. **Build or publish for the target platform.** `src/Prima.Core/Prima.Core.csproj` picks the native package for the platform being built for: `TorchSharp-cuda-windows` for `win-x64` and `TorchSharp-cuda-linux` for `linux-x64`. Without `-r`, that is the machine doing the build; to build for another machine, publish with its runtime identifier (for example `dotnet publish src/Prima.Training -f net10.0 -r linux-x64`). See [Package selection by target platform](COMPATIBILITY.md#package-selection-by-target-platform).
 4. **`nvidia-smi` on the `PATH`.** It is used for the memory check and for temperature monitoring. It ships with the driver.
 5. Run `--device-info`. If it still says CPU, see [Troubleshooting → GPU not detected](TROUBLESHOOTING.md#gpu-not-detected).
 
 > [!NOTE]
 > The CUDA packages are large (several GB once restored). The first `dotnet build` on Linux or Windows takes a while.
+
+## Apple Metal on Apple Silicon
+
+On an Apple silicon Mac there is nothing to install: the `libtorch-cpu-osx-arm64` package Prima references contains both the CPU and the Metal (MPS) backends, and `--device=auto` uses Metal automatically. Use `--device=mps` (alias `metal`) to require it. In one measured run, an epoch of a small model trained about 7.5× faster on Metal than on the CPU; see [COMPATIBILITY.md](COMPATIBILITY.md#macos-on-apple-silicon-metal).
+
+What is different from CUDA:
+
+- **Memory.** The GPU shares system memory, so there is no dedicated GPU memory figure (`DeviceManager.GpuMemoryBytes` is 0) and no minimum-memory check. The desktop app's device monitor and Settings device card show the memory as *Shared with system*.
+- **Telemetry and safety.** macOS reports no temperatures without root, so Metal runs use the same `MacOsTelemetryProvider` thermal-pressure readings as CPU runs on a Mac (the desktop shows temperature as N/A). Power limits are not available. See [Hardware Telemetry](#hardware-telemetry).
+- **Reproducibility.** TorchSharp 0.107 exposes no way to seed Metal's random generator. Weight initialization and token sampling run on the CPU, so they follow the seed, but dropout on Metal is not bit-reproducible. Use a dropout of 0 when exact reproducibility matters.
+- **Portability.** Models trained on Metal load and generate on the CPU and on other machines, and exports do not depend on the training device.
+- **Desktop test.** **Settings → Compute device → Run test** runs a 256×256 matrix multiply on Metal.
+
+Intel Macs are not supported at all (TorchSharp no longer ships Intel macOS binaries).
 
 ## Hardware Telemetry
 
@@ -91,17 +106,17 @@ Safety decisions are made from a vendor-neutral reading (`HardwareTelemetrySnaps
 |---|---|---|---|
 | `NvidiaTelemetryProvider` | GPU runs | Temperature, power, utilization, memory | `nvidia-smi` (wraps `GpuMonitor`, unchanged behavior). Also sets power limits with `nvidia-smi -pl` |
 | `AmdTelemetryProvider` | GPU runs | Temperature, power, utilization, memory | `amd-smi`, else `rocm-smi`, if installed. Prima cannot train on AMD GPUs yet, so this matters only once it can |
-| `MacOsTelemetryProvider` | CPU runs on macOS | Thermal pressure (nominal, fair, serious, critical) | `NSProcessInfo.thermalState`, falling back to `pmset -g therm`. macOS does not expose die temperatures without `sudo powermetrics`, so there is **no temperature** on a Mac |
+| `MacOsTelemetryProvider` | CPU and Apple Metal runs on macOS | Thermal pressure (nominal, fair, serious, critical) | `NSProcessInfo.thermalState`, falling back to `pmset -g therm`. macOS does not expose die temperatures without `sudo powermetrics`, so there is **no temperature** on a Mac |
 | `LinuxThermalTelemetryProvider` | CPU runs on Linux | CPU temperature (hottest sensor) | `/sys/class/hwmon` (coretemp, k10temp, zenpower, cpu_thermal, ...), then `/sys/class/thermal/thermal_zone*` |
 | `WindowsThermalTelemetryProvider` | CPU runs on Windows | CPU/system temperature | "Thermal Zone Information" performance counters via `typeperf`. Many desktops expose no thermal zones, and the counter names are English-only |
 | `NullTelemetryProvider` | Anything else | Nothing | Thermal limits cannot trigger; everything that does not need a reading still works |
 
-`HardwareTelemetry.CreateDefault` combines them: a GPU run reads the GPU (NVIDIA, then AMD) and borrows thermal pressure from the system provider; a CPU run reads only the CPU/system sensors (a GPU's temperature says nothing about a CPU run). `--device-info` shows what each provider reads on your machine.
+`HardwareTelemetry.CreateDefault` combines them: a CUDA run reads the GPU (NVIDIA, then AMD) and borrows thermal pressure from the system provider; a CPU run, or an Apple Metal run, reads only the CPU/system sensors (a GPU's temperature says nothing about a CPU run, and an Apple GPU exposes none). `--device-info` shows what each provider reads on your machine.
 
 Where readings are shown:
 
 - the CLIs: the **Safety** block at startup (telemetry source, current reading and the limits that apply), and a live `GPU 72°C`, `CPU 64°C` or `SoC fair` readout on the training progress line, green, yellow (warning) or red (throttling or worse);
-- the desktop app: the sidebar device status and the device monitor flyout (these still read NVIDIA GPUs only).
+- the desktop app: the sidebar device status and the device monitor flyout (GPU temperature, power and utilization come from NVIDIA GPUs only; an Apple GPU is shown with shared memory and temperature N/A).
 
 ## Hardware Safety
 
@@ -217,7 +232,7 @@ The run exits with code 75. The variable works the same way for `Prima.FineTunin
 
 ## Design Notes
 
-The original pre-implementation plan for GPU detection and CPU fallback (backend options, package strategy, CI/CD and Docker notes) is in [docs/design/GPU_DETECTION_PLAN.md](docs/design/GPU_DETECTION_PLAN.md). It describes intended behavior, not the shipped code. The current list of Prima-side changes needed for more GPU vendors is in [COMPATIBILITY.md → What Prima Needs to Change](COMPATIBILITY.md#what-prima-needs-to-change).
+The original pre-implementation plan for GPU detection and CPU fallback (backend options, package strategy, CI/CD and Docker notes) is in [docs/design/GPU_DETECTION_PLAN.md](docs/design/GPU_DETECTION_PLAN.md). It describes intended behavior, not the shipped code. What has changed since, and what remains, is in [COMPATIBILITY.md → What Changed and What Remains](COMPATIBILITY.md#what-changed-and-what-remains).
 
 ---
 

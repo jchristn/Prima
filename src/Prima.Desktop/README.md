@@ -40,7 +40,7 @@ A first model in four steps:
 4. Type the start of a sentence and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>.
 
 > [!NOTE]
-> On a Mac, or any machine without a supported NVIDIA GPU, everything runs on the CPU. That works fine for small models; it is just slower. See [GPUs and Hardware Safety](../../GPU_DETECTION.md).
+> Prima uses an NVIDIA GPU (CUDA) or an Apple silicon Mac's GPU (Metal) automatically. On any other machine everything runs on the CPU. That works fine for small models; it is just slower. See [GPUs and Hardware Safety](../../GPU_DETECTION.md).
 
 ## Home
 
@@ -177,7 +177,7 @@ Click **Save settings** to apply changes, or **Reset to defaults**. Prima keeps 
 
 ## Device Status and Hardware Safety
 
-The sidebar footer always shows where work runs: the GPU name with its temperature and utilization, or **Running on CPU**. A colored dot reflects the thermal status. Click it to open the **device monitor**.
+The sidebar footer always shows where work runs: the NVIDIA GPU name with its temperature and utilization, **Apple GPU (Metal)** with the caption *Apple Metal · shares system memory* on an Apple silicon Mac, or **Running on CPU**. A colored dot reflects the thermal status. Click it to open the **device monitor**. On a Mac, the device monitor and the **Settings** device card show the Apple GPU with memory *Shared with system* and temperature N/A (macOS reports thermal pressure instead, which the safety governor uses).
 
 During training (on a GPU or the CPU), the shared safety governor slows training when the device runs hot, **pauses it automatically at the critical temperature** and resumes when it has cooled down, and saves a checkpoint and stops at the shutdown temperature; the app shows each step in the banner and log. Safety modes and thresholds are explained in [GPUs and Hardware Safety](../../GPU_DETECTION.md#hardware-safety).
 
@@ -210,7 +210,7 @@ The rules behind these settings are described in [Hardware Safety](../../GPU_DET
 ## Troubleshooting
 
 **"No GPU detected"**
-- On a Mac this is expected: GPU acceleration is not yet supported on macOS.
+- On an Apple silicon Mac the GPU is used through Metal and the sidebar shows **Apple GPU (Metal)**; **Settings → Compute device → Run test** runs a 256×256 matrix multiply on it. Intel Macs are not supported.
 - Ensure NVIDIA drivers are installed and `nvidia-smi` works, then use **Settings → Compute device → Run test**.
 - Make sure **Always use the CPU** is off.
 
@@ -245,11 +245,11 @@ dotnet build src/Prima.Desktop
 # Run
 dotnet run --project src/Prima.Desktop -f net10.0
 
-# Publish a self-contained app (pick the runtime for your OS: win-x64, linux-x64, osx-arm64)
+# Publish a self-contained app (pick the runtime of the machine it will run on: win-x64, linux-x64, osx-arm64)
 dotnet publish src/Prima.Desktop -c Release -f net10.0 -r win-x64 --self-contained
 ```
 
-Build on the OS you will run on: the TorchSharp CUDA/CPU package is chosen by the build machine's OS (see [GPUs and Hardware Safety](../../GPU_DETECTION.md#getting-nvidia-cuda-working)).
+The TorchSharp native package (CUDA, CPU + Metal, or CPU) is chosen for the runtime given with `-r`, or for the build machine when there is none, so you can publish for another platform (see [Package selection by target platform](../../COMPATIBILITY.md#package-selection-by-target-platform)).
 
 ### Project Structure
 

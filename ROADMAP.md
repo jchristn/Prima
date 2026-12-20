@@ -99,10 +99,13 @@
 
 **Goal:** Train on more hardware, and deploy exported models almost anywhere.
 
-- Apple Metal (MPS) on Apple silicon Macs, then package selection by target runtime plus Windows ARM64 CPU, then cross-platform GPU telemetry, then custom native builds (Linux ARM64, ROCm). The ordered plan and the reasoning behind it are in [COMPATIBILITY.md → Roadmap](COMPATIBILITY.md#roadmap).
+- ~~Apple Metal (MPS) on Apple silicon Macs~~ **Done:** `--device=auto` (and the desktop's Auto/GPU) use Metal automatically; about 7.5× faster than the CPU in a measured run. See [Apple Metal on Apple Silicon](GPU_DETECTION.md#apple-metal-on-apple-silicon).
+- ~~Package selection by target runtime, plus Windows ARM64 CPU~~ **Done:** the TorchSharp native package follows the target runtime identifier, cross-publishing works, and `win-arm64` builds natively (not yet run on Windows ARM64 hardware).
+- ~~Cross-platform GPU telemetry~~ **Done** (see Phase 1).
+- Next: Linux ARM64, once upstream TorchSharp support lands ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)), then ROCm. The ordered plan is in [COMPATIBILITY.md → Roadmap](COMPATIBILITY.md#roadmap).
 - ~~Make exported GGUF files load in llama.cpp and write standard ONNX models.~~ **Done:** ONNX runs in ONNX Runtime and GGUF runs in llama.cpp (`gpt2` architecture). Remaining limits are in [Exporting Models](MODEL_EXPORT.md#compatibility-and-known-gaps).
 
-**Why it matters:** Many users have Macs or non-NVIDIA GPUs; today they can only train on the CPU.
+**Why it matters:** Many users have Macs or non-NVIDIA GPUs. Apple silicon Macs now train on the GPU; AMD and Qualcomm GPUs are still not used for training; those machines train on the CPU where supported, and exported models can use their GPUs.
 
 ---
 

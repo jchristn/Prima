@@ -31,7 +31,18 @@ dotnet build src/Prima.sln
 dotnet build src/Prima.Core -f net10.0
 ```
 
-The TorchSharp native package is selected by the OS you build on (CUDA on Windows/Linux, CPU on macOS); see [GPUs and Hardware Safety](GPU_DETECTION.md#getting-nvidia-cuda-working). Because projects are multi-targeted, `dotnet run` needs `-f`:
+The TorchSharp native package is selected for the **target** platform: the runtime identifier passed with `-r`, otherwise the machine you build on. `win-x64` and `linux-x64` get the CUDA packages, `osx-arm64` gets `libtorch-cpu-osx-arm64` (CPU + Apple Metal), and `win-arm64` gets `libtorch-cpu-win-arm64` (CPU). Other targets build with warning `PRIMA001` and cannot run models. Override the choice with `-p:PrimaTorchRid=<rid>`; the full table is in [Package selection by target platform](COMPATIBILITY.md#package-selection-by-target-platform).
+
+Cross-publishing works, for example a Windows ARM64 build from a Mac (verified to produce native ARM64 binaries; not yet run on Windows ARM64 hardware):
+
+```bash
+dotnet publish src/Prima.Training -f net10.0 -r win-arm64 --self-contained false -o ./publish/win-arm64
+
+# Check which native backend a target gets
+dotnet msbuild src/Prima.Core -p:RuntimeIdentifier=win-arm64 -getProperty:PrimaTorchBackend
+```
+
+Because projects are multi-targeted, `dotnet run` needs `-f`:
 
 ```bash
 dotnet run --project src/Prima.Desktop  -f net10.0
@@ -65,7 +76,7 @@ Prima/
     │   ├── StructuredDataLoader.cs   # *.jsonl loading (StructuredRecord)
     │   ├── ITokenizer.cs, TokenizerType.cs, TokenizerFactory.cs
     │   ├── ByteTokenizer.cs, CharacterTokenizer.cs, WordTokenizer.cs, BpeTokenizer.cs
-    │   ├── DeviceManager.cs          # CUDA/CPU selection
+    │   ├── DeviceManager.cs          # CUDA/Metal/CPU selection
     │   ├── GpuMonitor.cs             # nvidia-smi telemetry
     │   ├── SafetyMode.cs             # Safety modes and SafetySettings
     │   ├── ThermalThrottleController.cs, TrainingSafetyManager.cs,
@@ -202,8 +213,8 @@ Read [Exporting Models](MODEL_EXPORT.md) before relying on exported files; both 
 
 | Property | Type | Default | Description |
 |---|---|---|---|
-| `DevicePreference` | `DeviceManager.DevicePreference` | `Auto` | `Auto`, `Cuda` or `Cpu` |
-| `MinimumGpuMemoryMb` | `int` | `512` | Below this, `Auto` uses the CPU |
+| `DevicePreference` | `DeviceManager.DevicePreference` | `Auto` | `Auto` (CUDA, then Metal, then CPU), `Gpu` (any supported GPU), `Cuda`, `Mps` or `Cpu` |
+| `MinimumGpuMemoryMb` | `int` | `512` | Below this, `Auto` skips the CUDA GPU (not checked on Apple Metal, whose memory is shared) |
 | `SafetyMode` | `SafetyMode` | `Balanced` | `Conservative`, `Balanced`, `Performance`, `Unrestricted` |
 | `GpuWarningTemperature`, `GpuThrottleTemperature`, `GpuCriticalTemperature`, `GpuShutdownTemperature` | `int?` | `null` (from the mode) | Per-threshold overrides, °C |
 | `ThrottleDelayMs`, `EpochCooldownSeconds`, `CheckpointIntervalMinutes` | `int?` | `null` (from the mode) | Overrides |
@@ -313,13 +324,20 @@ public class StructuredDataLoader
 ```csharp
 public static class DeviceManager
 {
-    public enum DevicePreference { Auto, Cuda, Cpu }
-    public static bool Initialize(DevicePreference preference = DevicePreference.Auto, int minMemoryMb = 512);
+    // Auto: CUDA, then Apple Metal, then CPU. Gpu: require any supported GPU. Mps: require Apple Metal.
+    public enum DevicePreference { Auto, Cuda, Cpu, Mps, Gpu }
+    public static bool Initialize(DevicePreference preference = DevicePreference.Auto, int minMemoryMb = 512); // true if a GPU is used
     public static Device CurrentDevice { get; }
     public static bool IsCudaAvailable { get; }
+    public static bool IsMpsAvailable { get; }
+    public static bool IsGpu { get; }               // CUDA or Apple Metal
+    public static bool IsCuda { get; }
+    public static bool IsMps { get; }
+    public static string? GpuBackendName { get; }   // "NVIDIA CUDA", "Apple Metal", or null on the CPU
     public static string DeviceDescription { get; }
-    public static long GpuMemoryBytes { get; }
+    public static long GpuMemoryBytes { get; }      // 0 on the CPU and on Apple Metal (shared memory)
     public static string OperatingSystem { get; }
+    public static string Architecture { get; }      // e.g. x64 or arm64
     public static void PrintDeviceInfo();
     public static void Reset();
 }
