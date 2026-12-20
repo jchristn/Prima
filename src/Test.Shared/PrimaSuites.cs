@@ -167,6 +167,7 @@ namespace Test.Shared
                         PrimaDesktopSuites.ConversionJobRepositorySuite(),
                         PrimaDesktopSuites.SettingsRepositorySuite(),
                         PrimaDesktopSuites.ConverterSuite(),
+                        PrimaDesktopSafetySuites.DesktopSafetySuite(),
                         PrimaDesktopRepositorySuites.DatasetRepositorySuite(),
                         PrimaDesktopRepositorySuites.TrainingRunRepositorySuite(),
                         PrimaDesktopRepositorySuites.ThermalEventRepositorySuite(),

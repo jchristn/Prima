@@ -22,7 +22,9 @@ public record InferenceConfiguration(
     bool IncludeSpecialTokens = false,
     int TopK = 0,
     float TopP = 1.0f,
-    float RepetitionPenalty = 1.0f
+    float RepetitionPenalty = 1.0f,
+    int MaxTokensPerSecond = 0,        // 0 = no rate cap
+    int GenerationTimeoutSeconds = 300 // 0 = no timeout
 );
 
 /// <summary>

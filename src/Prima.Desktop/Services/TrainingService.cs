@@ -1,5 +1,6 @@
 using Prima.Core;
 using Prima.Desktop.Data;
+using Prima.Desktop.Models;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -15,6 +16,7 @@ public class TrainingService : ITrainingService
     private readonly IDatasetRepository _datasetRepository;
     private readonly ITrainingRunRepository _trainingRunRepository;
     private readonly IGpuMonitorService _gpuMonitorService;
+    private readonly ISettingsRepository? _settingsRepository;
     private CancellationTokenSource? _cancellationTokenSource;
     private bool _isPaused;
     private LanguageModel? _currentModel;
@@ -35,11 +37,22 @@ public class TrainingService : ITrainingService
         IDatasetRepository datasetRepository,
         ITrainingRunRepository trainingRunRepository,
         IGpuMonitorService gpuMonitorService)
+        : this(modelRepository, datasetRepository, trainingRunRepository, gpuMonitorService, null)
+    {
+    }
+
+    public TrainingService(
+        IModelRepository modelRepository,
+        IDatasetRepository datasetRepository,
+        ITrainingRunRepository trainingRunRepository,
+        IGpuMonitorService gpuMonitorService,
+        ISettingsRepository? settingsRepository)
     {
         _modelRepository = modelRepository;
         _datasetRepository = datasetRepository;
         _trainingRunRepository = trainingRunRepository;
         _gpuMonitorService = gpuMonitorService;
+        _settingsRepository = settingsRepository;
     }
 
     public async Task<TrainingResult> StartTrainingAsync(TrainingConfiguration config, CancellationToken cancellationToken = default)
@@ -91,7 +104,7 @@ public class TrainingService : ITrainingService
             // Create model
             _currentModel = new LanguageModel(modelConfig, tokenizer);
             _currentModel.Initialize();
-            using var safetyGovernor = AttachSafetyGovernor(_currentModel, config.OutputPath);
+            using var safetyGovernor = AttachSafetyGovernor(_currentModel, config, await LoadSettingsAsync());
 
             // Track progress
             var stopwatch = Stopwatch.StartNew();
@@ -449,7 +462,7 @@ public class TrainingService : ITrainingService
 
             // Load weights from base model
             _currentModel.Load(config.BaseModelPath);
-            using var safetyGovernor = AttachSafetyGovernor(_currentModel, config.OutputPath);
+            using var safetyGovernor = AttachSafetyGovernor(_currentModel, config, await LoadSettingsAsync());
 
             // Update configuration for new training parameters
             _currentModel.Configuration.Epochs = config.Epochs;
@@ -632,14 +645,61 @@ public class TrainingService : ITrainingService
     /// checkpoint-and-stop) to the model and forwards its events to <see cref="SafetyEventRaised"/>.
     /// Checkpoints go to "&lt;output&gt;-checkpoints" beside the output model.
     /// </summary>
-    private SafetyGovernor AttachSafetyGovernor(LanguageModel model, string outputPath)
+    private async Task<AppSettings?> LoadSettingsAsync()
     {
-        // Always derive from this run's output (a fine-tuning base model's metadata may name its own directory).
-        var fullOutput = Path.GetFullPath(outputPath);
-        model.Configuration.CheckpointDirectory = Path.Combine(
-            Path.GetDirectoryName(fullOutput) ?? ".",
-            Path.GetFileNameWithoutExtension(fullOutput) + "-checkpoints");
-        model.Configuration.ThermalLogPath = null;
+        if (_settingsRepository == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await _settingsRepository.LoadAsync();
+        }
+        catch
+        {
+            return null; // Fall back to the safety mode's defaults
+        }
+    }
+
+    /// <summary>
+    /// Applies the run's safety choices and the app's safety settings to the model configuration, then attaches a governor.
+    /// </summary>
+    public static void ApplySafetySettings(ModelConfiguration target, TrainingConfiguration config, AppSettings? settings)
+    {
+        var defaults = new AppSettings();
+        string modeName = config.SafetyMode ?? settings?.DefaultSafetyMode ?? "Balanced";
+        target.SafetyMode = Enum.TryParse<SafetyMode>(modeName, ignoreCase: true, out var mode) ? mode : SafetyMode.Balanced;
+        target.DisableThermalProtection = !config.ThermalProtectionEnabled || target.SafetyMode == SafetyMode.Unrestricted;
+
+        // Always derive paths from this run's output (a fine-tuning base model's metadata may name its own directory).
+        var fullOutput = Path.GetFullPath(config.OutputPath);
+        string outputDir = Path.GetDirectoryName(fullOutput) ?? ".";
+        string outputName = Path.GetFileNameWithoutExtension(fullOutput);
+        target.CheckpointDirectory = string.IsNullOrWhiteSpace(settings?.CheckpointPath)
+            ? Path.Combine(outputDir, outputName + "-checkpoints")
+            : Path.Combine(settings!.CheckpointPath!, outputName);
+        target.ThermalLogPath = settings?.EnableThermalLogging == true
+            ? Path.Combine(outputDir, outputName + "-thermal.log")
+            : null;
+
+        if (settings == null)
+        {
+            return;
+        }
+
+        // Temperature limits edited in Settings override the mode's presets; untouched defaults leave the preset alone.
+        if (settings.WarningTemperature != defaults.WarningTemperature) target.GpuWarningTemperature = settings.WarningTemperature;
+        if (settings.ThrottleTemperature != defaults.ThrottleTemperature) target.GpuThrottleTemperature = settings.ThrottleTemperature;
+        if (settings.CriticalTemperature != defaults.CriticalTemperature) target.GpuCriticalTemperature = settings.CriticalTemperature;
+        if (settings.ShutdownTemperature != defaults.ShutdownTemperature) target.GpuShutdownTemperature = settings.ShutdownTemperature;
+        if (settings.CheckpointIntervalMinutes != defaults.CheckpointIntervalMinutes) target.CheckpointIntervalMinutes = settings.CheckpointIntervalMinutes;
+        target.EcoMode = settings.EnableEcoMode;
+    }
+
+    private SafetyGovernor AttachSafetyGovernor(LanguageModel model, TrainingConfiguration config, AppSettings? settings)
+    {
+        ApplySafetySettings(model.Configuration, config, settings);
 
         var governor = SafetyGovernor.CreateForConfiguration(model.Configuration);
         governor.SafetyEvent += (_, e) => SafetyEventRaised?.Invoke(e);

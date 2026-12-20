@@ -1015,7 +1015,58 @@ namespace Prima.Core
             }
 
             options.Validate();
-            return GenerateTokensIterator(_model, prompt, options);
+            return GovernedGeneration(GenerateTokensIterator(_model, prompt, options));
+        }
+
+        /// <summary>
+        /// Wraps a token stream so the safety governor is consulted before each token, exactly as in the
+        /// temperature-only generation loop (rate cap, timeout, thermal throttle/pause/stop).
+        /// </summary>
+        private IEnumerable<GeneratedToken> GovernedGeneration(IEnumerable<GeneratedToken> source)
+        {
+            LastGenerationStopReason = null;
+            SafetyGovernor? governor = SafetyGovernor;
+            bool owns = false;
+            if (governor == null && AutomaticSafety)
+            {
+                governor = Core.SafetyGovernor.CreateForConfiguration(_configuration, useConfiguredPaths: false);
+                owns = true;
+            }
+
+            try
+            {
+                governor?.BeginGeneration();
+                using IEnumerator<GeneratedToken> tokens = source.GetEnumerator();
+                int produced = 0;
+                while (true)
+                {
+                    if (governor != null)
+                    {
+                        SafetyCheckResult check = governor.CheckToken(produced, CancellationToken.None);
+                        if (check.Stop)
+                        {
+                            LastGenerationStopReason = check.StopReason ?? "safety stop";
+                            yield break;
+                        }
+                    }
+
+                    if (!tokens.MoveNext())
+                    {
+                        yield break;
+                    }
+
+                    produced++;
+                    yield return tokens.Current;
+                }
+            }
+            finally
+            {
+                governor?.EndGeneration();
+                if (owns)
+                {
+                    governor?.Dispose();
+                }
+            }
         }
 
         private IEnumerable<GeneratedToken> GenerateTokensIterator(TransformerModel model, string prompt, GenerationOptions options)

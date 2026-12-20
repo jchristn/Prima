@@ -795,7 +795,9 @@ public partial class TrainingViewModel : WorkspaceViewModel
             UseGpu: DeviceType != "CPU",
             AddToLibrary: AddToLibrary,
             TokenizerVocabularySize: IsVocabularySizeEditable ? VocabularySize : 0,
-            JsonlOptions: Data.BuildJsonlOptions()
+            JsonlOptions: Data.BuildJsonlOptions(),
+            SafetyMode: SafetyMode,
+            ThermalProtectionEnabled: ThermalProtectionEnabled
         );
 
         _trainingCts?.Dispose();

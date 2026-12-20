@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 
 namespace Prima.Desktop.Services;
@@ -113,16 +114,35 @@ public class InferenceService : IInferenceService
         var output = new StringBuilder();
         int tokenCount = 0;
 
+        // Generate on a worker thread and hand tokens back through a channel, so the caller (usually the UI thread)
+        // never runs the model itself and streamed text appears as it is produced.
+        var channel = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+        var generationToken = _generationCts.Token;
+        var producer = Task.Run(() =>
+        {
+            try
+            {
+                ApplyGenerationLimits(config);
+                var tokens = config.Stream ? GenerateTokensStreaming(prompt, config) : GenerateTokensBatch(prompt, config);
+                foreach (var token in tokens)
+                {
+                    if (generationToken.IsCancellationRequested)
+                        break;
+                    channel.Writer.TryWrite(token);
+                }
+                channel.Writer.TryComplete();
+            }
+            catch (Exception ex)
+            {
+                channel.Writer.TryComplete(ex);
+            }
+        });
+
         try
         {
-            // Use Prima.Core's streaming generation
-            var streamingTokens = config.Stream
-                ? await Task.Run(() => GenerateTokensStreaming(prompt, config), _generationCts.Token)
-                : await Task.Run(() => GenerateTokensBatch(prompt, config), _generationCts.Token);
-
-            foreach (var token in streamingTokens)
+            await foreach (var token in channel.Reader.ReadAllAsync(CancellationToken.None))
             {
-                if (_generationCts.Token.IsCancellationRequested)
+                if (generationToken.IsCancellationRequested)
                     break;
 
                 if (tokenCount >= config.MaxLength)
@@ -137,6 +157,8 @@ public class InferenceService : IInferenceService
         }
         finally
         {
+            _generationCts?.Cancel();
+            try { await producer.ConfigureAwait(false); } catch { /* surfaced through the channel */ }
             IsGenerating = false;
             var elapsed = DateTime.UtcNow - startTime;
             var tokensPerSecond = elapsed.TotalSeconds > 0 ? tokenCount / (float)elapsed.TotalSeconds : 0;
@@ -169,6 +191,23 @@ public class InferenceService : IInferenceService
     /// <summary>
     /// Maps the Inference screen's settings to Prima.Core sampling options.
     /// </summary>
+    /// <summary>
+    /// Applies the Inference screen's rate cap and timeout; the model's safety governor enforces them per token.
+    /// </summary>
+    private void ApplyGenerationLimits(InferenceConfiguration config)
+    {
+        lock (_modelLock)
+        {
+            if (_model == null)
+            {
+                return;
+            }
+
+            _model.Configuration.MaxTokensPerSecond = Math.Max(0, config.MaxTokensPerSecond);
+            _model.Configuration.GenerationTimeoutSeconds = Math.Max(0, config.GenerationTimeoutSeconds);
+        }
+    }
+
     internal static GenerationOptions CreateGenerationOptions(InferenceConfiguration config)
     {
         return new GenerationOptions

@@ -48,7 +48,9 @@ public record TrainingConfiguration(
     bool AddToLibrary,
     string? BaseModelPath = null, // For fine-tuning
     int TokenizerVocabularySize = 0,
-    StructuredTrainingOptions? JsonlOptions = null
+    StructuredTrainingOptions? JsonlOptions = null,
+    string? SafetyMode = null, // Conservative / Balanced / Performance / Unrestricted; null uses the app default
+    bool ThermalProtectionEnabled = true
 );
 
 /// <summary>

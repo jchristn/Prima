@@ -458,7 +458,9 @@ public partial class InferenceViewModel : WorkspaceViewModel
             IncludeSpecialTokens: IncludeSpecialTokens,
             TopK: TopK,
             TopP: TopP,
-            RepetitionPenalty: RepetitionPenalty
+            RepetitionPenalty: RepetitionPenalty,
+            MaxTokensPerSecond: EnableRateLimiting ? MaxTokensPerSecond : 0,
+            GenerationTimeoutSeconds: GenerationTimeoutSeconds
         );
 
         _generationCts = new CancellationTokenSource();

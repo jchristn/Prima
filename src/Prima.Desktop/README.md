@@ -18,7 +18,7 @@
 - [Settings](#settings)
 - [Device Status and Hardware Safety](#device-status-and-hardware-safety)
 - [Keyboard Shortcuts](#keyboard-shortcuts)
-- [Current Limitations](#current-limitations)
+- [How Safety Settings Apply](#how-safety-settings-apply)
 - [Troubleshooting](#troubleshooting)
 - [Building from Source](#building-from-source)
 
@@ -198,13 +198,14 @@ During training (on a GPU or the CPU), the shared safety governor slows training
 
 Shortcuts use <kbd>Ctrl</kbd> on every platform, including macOS. Hover over a sidebar item to see its shortcut.
 
-## Current Limitations
+## How Safety Settings Apply
 
-The desktop UI is ahead of the engine in a few places. These controls are present but don't have an effect yet:
+- **Training and fine-tuning** use the run's **Safety mode** and **Thermal protection** choice (fine-tuning uses the default mode from **Settings**). Temperature limits you change in **Settings** override the mode's presets; limits left at their defaults keep the preset.
+- **Checkpoints** go to `<output>-checkpoints` next to the model, or to `<checkpoint folder>/<model name>` if you set a checkpoint folder in **Settings**, at the interval set there.
+- **Log thermal events** writes `<output>-thermal.log` next to the model. **Eco mode** lowers every temperature limit by 10 °C and caps GPU power where the driver allows it.
+- **Inference** enforces the tokens-per-second cap (when rate limiting is on) and the generation timeout from the Inference screen. Generation runs off the UI thread, so streamed text appears as it is produced.
 
-- **Generation limits** (tokens per second, timeout): shown in Inference, but not passed to generation yet; generation uses the limits saved with the model (by default a 300 s timeout and no rate cap).
-- **Hardware safety settings** (safety mode, checkpoint settings, **Log thermal events**): stored, but training always uses the balanced profile, saves checkpoints to `<output>-checkpoints` and writes no thermal log ([details](../../GPU_DETECTION.md#what-is-enforced)).
-- **ONNX optimization level** in Convert is not applied.
+The rules behind these settings are described in [Hardware Safety](../../GPU_DETECTION.md#what-is-enforced).
 
 ## Troubleshooting
 
