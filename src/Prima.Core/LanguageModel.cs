@@ -4,8 +4,12 @@ namespace Prima.Core
     using System.Collections.Generic;
     using System.Diagnostics;
     using System.IO;
+    using System.Linq;
+    using System.Runtime.InteropServices;
     using System.Text;
+    using System.Threading;
     using TorchSharp;
+    using TorchSharp.Modules;
     using static TorchSharp.torch;
     using FileInfo = System.IO.FileInfo;
 
@@ -33,6 +37,35 @@ namespace Prima.Core
         /// Gets a value indicating whether the model has been initialized.
         /// </summary>
         public bool IsInitialized => _model != null;
+
+        /// <summary>
+        /// Gets or sets the hardware safety governor used by training, fine-tuning and generation. When null and
+        /// <see cref="AutomaticSafety"/> is true, each Train/Generate call creates one from <see cref="Configuration"/>
+        /// (<see cref="Core.SafetyGovernor.CreateForConfiguration"/>) and disposes it afterwards. Set it yourself to
+        /// subscribe to <see cref="Core.SafetyGovernor.SafetyEvent"/> or to supply a custom telemetry provider.
+        /// </summary>
+        public SafetyGovernor? SafetyGovernor { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether a default <see cref="Core.SafetyGovernor"/> is created when <see cref="SafetyGovernor"/> is null (default true).
+        /// </summary>
+        public bool AutomaticSafety { get; set; } = true;
+
+        /// <summary>
+        /// Gets why the last training run was stopped by the safety governor (null if it was not).
+        /// A checkpoint is saved before stopping when a checkpoint directory is configured.
+        /// </summary>
+        public string? SafetyStopReason { get; private set; }
+
+        /// <summary>
+        /// Gets the most recent checkpoint saved by the safety governor during training (periodic or safety stop).
+        /// </summary>
+        public string? LastCheckpointPath { get; private set; }
+
+        /// <summary>
+        /// Gets why the last generation ended early (timeout, thermal stop), or null if it ran to completion.
+        /// </summary>
+        public string? LastGenerationStopReason { get; private set; }
 
         /// <summary>
         /// Initializes a new instance of the LanguageModel class.
@@ -68,57 +101,45 @@ namespace Prima.Core
 
         /// <summary>
         /// Trains the model using the provided training data, processing files sequentially.
+        /// Safety (throttling, pausing, periodic checkpoints, epoch cooldown, safety stop) is applied through
+        /// <see cref="SafetyGovernor"/>; see <see cref="SafetyStopReason"/> after the call.
         /// </summary>
         /// <param name="dataLoader">The data loader for training data.</param>
         /// <param name="progressCallback">Optional callback for reporting training progress.</param>
+        /// <param name="cancellationToken">Cancels training after the current batch.</param>
+        /// <param name="progressIntervalMs">How often the progress line is refreshed.</param>
         public void Train(
             TextDataLoader dataLoader,
             Action<string>? progressCallback = null,
             System.Threading.CancellationToken cancellationToken = default,
             int progressIntervalMs = 1000)
         {
+            if (dataLoader == null)
+            {
+                throw new ArgumentNullException(nameof(dataLoader));
+            }
+
             if (_model == null)
             {
                 Initialize();
             }
 
-            object progressLock = new object();
-            Action<string> report = message =>
-            {
-                if (progressCallback == null)
-                {
-                    return;
-                }
-
-                lock (progressLock)
-                {
-                    progressCallback(message);
-                }
-            };
-
+            Action<string> report = CreateReporter(progressCallback);
             int progressInterval = Math.Max(100, progressIntervalMs);
             Stopwatch totalStopwatch = Stopwatch.StartNew();
-            report($"Initializing training for '{_configuration.ModelName}'...");
-            report($"  Device: {DeviceManager.DeviceDescription}");
-            report($"  Vocabulary size: {_configuration.VocabularySize}");
-            report($"  Embedding dimension: {_configuration.EmbeddingDimension}");
-            report($"  Number of heads: {_configuration.NumberOfHeads}");
-            report($"  Number of layers: {_configuration.NumberOfLayers}");
-            report($"  Context size: {_configuration.ContextSize}");
-            report("");
+            ReportHeader(report, null);
 
             FileInfo[] files = dataLoader.GetTextFiles();
             report($"Found {files.Length} training file(s)");
             report("");
 
-            optim.Optimizer optimizer = optim.AdamW(_model!.parameters(), lr: _configuration.LearningRate);
-
-            _model.train();
+            using TrainingSession session = BeginSession(report);
 
             for (int epoch = 0; epoch < _configuration.Epochs; epoch++)
             {
                 double epochLoss = 0.0;
                 int totalBatchCount = 0;
+                session.Epoch = epoch + 1;
 
                 report($"Epoch {epoch + 1}/{_configuration.Epochs}");
 
@@ -131,118 +152,41 @@ namespace Prima.Core
                     }
 
                     FileInfo file = files[fileIndex];
-                    string text = dataLoader.LoadFile(file.FullName);
+                    long[] tokens = _tokenizer.EncodeWithSpecialTokens(dataLoader.LoadFile(file.FullName));
+                    bool streaming = _configuration.UseStreamingBatches;
+                    if (streaming)
+                    {
+                        TextDataLoader.ValidateOverlap(_configuration.ContextSize, _configuration.SlidingWindowOverlap);
+                    }
 
-                    int sequenceCount = _configuration.UseStreamingBatches
-                        ? dataLoader.GetSequenceCount(
-                            text, _tokenizer, _configuration.ContextSize, _configuration.SlidingWindowOverlap)
-                        : dataLoader.GetSequenceCount(text, _tokenizer, _configuration.ContextSize);
+                    int sequenceCount = TextDataLoader.CountSequences(tokens.Length, _configuration.ContextSize, streaming, _configuration.SlidingWindowOverlap);
                     if (sequenceCount == 0)
                     {
                         report($"  [{fileIndex + 1}/{files.Length}] {file.Name} - skipped (too short)");
                         continue;
                     }
 
-                    int totalBatches = GetTotalBatches(sequenceCount, _configuration.BatchSize);
+                    int totalBatches = TextDataLoader.CountBatches(sequenceCount, _configuration.BatchSize);
                     string progressPrefix = $"  [{fileIndex + 1}/{files.Length}] {file.Name} | {file.Length:N0} bytes | {sequenceCount:N0} seq |";
-                    report(
-                        $"\r{progressPrefix} 0/{totalBatches:N0} (0%) | file {FormatElapsed(TimeSpan.Zero)} | run {FormatElapsed(totalStopwatch.Elapsed)}");
 
-                    Stopwatch fileStopwatch = Stopwatch.StartNew();
-                    double fileLoss = 0.0;
-                    int fileBatchCount = 0;
-                    int batchIndex = 0;
+                    IEnumerable<TrainingBatch> batches = streaming
+                        ? TextDataLoader.CreateStreamingTrainingBatches(tokens, _configuration.ContextSize, _configuration.BatchSize, _configuration.SlidingWindowOverlap)
+                        : TextDataLoader.CreateTrainingBatches(tokens, _configuration.ContextSize, _configuration.BatchSize);
 
-                    IEnumerable<TrainingBatch> batches = _configuration.UseStreamingBatches
-                        ? dataLoader.CreateStreamingTrainingBatches(
-                            text,
-                            _tokenizer,
-                            _configuration.ContextSize,
-                            _configuration.BatchSize,
-                            _configuration.SlidingWindowOverlap)
-                        : dataLoader.CreateTrainingBatches(
-                            text,
-                            _tokenizer,
-                            _configuration.ContextSize,
-                            _configuration.BatchSize);
-
-                    System.Threading.Timer? progressTimer = null;
-                    try
-                    {
-                        progressTimer = StartProgressTimer(
-                            report,
-                            progressInterval,
-                            () => batchIndex,
-                            totalBatches,
-                            progressPrefix,
-                            () => fileStopwatch.Elapsed,
-                            () => totalStopwatch.Elapsed);
-
-                        foreach (TrainingBatch batch in batches)
-                        {
-                            if (cancellationToken.IsCancellationRequested)
-                            {
-                                report("Training canceled.");
-                                return;
-                            }
-
-                            optimizer.zero_grad();
-
-                        // Create tensors from batch data on the correct device
-                        Tensor inputs = tensor(batch.Inputs, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
-                        Tensor targets = tensor(batch.Targets, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
-
-                        // Forward pass
-                        Tensor logits = _model.forward(inputs);
-
-                        // Reshape for cross-entropy loss
-                        // logits: [batch, seq, vocab] -> [batch * seq, vocab]
-                        // targets: [batch, seq] -> [batch * seq]
-                        long batchSize = logits.shape[0];
-                        long seqLen = logits.shape[1];
-                        long vocabSize = logits.shape[2];
-
-                        Tensor logitsFlat = logits.view(batchSize * seqLen, vocabSize);
-                        Tensor targetsFlat = targets.view(batchSize * seqLen);
-
-                        // Compute cross-entropy loss
-                        Tensor loss = nn.functional.cross_entropy(logitsFlat, targetsFlat);
-
-                        // Backward pass
-                        loss.backward();
-                        optimizer.step();
-
-                            fileLoss += loss.item<float>();
-                            fileBatchCount++;
-                            batchIndex++;
-
-                            // Dispose tensors to free memory
-                            inputs.Dispose();
-                            targets.Dispose();
-                            logits.Dispose();
-                            logitsFlat.Dispose();
-                            targetsFlat.Dispose();
-                            loss.Dispose();
-                        }
-                    }
-                    finally
-                    {
-                        progressTimer?.Dispose();
-                    }
-
-                    fileStopwatch.Stop();
+                    BatchLoopOutcome outcome = RunBatches(session, batches, totalBatches, progressPrefix, totalStopwatch, progressInterval, cancellationToken, out double fileLoss, out int fileBatchCount);
                     epochLoss += fileLoss;
                     totalBatchCount += fileBatchCount;
-
-                    double avgFileLoss = fileLoss / fileBatchCount;
-                    report(
-                        $"\r{progressPrefix} {fileBatchCount:N0}/{totalBatches:N0} (100%) | loss: {avgFileLoss:F4} | file {FormatElapsed(fileStopwatch.Elapsed)} | run {FormatElapsed(totalStopwatch.Elapsed)}\n");
+                    if (outcome != BatchLoopOutcome.Completed)
+                    {
+                        return;
+                    }
                 }
 
-                if (totalBatchCount > 0)
+                ReportEpochLoss(report, epoch, epochLoss, totalBatchCount);
+                if (!session.CompleteEpoch(epoch + 1, cancellationToken))
                 {
-                    double avgEpochLoss = epochLoss / totalBatchCount;
-                    report($"  Epoch {epoch + 1} complete - Average Loss: {avgEpochLoss:F4}");
+                    report("Training canceled.");
+                    return;
                 }
 
                 report("");
@@ -252,11 +196,14 @@ namespace Prima.Core
         }
 
         /// <summary>
-        /// Trains the model using structured JSONL records.
+        /// Trains the model using structured JSONL records. Safety is applied as in
+        /// <see cref="Train(TextDataLoader, Action{string}, System.Threading.CancellationToken, int)"/>.
         /// </summary>
         /// <param name="dataLoader">The structured data loader.</param>
         /// <param name="options">Structured training options.</param>
         /// <param name="progressCallback">Optional callback for reporting training progress.</param>
+        /// <param name="cancellationToken">Cancels training after the current batch.</param>
+        /// <param name="progressIntervalMs">How often the progress line is refreshed.</param>
         public void Train(
             StructuredDataLoader dataLoader,
             StructuredTrainingOptions options,
@@ -279,39 +226,16 @@ namespace Prima.Core
                 Initialize();
             }
 
-            object progressLock = new object();
-            Action<string> report = message =>
-            {
-                if (progressCallback == null)
-                {
-                    return;
-                }
-
-                lock (progressLock)
-                {
-                    progressCallback(message);
-                }
-            };
-
+            Action<string> report = CreateReporter(progressCallback);
             int progressInterval = Math.Max(100, progressIntervalMs);
             Stopwatch totalStopwatch = Stopwatch.StartNew();
-            report($"Initializing training for '{_configuration.ModelName}'...");
-            report($"  Device: {DeviceManager.DeviceDescription}");
-            report($"  Vocabulary size: {_configuration.VocabularySize}");
-            report($"  Embedding dimension: {_configuration.EmbeddingDimension}");
-            report($"  Number of heads: {_configuration.NumberOfHeads}");
-            report($"  Number of layers: {_configuration.NumberOfLayers}");
-            report($"  Context size: {_configuration.ContextSize}");
-            report($"  Structured split: {options.Split ?? "all"}");
-            report("");
+            ReportHeader(report, options.Split ?? "all");
 
             int recordCount = dataLoader.GetRecordCount(options.Split);
             report($"Found {recordCount} record(s)");
             report("");
 
-            optim.Optimizer optimizer = optim.AdamW(_model!.parameters(), lr: _configuration.LearningRate);
-
-            _model.train();
+            using TrainingSession session = BeginSession(report);
 
             for (int epoch = 0; epoch < _configuration.Epochs; epoch++)
             {
@@ -323,6 +247,7 @@ namespace Prima.Core
 
                 double epochLoss = 0.0;
                 int totalBatchCount = 0;
+                session.Epoch = epoch + 1;
 
                 report($"Epoch {epoch + 1}/{_configuration.Epochs}");
 
@@ -336,14 +261,14 @@ namespace Prima.Core
                     }
 
                     string recordName = record.Id ?? record.Source ?? $"record {recordIndex + 1}";
-                    int sequenceCount = dataLoader.GetSequenceCount(
-                        record,
-                        options,
-                        _tokenizer,
-                        _configuration.ContextSize,
-                        _configuration.UseStreamingBatches,
-                        _configuration.SlidingWindowOverlap);
+                    long[] tokens = _tokenizer.EncodeWithSpecialTokens(dataLoader.BuildTrainingText(record, options));
+                    bool streaming = _configuration.UseStreamingBatches;
+                    if (streaming)
+                    {
+                        TextDataLoader.ValidateOverlap(_configuration.ContextSize, _configuration.SlidingWindowOverlap);
+                    }
 
+                    int sequenceCount = TextDataLoader.CountSequences(tokens.Length, _configuration.ContextSize, streaming, _configuration.SlidingWindowOverlap);
                     if (sequenceCount == 0)
                     {
                         report(
@@ -352,96 +277,29 @@ namespace Prima.Core
                         continue;
                     }
 
-                    int totalBatches = GetTotalBatches(sequenceCount, _configuration.BatchSize);
+                    int totalBatches = TextDataLoader.CountBatches(sequenceCount, _configuration.BatchSize);
                     string progressPrefix = $"  [{recordIndex + 1}/{recordCount}] {recordName} | {sequenceCount:N0} seq |";
-                    report(
-                        $"\r{progressPrefix} 0/{totalBatches:N0} (0%) | file {FormatElapsed(TimeSpan.Zero)} | run {FormatElapsed(totalStopwatch.Elapsed)}");
 
-                    Stopwatch recordStopwatch = Stopwatch.StartNew();
-                    double recordLoss = 0.0;
-                    int recordBatchCount = 0;
-                    int batchIndex = 0;
+                    IEnumerable<TrainingBatch> batches = streaming
+                        ? TextDataLoader.CreateStreamingTrainingBatches(tokens, _configuration.ContextSize, _configuration.BatchSize, _configuration.SlidingWindowOverlap)
+                        : TextDataLoader.CreateTrainingBatches(tokens, _configuration.ContextSize, _configuration.BatchSize);
 
-                    IEnumerable<TrainingBatch> batches = dataLoader.CreateTrainingBatchesForRecord(
-                        record,
-                        options,
-                        _tokenizer,
-                        _configuration.ContextSize,
-                        _configuration.BatchSize,
-                        _configuration.UseStreamingBatches,
-                        _configuration.SlidingWindowOverlap);
-
-                    System.Threading.Timer? progressTimer = null;
-                    try
-                    {
-                        progressTimer = StartProgressTimer(
-                            report,
-                            progressInterval,
-                            () => batchIndex,
-                            totalBatches,
-                            progressPrefix,
-                            () => recordStopwatch.Elapsed,
-                            () => totalStopwatch.Elapsed);
-
-                        foreach (TrainingBatch batch in batches)
-                        {
-                            if (cancellationToken.IsCancellationRequested)
-                            {
-                                report("Training canceled.");
-                                return;
-                            }
-
-                            optimizer.zero_grad();
-
-                            Tensor inputs = tensor(batch.Inputs, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
-                            Tensor targets = tensor(batch.Targets, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
-
-                            Tensor logits = _model.forward(inputs);
-
-                            long batchSize = logits.shape[0];
-                            long seqLen = logits.shape[1];
-                            long vocabSize = logits.shape[2];
-
-                            Tensor logitsFlat = logits.view(batchSize * seqLen, vocabSize);
-                            Tensor targetsFlat = targets.view(batchSize * seqLen);
-
-                            Tensor loss = nn.functional.cross_entropy(logitsFlat, targetsFlat);
-
-                            loss.backward();
-                            optimizer.step();
-
-                            recordLoss += loss.item<float>();
-                            recordBatchCount++;
-                            batchIndex++;
-
-                            inputs.Dispose();
-                            targets.Dispose();
-                            logits.Dispose();
-                            logitsFlat.Dispose();
-                            targetsFlat.Dispose();
-                            loss.Dispose();
-                        }
-                    }
-                    finally
-                    {
-                        progressTimer?.Dispose();
-                    }
-
-                    recordStopwatch.Stop();
+                    BatchLoopOutcome outcome = RunBatches(session, batches, totalBatches, progressPrefix, totalStopwatch, progressInterval, cancellationToken, out double recordLoss, out int recordBatchCount);
                     epochLoss += recordLoss;
                     totalBatchCount += recordBatchCount;
-
-                    double avgRecordLoss = recordLoss / recordBatchCount;
-                    report(
-                        $"\r{progressPrefix} {recordBatchCount:N0}/{totalBatches:N0} (100%) | loss: {avgRecordLoss:F4} | file {FormatElapsed(recordStopwatch.Elapsed)} | run {FormatElapsed(totalStopwatch.Elapsed)}\n");
+                    if (outcome != BatchLoopOutcome.Completed)
+                    {
+                        return;
+                    }
 
                     recordIndex++;
                 }
 
-                if (totalBatchCount > 0)
+                ReportEpochLoss(report, epoch, epochLoss, totalBatchCount);
+                if (!session.CompleteEpoch(epoch + 1, cancellationToken))
                 {
-                    double avgEpochLoss = epochLoss / totalBatchCount;
-                    report($"  Epoch {epoch + 1} complete - Average Loss: {avgEpochLoss:F4}");
+                    report("Training canceled.");
+                    return;
                 }
 
                 report("");
@@ -450,10 +308,355 @@ namespace Prima.Core
             report("Training complete.");
         }
 
-        private static int GetTotalBatches(int sequenceCount, int batchSize)
+        private enum BatchLoopOutcome
         {
-            int safeBatchSize = Math.Max(1, batchSize);
-            return Math.Max(1, (int)Math.Ceiling(sequenceCount / (double)safeBatchSize));
+            Completed,
+            Cancelled,
+            SafetyStop
+        }
+
+        /// <summary>
+        /// Per-run state shared by both Train overloads: optimizer, governor and step counter.
+        /// </summary>
+        private sealed class TrainingSession : IDisposable
+        {
+            public TrainingSession(LanguageModel owner, Action<string> report, optim.Optimizer optimizer, SafetyGovernor? governor, bool ownsGovernor)
+            {
+                Owner = owner;
+                Report = report;
+                Optimizer = optimizer;
+                Governor = governor;
+                OwnsGovernor = ownsGovernor;
+            }
+
+            public LanguageModel Owner { get; }
+
+            public Action<string> Report { get; }
+
+            public optim.Optimizer Optimizer { get; }
+
+            public SafetyGovernor? Governor { get; }
+
+            public bool OwnsGovernor { get; }
+
+            public int Epoch { get; set; }
+
+            public long GlobalStep { get; set; }
+
+            public bool CompleteEpoch(int epoch, CancellationToken cancellationToken)
+            {
+                if (Governor == null)
+                {
+                    if (Owner._configuration.GcBetweenEpochs)
+                    {
+                        GC.Collect();
+                    }
+
+                    return !cancellationToken.IsCancellationRequested;
+                }
+
+                return Governor.CompleteEpoch(epoch, Owner._configuration.Epochs, cancellationToken);
+            }
+
+            public void Dispose()
+            {
+                if (OwnsGovernor)
+                {
+                    Governor?.Dispose();
+                }
+            }
+        }
+
+        private TrainingSession BeginSession(Action<string> report)
+        {
+            SafetyStopReason = null;
+            LastCheckpointPath = null;
+            optim.Optimizer optimizer = optim.AdamW(_model!.parameters(), lr: _configuration.LearningRate);
+            _model.train();
+
+            SafetyGovernor? governor = SafetyGovernor;
+            bool owns = false;
+            if (governor == null && AutomaticSafety)
+            {
+                governor = Core.SafetyGovernor.CreateForConfiguration(_configuration);
+                owns = true;
+            }
+
+            return new TrainingSession(this, report, optimizer, governor, owns);
+        }
+
+        private BatchLoopOutcome RunBatches(
+            TrainingSession session,
+            IEnumerable<TrainingBatch> batches,
+            int totalBatches,
+            string progressPrefix,
+            Stopwatch totalStopwatch,
+            int progressInterval,
+            CancellationToken cancellationToken,
+            out double unitLoss,
+            out int unitBatchCount)
+        {
+            Action<string> report = session.Report;
+            report(
+                $"\r{progressPrefix} 0/{totalBatches:N0} (0%) | file {FormatElapsed(TimeSpan.Zero)} | run {FormatElapsed(totalStopwatch.Elapsed)}");
+
+            Stopwatch unitStopwatch = Stopwatch.StartNew();
+            double loss = 0.0;
+            int batchCount = 0;
+            int batchIndex = 0;
+
+            System.Threading.Timer? progressTimer = null;
+            try
+            {
+                progressTimer = StartProgressTimer(
+                    report,
+                    progressInterval,
+                    () => Volatile.Read(ref batchIndex),
+                    totalBatches,
+                    progressPrefix,
+                    () => unitStopwatch.Elapsed,
+                    () => totalStopwatch.Elapsed);
+
+                foreach (TrainingBatch batch in batches)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        report("Training canceled.");
+                        unitLoss = loss;
+                        unitBatchCount = batchCount;
+                        return BatchLoopOutcome.Cancelled;
+                    }
+
+                    if (session.Governor != null)
+                    {
+                        SafetyCheckResult check = session.Governor.CheckStep(
+                            new SafetyStepContext(session.Epoch, _configuration.Epochs, session.GlobalStep),
+                            cancellationToken);
+
+                        if (check.CheckpointDue)
+                        {
+                            SaveSafetyCheckpoint(session, "periodic", "periodic");
+                        }
+
+                        if (check.Stop)
+                        {
+                            SafetyStopReason = check.StopReason ?? "safety stop";
+                            SaveSafetyCheckpoint(session, "safety-stop", "safety stop");
+                            report($"Training stopped for safety: {SafetyStopReason}");
+                            unitLoss = loss;
+                            unitBatchCount = batchCount;
+                            return BatchLoopOutcome.SafetyStop;
+                        }
+
+                        if (cancellationToken.IsCancellationRequested)
+                        {
+                            report("Training canceled.");
+                            unitLoss = loss;
+                            unitBatchCount = batchCount;
+                            return BatchLoopOutcome.Cancelled;
+                        }
+                    }
+
+                    loss += TrainStep(session.Optimizer, batch);
+                    batchCount++;
+                    Interlocked.Increment(ref batchIndex);
+                    session.GlobalStep++;
+                }
+            }
+            finally
+            {
+                progressTimer?.Dispose();
+            }
+
+            unitStopwatch.Stop();
+            double avgLoss = batchCount > 0 ? loss / batchCount : 0.0;
+            report(
+                $"\r{progressPrefix} {batchCount:N0}/{totalBatches:N0} (100%) | loss: {avgLoss:F4} | file {FormatElapsed(unitStopwatch.Elapsed)} | run {FormatElapsed(totalStopwatch.Elapsed)}\n");
+
+            unitLoss = loss;
+            unitBatchCount = batchCount;
+            return BatchLoopOutcome.Completed;
+        }
+
+        private float TrainStep(optim.Optimizer optimizer, TrainingBatch batch)
+        {
+            optimizer.zero_grad();
+
+            // Create tensors from batch data on the correct device
+            using Tensor inputs = tensor(batch.Inputs, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
+            using Tensor targets = tensor(batch.Targets, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice);
+
+            // Forward pass
+            using Tensor logits = _model!.forward(inputs);
+
+            // Reshape for cross-entropy loss
+            // logits: [batch, seq, vocab] -> [batch * seq, vocab]
+            // targets: [batch, seq] -> [batch * seq]
+            long batchSize = logits.shape[0];
+            long seqLen = logits.shape[1];
+            long vocabSize = logits.shape[2];
+
+            using Tensor logitsFlat = logits.view(batchSize * seqLen, vocabSize);
+            using Tensor targetsFlat = targets.view(batchSize * seqLen);
+
+            // Compute cross-entropy loss, then backward pass and optimizer step
+            using Tensor loss = nn.functional.cross_entropy(logitsFlat, targetsFlat);
+            loss.backward();
+            optimizer.step();
+
+            return loss.item<float>();
+        }
+
+        private void SaveSafetyCheckpoint(TrainingSession session, string kind, string reason)
+        {
+            SafetyGovernor governor = session.Governor!;
+            string? root = governor.CheckpointDirectory ?? _configuration.CheckpointDirectory;
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                if (kind != "periodic")
+                {
+                    governor.ReportCheckpointFailed("no checkpoint directory configured; the caller should save the model", session.Epoch, session.GlobalStep);
+                }
+
+                return;
+            }
+
+            string directory = Path.Combine(root, $"{SanitizeFileName(_configuration.ModelName)}-epoch{session.Epoch}-step{session.GlobalStep}-{kind}");
+            try
+            {
+                SafetyStatistics stats = governor.Statistics;
+                TrainingCheckpointMetadata metadata = new TrainingCheckpointMetadata
+                {
+                    ModelName = _configuration.ModelName,
+                    Epoch = session.Epoch,
+                    TotalEpochs = _configuration.Epochs,
+                    GlobalStep = session.GlobalStep,
+                    Configuration = _configuration,
+                    LastGpuTemperature = governor.LastSnapshot?.TemperatureCelsius is double last ? (int)Math.Round(last) : null,
+                    PeakGpuTemperature = stats.PeakTemperatureCelsius is double peak ? (int)Math.Round(peak) : null,
+                    ThermalThrottleCount = stats.ThrottleEvents,
+                    TotalThrottleTimeSeconds = stats.ThrottleTime.TotalSeconds,
+                    ThermalCriticalCount = stats.Pauses,
+                    IsThermalCheckpoint = kind != "periodic",
+                    ThermalState = governor.State.ToString(),
+                    AbortReason = kind == "periodic" ? null : SafetyStopReason
+                };
+
+                if (session.Optimizer is OptimizerHelper helper)
+                {
+                    TrainingCheckpoint.Save(directory, this, helper, metadata);
+                }
+                else
+                {
+                    Directory.CreateDirectory(directory);
+                    Save(Path.Combine(directory, metadata.ModelFile));
+                }
+
+                // Metadata beside model.bin so the checkpoint can be loaded by Prima.Inference / Prima.FineTuning.
+                ModelSerializer.SaveMetadata(this, Path.Combine(directory, Path.ChangeExtension(metadata.ModelFile, ".json")));
+                LastCheckpointPath = directory;
+                governor.ReportCheckpoint(directory, reason, session.Epoch, session.GlobalStep);
+
+                if (kind == "periodic")
+                {
+                    PrunePeriodicCheckpoints(root, Math.Max(1, governor.Options.CheckpointsToKeep));
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is ExternalException)
+            {
+                governor.ReportCheckpointFailed(ex.Message, session.Epoch, session.GlobalStep);
+            }
+        }
+
+        private void PrunePeriodicCheckpoints(string root, int keep)
+        {
+            string prefix = SanitizeFileName(_configuration.ModelName) + "-epoch";
+            DirectoryInfo[] periodic = new DirectoryInfo(root)
+                .GetDirectories(prefix + "*-periodic")
+                .OrderByDescending(d => CheckpointStep(d.Name))
+                .ThenByDescending(d => d.CreationTimeUtc)
+                .ToArray();
+
+            foreach (DirectoryInfo old in periodic.Skip(keep))
+            {
+                try
+                {
+                    old.Delete(recursive: true);
+                }
+                catch (IOException)
+                {
+                    // Best effort.
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // Best effort.
+                }
+            }
+        }
+
+        private static long CheckpointStep(string directoryName)
+        {
+            const string marker = "-step";
+            int start = directoryName.LastIndexOf(marker, StringComparison.Ordinal);
+            if (start < 0)
+            {
+                return -1;
+            }
+
+            start += marker.Length;
+            int end = directoryName.IndexOf('-', start);
+            string digits = end > start ? directoryName.Substring(start, end - start) : directoryName.Substring(start);
+            return long.TryParse(digits, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long step) ? step : -1;
+        }
+
+        private static string SanitizeFileName(string name)
+        {
+            char[] invalid = Path.GetInvalidFileNameChars();
+            string clean = new string((name ?? "model").Select(c => invalid.Contains(c) || char.IsWhiteSpace(c) ? '_' : c).ToArray());
+            return string.IsNullOrEmpty(clean) ? "model" : clean;
+        }
+
+        private Action<string> CreateReporter(Action<string>? progressCallback)
+        {
+            object progressLock = new object();
+            return message =>
+            {
+                if (progressCallback == null)
+                {
+                    return;
+                }
+
+                lock (progressLock)
+                {
+                    progressCallback(message);
+                }
+            };
+        }
+
+        private void ReportHeader(Action<string> report, string? structuredSplit)
+        {
+            report($"Initializing training for '{_configuration.ModelName}'...");
+            report($"  Device: {DeviceManager.DeviceDescription}");
+            report($"  Vocabulary size: {_configuration.VocabularySize}");
+            report($"  Embedding dimension: {_configuration.EmbeddingDimension}");
+            report($"  Number of heads: {_configuration.NumberOfHeads}");
+            report($"  Number of layers: {_configuration.NumberOfLayers}");
+            report($"  Context size: {_configuration.ContextSize}");
+            if (structuredSplit != null)
+            {
+                report($"  Structured split: {structuredSplit}");
+            }
+
+            report("");
+        }
+
+        private static void ReportEpochLoss(Action<string> report, int epoch, double epochLoss, int totalBatchCount)
+        {
+            if (totalBatchCount > 0)
+            {
+                double avgEpochLoss = epochLoss / totalBatchCount;
+                report($"  Epoch {epoch + 1} complete - Average Loss: {avgEpochLoss:F4}");
+            }
         }
 
         private static System.Threading.Timer? StartProgressTimer(
@@ -504,20 +707,24 @@ namespace Prima.Core
         /// <returns>The generated text.</returns>
         public string Generate(string prompt, int maxLength = 1024, float temperature = 1.0f)
         {
-            if (_model == null)
-            {
-                throw new InvalidOperationException("Model has not been initialized. Call Initialize() or Train() first.");
-            }
+            return Generate(prompt, maxLength, temperature, CancellationToken.None);
+        }
 
-            if (string.IsNullOrEmpty(prompt))
-            {
-                throw new ArgumentNullException(nameof(prompt));
-            }
-
-            long[] promptTokens = _tokenizer.Encode(prompt);
-            long[] generatedTokens = _model.Generate(promptTokens, maxLength, temperature);
-
-            return _tokenizer.Decode(generatedTokens);
+        /// <summary>
+        /// Generates text based on a prompt, honoring the safety governor (timeout, tokens-per-second cap,
+        /// thermal checks) and cancellation. See <see cref="LastGenerationStopReason"/> if output ends early.
+        /// </summary>
+        /// <param name="prompt">The input prompt text.</param>
+        /// <param name="maxLength">The maximum number of tokens to generate.</param>
+        /// <param name="temperature">Sampling temperature (higher = more random).</param>
+        /// <param name="cancellationToken">Stops generation before the next token.</param>
+        /// <returns>The prompt followed by the generated text.</returns>
+        public string Generate(string prompt, int maxLength, float temperature, CancellationToken cancellationToken)
+        {
+            long[] promptTokens = PrepareGeneration(prompt);
+            List<long> result = new List<long>(promptTokens);
+            result.AddRange(GenerateTokens(promptTokens, maxLength, temperature, cancellationToken));
+            return _tokenizer.Decode(result.ToArray());
         }
 
         /// <summary>
@@ -529,32 +736,21 @@ namespace Prima.Core
         /// <returns>An enumerable of generated token strings as they are produced.</returns>
         public IEnumerable<string> GenerateStreaming(string prompt, int maxLength = 1024, float temperature = 1.0f)
         {
-            if (_model == null)
-            {
-                throw new InvalidOperationException("Model has not been initialized. Call Initialize() or Train() first.");
-            }
+            return GenerateStreaming(prompt, maxLength, temperature, CancellationToken.None);
+        }
 
-            if (string.IsNullOrEmpty(prompt))
-            {
-                throw new ArgumentNullException(nameof(prompt));
-            }
-
-            long[] promptTokens = _tokenizer.Encode(prompt);
-            int promptLength = promptTokens.Length;
-            int tokenIndex = 0;
-
-            foreach (long token in _model.GenerateStreaming(promptTokens, maxLength, temperature))
-            {
-                tokenIndex++;
-                // Skip prompt tokens
-                if (tokenIndex <= promptLength)
-                {
-                    continue;
-                }
-
-                string s = _tokenizer.DecodeToken(token);
-                yield return s;
-            }
+        /// <summary>
+        /// Generates text with streaming output, honoring the safety governor and cancellation.
+        /// </summary>
+        /// <param name="prompt">The input prompt text.</param>
+        /// <param name="maxLength">The maximum number of tokens to generate.</param>
+        /// <param name="temperature">Sampling temperature (higher = more random).</param>
+        /// <param name="cancellationToken">Stops generation before the next token.</param>
+        /// <returns>An enumerable of generated token strings as they are produced.</returns>
+        public IEnumerable<string> GenerateStreaming(string prompt, int maxLength, float temperature, CancellationToken cancellationToken)
+        {
+            long[] promptTokens = PrepareGeneration(prompt);
+            return GenerateTokens(promptTokens, maxLength, temperature, cancellationToken).Select(token => _tokenizer.DecodeToken(token));
         }
 
         /// <summary>
@@ -567,6 +763,39 @@ namespace Prima.Core
         /// <returns>The complete generated text.</returns>
         public string GenerateWithCallback(string prompt, Action<string> onToken, int maxLength = 1024, float temperature = 1.0f)
         {
+            return GenerateWithCallback(prompt, onToken, maxLength, temperature, CancellationToken.None);
+        }
+
+        /// <summary>
+        /// Generates text with a callback for each token, honoring the safety governor and cancellation.
+        /// </summary>
+        /// <param name="prompt">The input prompt text.</param>
+        /// <param name="onToken">Callback invoked for each generated token string.</param>
+        /// <param name="maxLength">The maximum number of tokens to generate.</param>
+        /// <param name="temperature">Sampling temperature (higher = more random).</param>
+        /// <param name="cancellationToken">Stops generation before the next token.</param>
+        /// <returns>The complete generated text.</returns>
+        public string GenerateWithCallback(string prompt, Action<string> onToken, int maxLength, float temperature, CancellationToken cancellationToken)
+        {
+            if (onToken == null)
+            {
+                throw new ArgumentNullException(nameof(onToken));
+            }
+
+            long[] promptTokens = PrepareGeneration(prompt);
+            StringBuilder result = new StringBuilder(prompt);
+            foreach (long token in GenerateTokens(promptTokens, maxLength, temperature, cancellationToken))
+            {
+                string s = _tokenizer.DecodeToken(token);
+                result.Append(s);
+                onToken(s);
+            }
+
+            return result.ToString();
+        }
+
+        private long[] PrepareGeneration(string prompt)
+        {
             if (_model == null)
             {
                 throw new InvalidOperationException("Model has not been initialized. Call Initialize() or Train() first.");
@@ -577,26 +806,65 @@ namespace Prima.Core
                 throw new ArgumentNullException(nameof(prompt));
             }
 
-            long[] promptTokens = _tokenizer.Encode(prompt);
-            StringBuilder result = new StringBuilder(prompt);
-            int promptLength = promptTokens.Length;
-            int tokenIndex = 0;
+            return _tokenizer.Encode(prompt);
+        }
 
-            foreach (long token in _model.GenerateStreaming(promptTokens, maxLength, temperature))
+        /// <summary>
+        /// The one generation loop: yields new tokens (not the prompt), asking the safety governor before each one.
+        /// </summary>
+        private IEnumerable<long> GenerateTokens(long[] promptTokens, int maxLength, float temperature, CancellationToken cancellationToken)
+        {
+            LastGenerationStopReason = null;
+            SafetyGovernor? governor = SafetyGovernor;
+            bool owns = false;
+            if (governor == null && AutomaticSafety)
             {
-                tokenIndex++;
-                // Skip prompt tokens
-                if (tokenIndex <= promptLength)
-                {
-                    continue;
-                }
-
-                string s = _tokenizer.DecodeToken(token);
-                result.Append(s);
-                onToken(s);
+                // Generation never writes checkpoints, and must not append to a training run's thermal log
+                // recorded in the model's metadata.
+                governor = Core.SafetyGovernor.CreateForConfiguration(_configuration, useConfiguredPaths: false);
+                owns = true;
             }
 
-            return result.ToString();
+            try
+            {
+                governor?.BeginGeneration();
+                using IEnumerator<long> tokens = _model!.GenerateStreaming(promptTokens, maxLength, temperature).Skip(promptTokens.Length).GetEnumerator();
+                int produced = 0;
+                while (true)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        LastGenerationStopReason = "cancelled";
+                        yield break;
+                    }
+
+                    if (governor != null)
+                    {
+                        SafetyCheckResult check = governor.CheckToken(produced, cancellationToken);
+                        if (check.Stop)
+                        {
+                            LastGenerationStopReason = check.StopReason ?? "safety stop";
+                            yield break;
+                        }
+                    }
+
+                    if (!tokens.MoveNext())
+                    {
+                        yield break;
+                    }
+
+                    produced++;
+                    yield return tokens.Current;
+                }
+            }
+            finally
+            {
+                governor?.EndGeneration();
+                if (owns)
+                {
+                    governor?.Dispose();
+                }
+            }
         }
 
         /// <summary>

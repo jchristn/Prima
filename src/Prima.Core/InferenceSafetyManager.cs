@@ -9,6 +9,10 @@ namespace Prima.Core
     /// Manages GPU safety during inference/generation operations.
     /// Provides thermal monitoring, rate limiting, and timeout handling.
     /// </summary>
+    /// <remarks>
+    /// Legacy, NVIDIA-only helper kept for API compatibility. Prima's training, fine-tuning and generation loops
+    /// use <see cref="SafetyGovernor"/> (vendor-neutral telemetry + <see cref="SafetyPolicy"/>) instead.
+    /// </remarks>
     public sealed class InferenceSafetyManager : IDisposable
     {
         private readonly ModelConfiguration _configuration;

@@ -19,6 +19,10 @@ namespace Prima.Core
     /// Manages GPU safety during training operations.
     /// Provides thermal monitoring, throttling, checkpointing, and cooldown.
     /// </summary>
+    /// <remarks>
+    /// Legacy, NVIDIA-only helper kept for API compatibility. Prima's training, fine-tuning and generation loops
+    /// use <see cref="SafetyGovernor"/> (vendor-neutral telemetry + <see cref="SafetyPolicy"/>) instead.
+    /// </remarks>
     public sealed class TrainingSafetyManager : IDisposable
     {
         private readonly ModelConfiguration _configuration;

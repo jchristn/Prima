@@ -3,7 +3,6 @@ namespace Prima.Core
     using System;
     using System.Collections.Generic;
     using System.IO;
-    using System.Linq;
     using System.Text;
     using System.Text.Json;
 
@@ -211,55 +210,7 @@ namespace Prima.Core
             int contextSize,
             int batchSize)
         {
-            long[] allTokens = tokenizer.EncodeWithSpecialTokens(text);
-
-            if (allTokens.Length <= contextSize)
-            {
-                yield break;
-            }
-
-            int numSequences = allTokens.Length - contextSize;
-            List<long[]> inputSequences = new List<long[]>();
-            List<long[]> targetSequences = new List<long[]>();
-
-            for (int i = 0; i < numSequences; i++)
-            {
-                long[] input = new long[contextSize];
-                long[] target = new long[contextSize];
-
-                for (int j = 0; j < contextSize; j++)
-                {
-                    input[j] = allTokens[i + j];
-                    target[j] = allTokens[i + j + 1];
-                }
-
-                inputSequences.Add(input);
-                targetSequences.Add(target);
-            }
-
-            Random random = new Random(42);
-            int[] indices = Enumerable.Range(0, numSequences).ToArray();
-            random.Shuffle(indices);
-
-            for (int batchStart = 0; batchStart < numSequences; batchStart += batchSize)
-            {
-                int currentBatchSize = Math.Min(batchSize, numSequences - batchStart);
-                long[,] batchInputs = new long[currentBatchSize, contextSize];
-                long[,] batchTargets = new long[currentBatchSize, contextSize];
-
-                for (int i = 0; i < currentBatchSize; i++)
-                {
-                    int idx = indices[batchStart + i];
-
-                    for (int j = 0; j < contextSize; j++)
-                    {
-                        batchInputs[i, j] = inputSequences[idx][j];
-                        batchTargets[i, j] = targetSequences[idx][j];
-                    }
-                }
-
-                yield return new TrainingBatch(batchInputs, batchTargets);
-            }
+            return TextDataLoader.CreateTrainingBatches(tokenizer.EncodeWithSpecialTokens(text), contextSize, batchSize);
         }
 
         private static IEnumerable<TrainingBatch> CreateStreamingBatches(
@@ -269,53 +220,13 @@ namespace Prima.Core
             int batchSize,
             int overlap)
         {
-            if (overlap < 0 || overlap >= contextSize)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(overlap),
-                    $"Overlap must be between 0 and {contextSize - 1}.");
-            }
-
-            long[] allTokens = tokenizer.EncodeWithSpecialTokens(text);
-
-            if (allTokens.Length <= contextSize)
-            {
-                yield break;
-            }
-
-            int stride = contextSize - overlap;
-            int maxStart = allTokens.Length - contextSize - 1;
-            if (maxStart < 0)
-            {
-                yield break;
-            }
-
-            int totalSequences = (maxStart / stride) + 1;
-
-            for (int sequenceIndex = 0; sequenceIndex < totalSequences; sequenceIndex += batchSize)
-            {
-                int currentBatchSize = Math.Min(batchSize, totalSequences - sequenceIndex);
-                long[,] batchInputs = new long[currentBatchSize, contextSize];
-                long[,] batchTargets = new long[currentBatchSize, contextSize];
-
-                for (int i = 0; i < currentBatchSize; i++)
-                {
-                    int start = (sequenceIndex + i) * stride;
-                    for (int j = 0; j < contextSize; j++)
-                    {
-                        batchInputs[i, j] = allTokens[start + j];
-                        batchTargets[i, j] = allTokens[start + j + 1];
-                    }
-                }
-
-                yield return new TrainingBatch(batchInputs, batchTargets);
-            }
+            TextDataLoader.ValidateOverlap(contextSize, overlap);
+            return TextDataLoader.CreateStreamingTrainingBatches(tokenizer.EncodeWithSpecialTokens(text), contextSize, batchSize, overlap);
         }
 
         private static int GetSequenceCount(string text, ITokenizer tokenizer, int contextSize)
         {
-            long[] tokens = tokenizer.EncodeWithSpecialTokens(text);
-            return Math.Max(0, tokens.Length - contextSize);
+            return TextDataLoader.CountSequences(tokenizer.EncodeWithSpecialTokens(text).Length, contextSize, streaming: false, overlap: 0);
         }
 
         private static int GetSequenceCountStreaming(
@@ -324,27 +235,8 @@ namespace Prima.Core
             int contextSize,
             int overlap)
         {
-            if (overlap < 0 || overlap >= contextSize)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(overlap),
-                    $"Overlap must be between 0 and {contextSize - 1}.");
-            }
-
-            long[] tokens = tokenizer.EncodeWithSpecialTokens(text);
-            if (tokens.Length <= contextSize)
-            {
-                return 0;
-            }
-
-            int stride = contextSize - overlap;
-            int maxStart = tokens.Length - contextSize - 1;
-            if (maxStart < 0)
-            {
-                return 0;
-            }
-
-            return (maxStart / stride) + 1;
+            TextDataLoader.ValidateOverlap(contextSize, overlap);
+            return TextDataLoader.CountSequences(tokenizer.EncodeWithSpecialTokens(text).Length, contextSize, streaming: true, overlap: overlap);
         }
     }
 }

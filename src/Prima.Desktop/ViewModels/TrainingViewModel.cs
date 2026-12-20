@@ -458,9 +458,10 @@ public partial class TrainingViewModel : WorkspaceViewModel
         _trainingService.ProgressUpdated += OnProgressUpdated;
         _trainingService.TrainingCompleted += OnTrainingCompleted;
 
-        // Subscribe to GPU thermal events
+        // GPU readings drive the temperature display; the shared Prima.Core safety governor (inside training)
+        // throttles, pauses at critical temperature and resumes, and reports what it did through SafetyEventRaised.
         _gpuMonitorService.MetricsUpdated += OnGpuMetricsUpdated;
-        _gpuMonitorService.ThermalThresholdCrossed += OnThermalThresholdCrossed;
+        _trainingService.SafetyEventRaised += OnSafetyEvent;
     }
 
     private void OnGpuMetricsUpdated(GpuMetrics metrics)
@@ -482,42 +483,69 @@ public partial class TrainingViewModel : WorkspaceViewModel
         OnPropertyChanged(nameof(HasThermalIssue));
     }
 
-    private async void OnThermalThresholdCrossed(GpuStatus newStatus, int temperature)
+    private void OnSafetyEvent(Prima.Core.SafetyEventArgs e)
     {
-        // Handle critical temperature - auto-pause training
-        if (newStatus == GpuStatus.Critical && IsTraining && !IsPaused && !IsThermalPaused)
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => HandleSafetyEvent(e));
+    }
+
+    private async void HandleSafetyEvent(Prima.Core.SafetyEventArgs e)
+    {
+        AddLogMessage(e.Message);
+        string reading = e.Snapshot?.Describe() ?? "device too hot";
+
+        switch (e.Kind)
         {
-            IsThermalPaused = true;
-            _trainingService.PauseTraining();
-            IsPaused = true;
+            case Prima.Core.SafetyEventKind.Paused:
+                if (IsTraining && !IsThermalPaused)
+                {
+                    IsThermalPaused = true;
+                    IsPaused = true;
+                    ThermalWarningMessage = $"Training PAUSED - {reading}";
+                    ShowThermalWarning = true;
+                    OnPropertyChanged(nameof(HasThermalIssue));
 
-            ThermalWarningMessage = $"Training PAUSED - GPU temperature critical ({temperature}°C)";
-            ShowThermalWarning = true;
+                    await _dialogService.ShowWarningAsync(
+                        "Thermal Safety",
+                        $"Training has been automatically paused due to critical temperature ({reading}).\n\n" +
+                        "Training will automatically resume when the temperature drops to a safe level.");
+                }
 
-            await _dialogService.ShowWarningAsync(
-                "Thermal Safety",
-                $"Training has been automatically paused due to critical GPU temperature ({temperature}°C).\n\n" +
-                "Training will automatically resume when the temperature drops to a safe level.");
+                break;
+
+            case Prima.Core.SafetyEventKind.Resumed:
+                if (IsThermalPaused)
+                {
+                    IsThermalPaused = false;
+                    IsPaused = false;
+                    ShowThermalWarning = false;
+                    ThermalWarningMessage = "";
+                    OnPropertyChanged(nameof(HasThermalIssue));
+
+                    await _dialogService.ShowInfoAsync(
+                        "Thermal Recovery",
+                        $"Temperature has dropped to a safe level ({reading}). Training has been resumed.");
+                }
+
+                break;
+
+            case Prima.Core.SafetyEventKind.ThrottleStarted:
+            case Prima.Core.SafetyEventKind.Stopping:
+            case Prima.Core.SafetyEventKind.CheckpointFailed:
+                ThermalWarningMessage = e.Message;
+                ShowThermalWarning = true;
+                OnPropertyChanged(nameof(HasThermalIssue));
+                break;
+
+            case Prima.Core.SafetyEventKind.ThrottleEnded:
+                if (!IsThermalPaused)
+                {
+                    ShowThermalWarning = false;
+                    ThermalWarningMessage = "";
+                    OnPropertyChanged(nameof(HasThermalIssue));
+                }
+
+                break;
         }
-        // Handle recovery - auto-resume if we were thermal paused
-        else if (newStatus == GpuStatus.Normal && IsThermalPaused)
-        {
-            IsThermalPaused = false;
-            ShowThermalWarning = false;
-            ThermalWarningMessage = "";
-
-            if (IsTraining && IsPaused)
-            {
-                _trainingService.ResumeTraining();
-                IsPaused = false;
-
-                await _dialogService.ShowInfoAsync(
-                    "Thermal Recovery",
-                    $"GPU temperature has dropped to a safe level ({temperature}°C). Training has been resumed.");
-            }
-        }
-
-        OnPropertyChanged(nameof(HasThermalIssue));
     }
 
     public override async void OnNavigatedTo()
@@ -935,7 +963,7 @@ public partial class TrainingViewModel : WorkspaceViewModel
         _trainingService.ProgressUpdated -= OnProgressUpdated;
         _trainingService.TrainingCompleted -= OnTrainingCompleted;
         _gpuMonitorService.MetricsUpdated -= OnGpuMetricsUpdated;
-        _gpuMonitorService.ThermalThresholdCrossed -= OnThermalThresholdCrossed;
+        _trainingService.SafetyEventRaised -= OnSafetyEvent;
         _trainingCts?.Dispose();
     }
 }

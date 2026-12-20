@@ -394,7 +394,7 @@ dotnet test src/Test.Nunit                            # NUnit adapter
 The shared descriptors cover:
 
 - core data loading, JSONL parsing, hashing, tokenizer factories and serializer edge cases;
-- GPU/device safety, inference safety, training safety and thermal logging (the building blocks described in [Hardware Safety](GPU_DETECTION.md#not-yet-enforced));
+- GPU/device safety, inference safety, training safety and thermal logging and the safety governor, policy and telemetry providers (fake telemetry and a fake clock; see [Hardware Safety](GPU_DETECTION.md#how-the-safety-governor-works));
 - training, fine-tuning, metadata and model reload workflows;
 - GGUF export with every implemented quantization (F32, F16, Q8_0, Q4_0), file-size ordering (F32 > F16 > Q8_0 > Q4_0), tensor names and shapes, and metadata;
 - ONNX container export and configuration round-trip;

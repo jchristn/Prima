@@ -143,6 +143,25 @@ namespace Prima.Core
         public int InferenceBatchSize { get; set; } = 8;
 
         /// <summary>
+        /// Gets or sets how many degrees Celsius are added to every temperature threshold when the reading comes
+        /// from a CPU sensor. CPUs are designed to run hotter than GPUs (most throttle themselves near 100°C), so
+        /// the GPU thresholds shifted by this offset are used for CPU runs.
+        /// </summary>
+        public int CpuTemperatureOffset { get; set; } = 10;
+
+        /// <summary>
+        /// Gets or sets how many degrees below the throttle temperature the device must cool before throttling ends
+        /// (hysteresis, so the run does not flap in and out of throttling).
+        /// </summary>
+        public int ThrottleHysteresis { get; set; } = 3;
+
+        /// <summary>
+        /// Gets or sets the longest a run stays paused at critical temperature before it saves a checkpoint and
+        /// stops (0 = wait indefinitely).
+        /// </summary>
+        public int MaxPauseMinutes { get; set; } = 10;
+
+        /// <summary>
         /// Creates default settings for the specified safety mode.
         /// </summary>
         /// <param name="mode">The safety mode.</param>

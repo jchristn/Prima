@@ -333,7 +333,6 @@ namespace Test
             }
             else
             {
-                progress.ExpectedBatches = PrimaCli.CountTextBatches(dataDirectory, model.Tokenizer, model.Configuration);
                 model.Train(new TextDataLoader(dataDirectory), progress.Handle);
             }
         }

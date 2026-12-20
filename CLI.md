@@ -90,7 +90,8 @@ Running a tool with no arguments prints a short usage summary and exits with cod
 | `2` | Usage error | Unknown option, missing argument, bad value, `--embedding` not divisible by `--heads` |
 | `3` | Input not found | Model file, its `.json` metadata, or the data directory (or no `*.txt` / `*.jsonl` files in it) |
 | `4` | Device unavailable | `--device=gpu` with no usable GPU |
-| `5` | Refused by a safety check | `--safety-mode=unrestricted` without `--i-accept-the-risk`; batch, context or memory limits (see [Hardware Safety](GPU_DETECTION.md#what-is-enforced-today)) |
+| `5` | Refused by a safety check | `--safety-mode=unrestricted` without `--i-accept-the-risk`; batch, context or memory limits (see [Hardware Safety](GPU_DETECTION.md#what-is-enforced)) |
+| `75` | Stopped by the safety governor | The device reached the shutdown temperature, or stayed too hot for 10 minutes while paused. Training and fine-tuning save a checkpoint and the partial model first; inference keeps the text generated so far |
 | `130` | Cancelled with Ctrl-C | Training and fine-tuning save the partial model first |
 
 ## Prima.Training
@@ -170,7 +171,7 @@ Prima.FineTuning --device-info [--device=<type>]
 
 - The model shape and tokenizer always come from the base model's metadata. Model and tokenizer options such as `--layers` are not accepted.
 - Epochs, batch size, learning rate and streaming settings always come from this command line (or its defaults), not from the base model.
-- The safety switches `--eco-mode`, `--power-limit-watts`, `--allow-memory-overflow`, `--allow-large-context`, `--no-gc-between-epochs` and `--disable-thermal-protection` start from their defaults rather than being inherited from the base model.
+- The safety switches `--eco-mode`, `--power-limit-watts`, `--allow-memory-overflow`, `--allow-large-context`, `--no-gc-between-epochs` and `--disable-thermal-protection`, and the `--checkpoint-dir` and `--thermal-log` paths, start from their defaults rather than being inherited from the base model.
 
 **Examples:**
 
@@ -212,13 +213,12 @@ Prima.Inference --device-info [--device=<type>]
 
 | Option | Default | Description |
 |---|---|---|
-| `--max-tokens-per-second=<n>` | `0` | Rate-limit generation; 0 is unlimited |
-| `--generation-timeout=<s>` | `300` | Stop generating after this many seconds |
-| `--thermal-check-interval=<n>` | `100` | Tokens between GPU temperature checks |
-| `--disable-thermal-protection` | | Turn off GPU temperature monitoring |
+| `--max-tokens-per-second=<n>` | `0` | Pace generation to at most this many tokens per second; 0 is unlimited |
+| `--generation-timeout=<s>` | `300` | Stop generating after this many seconds; the text generated so far is printed with a "stopped early" note |
+| `--thermal-check-interval=<n>` | `100` | Read the temperature (or thermal pressure) every this many tokens; throttle, pause or stop exactly as in training. The thresholds come from the model's metadata |
+| `--disable-thermal-protection` | | Turn off temperature monitoring and thermal actions (the rate limit and timeout still apply) |
 
-> [!NOTE]
-> The four inference safety options are accepted and stored, but generation does not enforce them yet. See [Not Yet Enforced](GPU_DETECTION.md#not-yet-enforced).
+All four are enforced by the shared safety governor; see [Hardware Safety](GPU_DETECTION.md#hardware-safety). A thermal stop exits with code `75`.
 
 **Also accepts:** [Hardware options](#hardware-options) and [General options](#general-options).
 
@@ -252,7 +252,7 @@ Accepted by `Prima.Training` and `Prima.FineTuning`.
 | `--epochs=<n>` | | `10` / `5` | Passes over the training data |
 | `--batch=<n>` | `--batch-size` | `32` / `16` | Sequences per optimizer step. Lower it if memory runs out. |
 | `--learning-rate=<f>` | `--lr` | `0.001` / `0.0001` | Optimizer step size (must be above 0) |
-| `--streaming` | | off | Stream batches through a sliding window instead of building every sequence up front |
+| `--streaming` | | off | Step through each file in order with a stride of `context - overlap` tokens, instead of one shuffled window at every token offset. Far fewer batches per epoch (roughly `1/(context - overlap)` as many) |
 | `--overlap=<n>` | | `0` | Tokens shared between consecutive windows (with `--streaming`) |
 | `--progress-interval-ms=<ms>` | `--progress-ms` | `1000` | How often the progress line refreshes |
 
@@ -279,26 +279,26 @@ Accepted by all three tools. See [GPUs and Hardware Safety](GPU_DETECTION.md#cho
 
 ### Safety Options
 
-Accepted by `Prima.Training` and `Prima.FineTuning`. Temperatures are in °C; defaults shown are for the `balanced` mode. What each mode sets, and which of these are enforced today, is explained in [Hardware Safety](GPU_DETECTION.md#hardware-safety).
+Accepted by `Prima.Training` and `Prima.FineTuning`. Temperatures are in °C; defaults shown are for the `balanced` mode. They apply to whatever the run is using: GPU temperatures as given, CPU temperatures with every limit raised by 10 °C, and OS thermal pressure on macOS. What each mode sets and exactly how each option is enforced is explained in [Hardware Safety](GPU_DETECTION.md#hardware-safety).
 
 | Option | Default | Description |
 |---|---|---|
 | `--safety-mode=<mode>` | `balanced` | `conservative` (consumer GPUs), `balanced`, `performance` (datacenter), `unrestricted` (needs `--i-accept-the-risk`) |
-| `--gpu-warning-temp=<°C>` | `75` | Warn at this GPU temperature |
-| `--gpu-throttle-temp=<°C>` | `80` | Slow down at this GPU temperature |
-| `--gpu-critical-temp=<°C>` | `85` | Pause training at this GPU temperature |
-| `--gpu-shutdown-temp=<°C>` | `90` | Save and stop at this GPU temperature |
-| `--throttle-delay-ms=<ms>` | `100` | Pause between batches while throttling |
-| `--epoch-cooldown-seconds=<s>` | `30` | Cool-down between epochs |
-| `--checkpoint-interval-minutes=<min>` | `15` | Automatic checkpoint interval; 0 disables |
-| `--checkpoint-dir=<path>` | | Directory for automatic checkpoints |
-| `--eco-mode` | | Lower temperature limits by 10 °C (and a ~70% power target) |
-| `--power-limit-watts=<w>` | `0` | GPU power limit; 0 keeps the GPU default |
+| `--gpu-warning-temp=<°C>` | `75` | Print a warning at this temperature |
+| `--gpu-throttle-temp=<°C>` | `80` | Add `--throttle-delay-ms` before every batch from this temperature until it drops 3 °C below it |
+| `--gpu-critical-temp=<°C>` | `85` | Pause training until the device cools to the cool-down target (70 °C balanced) |
+| `--gpu-shutdown-temp=<°C>` | `90` | Save a checkpoint and the partial model, then stop with exit code `75` |
+| `--throttle-delay-ms=<ms>` | `100` | Delay before each batch while throttling; doubles at 5 °C over the limit, triples at 10 °C |
+| `--epoch-cooldown-seconds=<s>` | `30` | Rest between epochs for up to this long; ends as soon as the device reads at or below the cool-down target. Without any temperature reading the full time is waited |
+| `--checkpoint-interval-minutes=<min>` | `15` | Save a checkpoint this often (the three newest are kept); 0 disables |
+| `--checkpoint-dir=<path>` | `<output>-checkpoints` | Directory for periodic and safety-stop checkpoints |
+| `--eco-mode` | | Lower every temperature limit by 10 °C and, on NVIDIA, cap power at 70% of the default (needs administrator rights; otherwise a warning is printed) |
+| `--power-limit-watts=<w>` | `0` | NVIDIA power limit via `nvidia-smi -pl` (needs administrator rights; restored when the run ends). 0 keeps the GPU default |
 | `--allow-memory-overflow` | | Skip the batch-size and GPU memory (VRAM) checks |
 | `--allow-large-context` | | Allow `--context` above 1024 |
 | `--no-gc-between-epochs` | | Skip garbage collection between epochs |
-| `--disable-thermal-protection` | | Turn off GPU temperature monitoring |
-| `--thermal-log=<path>` | | Write thermal events to this file |
+| `--disable-thermal-protection` | | Turn off temperature monitoring and all thermal actions (throttle, pause, stop, epoch cool-down). Periodic checkpoints still run |
+| `--thermal-log=<path>` | | Append readings (at most one a minute), every safety event and a summary to this file |
 | `--i-accept-the-risk` | | Required with `--safety-mode=unrestricted` |
 
 ### General Options

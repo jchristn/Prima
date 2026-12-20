@@ -26,7 +26,8 @@ Prima is a from-scratch GPT-style transformer written in C# on [TorchSharp](http
 - **Generate** text from a prompt in the desktop chat screen or with one command.
 - **Choose a tokenizer**: byte (default, works for any language), character, word or BPE.
 - **Export** to GGUF (F32, F16, Q8_0, Q4_0) or Prima's ONNX container *(experimental; see [Exporting Models](MODEL_EXPORT.md))*.
-- **Use your NVIDIA GPU** automatically, with temperature monitoring and pre-flight safety checks, or run anywhere on the CPU.
+- **Use your NVIDIA GPU** automatically, or run anywhere on the CPU.
+- **Hardware safety that acts:** training, fine-tuning and generation throttle, pause, checkpoint and stop when the GPU or CPU runs hot (or, on macOS, when the OS reports thermal pressure), with periodic checkpoints, epoch cool-downs, thermal logs, power limits and generation rate limits/timeouts.
 
 ## Platform Support
 
@@ -116,7 +117,7 @@ A one-epoch tiny model writes word-like fragments. Drop `--device=cpu` to use yo
 | [Fine-Tuning Guide](FINE_TUNING.md) | Adapt an existing model, choose settings, and avoid catastrophic forgetting |
 | [Tokenization Guide](TOKENIZATION.md) | Choose between Prima's byte, character, word and BPE tokenizers, and learn how tokenizers compare |
 | [Exporting Models](MODEL_EXPORT.md) | Export to GGUF or ONNX, pick a quantization, and understand current compatibility limits |
-| [GPUs and Hardware Safety](GPU_DETECTION.md) | Get CUDA working, choose a device, and see which safety protections are active |
+| [GPUs and Hardware Safety](GPU_DETECTION.md) | Get CUDA working, choose a device, and see what the hardware-safety governor does |
 | [Platform Compatibility](COMPATIBILITY.md) | Check OS / CPU / GPU support today and what's possible next |
 | [Troubleshooting](TROUBLESHOOTING.md) | Fix errors, slow training, out-of-memory and poor output |
 | [Developer Guide](DEVELOPER_GUIDE.md) | Build from source, embed `Prima.Core` in your own app, browse the API, and run the tests |

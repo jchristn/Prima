@@ -57,12 +57,14 @@ namespace Prima.Cli
 
         public long TotalBatches => _totalBatches;
 
+        /// <summary>True when Prima.Core reported that the safety governor stopped training.</summary>
+        public bool SafetyStopped { get; private set; }
+
         /// <summary>
-        /// Optional exact batch count per file name. Prima.Core's reported per-file total can be lower than the
-        /// number of batches it actually runs (non-streaming mode uses a stride of one token), so the CLI
-        /// precomputes the real count where it can and falls back to an open-ended display when a total is exceeded.
+        /// Optional safety governor; when set, the live line shows its latest reading (GPU/CPU temperature or
+        /// thermal pressure) instead of polling nvidia-smi separately.
         /// </summary>
-        public IReadOnlyDictionary<string, long>? ExpectedBatches { get; set; }
+        public SafetyGovernor? Governor { get; set; }
 
         /// <summary>Callback to pass to LanguageModel.Train.</summary>
         public void Handle(string message)
@@ -96,6 +98,13 @@ namespace Prima.Cli
 
             if (message.Length == 0 || message == "Training complete.")
             {
+                return;
+            }
+
+            if (message.StartsWith("Training stopped for safety", StringComparison.Ordinal))
+            {
+                // The governor's events already explained what happened.
+                SafetyStopped = true;
                 return;
             }
 
@@ -186,12 +195,6 @@ namespace Prima.Cli
             string name = match.Groups["name"].Value;
             long done = ParseLong(match.Groups["b"].Value);
             long total = Math.Max(1, ParseLong(match.Groups["t"].Value));
-            if (ExpectedBatches != null && ExpectedBatches.TryGetValue(name, out long expected) && expected > total)
-            {
-                total = expected;
-            }
-
-            bool knownTotal = done <= total;
             string key = $"{_currentEpoch}:{index}:{name}";
 
             if (key != _currentFileKey)
@@ -216,20 +219,18 @@ namespace Prima.Cli
                 return;
             }
 
-            double fraction = knownTotal ? done / (double)total : 0;
-            string eta = knownTotal && batchesPerSecond > 0 && done > 0
+            double fraction = Math.Min(1.0, done / (double)total);
+            string eta = batchesPerSecond > 0 && done > 0
                 ? Ui.Duration(TimeSpan.FromSeconds(Math.Max(0, total - done) / batchesPerSecond))
                 : "--:--";
-            string counts = knownTotal ? $"{done:N0}/{total:N0}" : $"{done:N0} batches";
+            string counts = $"{done:N0}/{total:N0}";
             string gpu = GpuReading();
 
             if (Ui.Interactive)
             {
-                string bar = knownTotal ? $"{Ui.Bar(fraction, 24)} {fraction * 100,3:0}%  " : string.Empty;
-                string etaPart = knownTotal ? $" {Ui.Dot} ETA {eta}" : string.Empty;
                 Ui.Live(
-                    $"  {Ui.Cyan(fileLabel)}  {bar}" +
-                    Ui.Dim($"{counts} {Ui.Dot} {batchesPerSecond:0.0} batch/s {Ui.Dot} {Ui.Count(tokensPerSecond)} tok/s{etaPart}") + gpu);
+                    $"  {Ui.Cyan(fileLabel)}  {Ui.Bar(fraction, 24)} {fraction * 100,3:0}%  " +
+                    Ui.Dim($"{counts} {Ui.Dot} {batchesPerSecond:0.0} batch/s {Ui.Dot} {Ui.Count(tokensPerSecond)} tok/s {Ui.Dot} ETA {eta}") + gpu);
                 return;
             }
 
@@ -237,13 +238,32 @@ namespace Prima.Cli
             if (done > 0 && _file.Elapsed - _lastPlainEmit >= TimeSpan.FromSeconds(30))
             {
                 _lastPlainEmit = _file.Elapsed;
-                string percent = knownTotal ? $"{fraction * 100:0}% " : string.Empty;
-                Ui.Line($"    {fileLabel} {percent}{counts} {Ui.Dot} {batchesPerSecond:0.0} batch/s {Ui.Dot} ETA {eta}{Ui.StripAnsi(gpu)}");
+                Ui.Line($"    {fileLabel} {fraction * 100:0}% {counts} {Ui.Dot} {batchesPerSecond:0.0} batch/s {Ui.Dot} ETA {eta}{Ui.StripAnsi(gpu)}");
             }
         }
 
         private string GpuReading()
         {
+            HardwareTelemetrySnapshot? snapshot = Governor?.LastSnapshot;
+            if (snapshot != null)
+            {
+                string reading = snapshot.HasTemperature
+                    ? $"{snapshot.DeviceLabel} {snapshot.TemperatureCelsius!.Value:0}°C"
+                    : $"{snapshot.DeviceLabel} {snapshot.ThermalPressure.ToString().ToLowerInvariant()}";
+                string colored = Governor!.State switch
+                {
+                    ThermalState.Shutdown or ThermalState.Critical or ThermalState.Throttling => Ui.Red(reading),
+                    ThermalState.Warning => Ui.Yellow(reading),
+                    _ => Ui.Green(reading),
+                };
+                if (Governor.State == ThermalState.Throttling)
+                {
+                    colored += Ui.Red(" throttled");
+                }
+
+                return Ui.Dim($" {Ui.Dot} ") + colored;
+            }
+
             if (_monitor == null)
             {
                 return string.Empty;
