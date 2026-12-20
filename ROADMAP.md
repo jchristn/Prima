@@ -100,12 +100,14 @@
 **Goal:** Train on more hardware, and deploy exported models almost anywhere.
 
 - ~~Apple Metal (MPS) on Apple silicon Macs~~ **Done:** `--device=auto` (and the desktop's Auto/GPU) use Metal automatically; about 7.5× faster than the CPU in a measured run. See [Apple Metal on Apple Silicon](GPU_DETECTION.md#apple-metal-on-apple-silicon).
-- ~~Package selection by target runtime, plus Windows ARM64 CPU~~ **Done:** the TorchSharp native package follows the target runtime identifier, cross-publishing works, and `win-arm64` builds natively (not yet run on Windows ARM64 hardware).
+- ~~Package selection by target runtime, plus Windows ARM64 CPU~~ **Done:** the libtorch package follows the target runtime identifier, cross-publishing works, and `win-arm64` builds natively (not yet run on Windows ARM64 hardware).
 - ~~Cross-platform GPU telemetry~~ **Done** (see Phase 1).
-- Next: Linux ARM64, once upstream TorchSharp support lands ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)), then ROCm. The ordered plan is in [COMPATIBILITY.md → Roadmap](COMPATIBILITY.md#roadmap).
+- ~~Linux ARM64 CPU~~ **Done:** Prima builds TorchSharp from source in `third_party/TorchSharp` with a `linux-arm64` native layer (upstream: [dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)) and uses PyTorch's official CPU wheel for libtorch. Verified in Docker on an Apple silicon Mac, not yet on physical ARM hardware. See [Linux on ARM64](COMPATIBILITY.md#linux-on-arm64).
+- ~~Reproducible seeding on Apple Metal~~ **Done:** `torch.manual_seed` also seeds the Metal generator in Prima's TorchSharp build (upstream: [dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)).
+- Next: Linux ARM64 CUDA (GH200, DGX Spark), then ROCm. The ordered plan is in [COMPATIBILITY.md → Roadmap](COMPATIBILITY.md#roadmap).
 - ~~Make exported GGUF files load in llama.cpp and write standard ONNX models.~~ **Done:** ONNX runs in ONNX Runtime and GGUF runs in llama.cpp (`gpt2` architecture). Remaining limits are in [Exporting Models](MODEL_EXPORT.md#compatibility-and-known-gaps).
 
-**Why it matters:** Many users have Macs or non-NVIDIA GPUs. Apple silicon Macs now train on the GPU; AMD and Qualcomm GPUs are still not used for training; those machines train on the CPU where supported, and exported models can use their GPUs.
+**Why it matters:** Many users have Macs or non-NVIDIA GPUs. Apple silicon Macs now train on the GPU, and Windows and Linux ARM64 machines train natively on the CPU; AMD and Qualcomm GPUs are still not used for training; those machines train on the CPU where supported, and exported models can use their GPUs.
 
 ---
 

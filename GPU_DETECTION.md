@@ -23,6 +23,7 @@
 
 - **GPU acceleration means NVIDIA CUDA on x64 Linux or x64 Windows, or Apple Metal (MPS) on Apple silicon Macs.** Everything else runs on the CPU.
 - **Windows on ARM64 runs natively on the ARM64 CPU** (there is no GPU training backend for Qualcomm GPUs or NPUs). This build has not yet been run on Windows ARM64 hardware; see [COMPATIBILITY.md](COMPATIBILITY.md#windows-on-arm64-snapdragon-x-and-similar).
+- **Linux on ARM64 also runs natively on the ARM64 CPU**; GPU training there is not yet supported. It has been verified in a `linux/arm64` Docker container on an Apple silicon Mac, not yet on physical ARM hardware; see [COMPATIBILITY.md](COMPATIBILITY.md#linux-on-arm64).
 - **AMD, Intel and Qualcomm GPUs are not used for training or native inference.** See the [compatibility matrix](COMPATIBILITY.md#training-and-native-inference-matrix).
 - With the default `--device=auto`, Prima uses a working NVIDIA CUDA GPU, then Apple Metal, when it finds one and quietly falls back to the CPU when it doesn't, so a missing GPU never stops a run.
 
@@ -69,15 +70,15 @@ Telemetry
 ✓ Training would run on: Apple GPU (Metal)
 ```
 
-The **Telemetry** block lists every sensor source Prima knows about and what each reads right now (see [Hardware Telemetry](#hardware-telemetry)). On a working NVIDIA system, **Device** shows `CUDA GPU (Device 0 of N, … MB)` and a **GPU status** line shows temperature, power, utilization and memory. On Windows on ARM64, **GPU backend** reads `none (no GPU training backend exists for Windows on ARM; training runs natively on the ARM64 CPU)`. Add `--device=gpu` (or `--device=cuda` / `--device=mps`) to make the check fail loudly (exit code 4) if that GPU can't be used.
+The **Telemetry** block lists every sensor source Prima knows about and what each reads right now (see [Hardware Telemetry](#hardware-telemetry)). On a working NVIDIA system, **Device** shows `CUDA GPU (Device 0 of N, … MB)` and a **GPU status** line shows temperature, power, utilization and memory. On Windows on ARM64, **GPU backend** reads `none (no GPU training backend exists for Windows on ARM; training runs natively on the ARM64 CPU)`; on Linux on ARM64, `none (GPU training is not yet supported on Linux on ARM; training runs natively on the ARM64 CPU)`; on x64 Windows or Linux without a usable NVIDIA GPU, `none (needs an NVIDIA GPU and a recent driver)`. Add `--device=gpu` (or `--device=cuda` / `--device=mps`) to make the check fail loudly (exit code 4) if that GPU can't be used.
 
 In the desktop app, the sidebar footer always shows the active device (on an Apple silicon Mac, **Apple GPU (Metal)** with the caption *Apple Metal · shares system memory*); click it to open the device monitor. **Settings → Compute device → Run test** re-runs detection.
 
 ## Getting NVIDIA CUDA Working
 
 1. **Hardware and OS:** an NVIDIA GPU on **x64** Linux or Windows.
-2. **Driver:** a recent NVIDIA driver (R570 or later for CUDA 12.8; see [COMPATIBILITY.md](COMPATIBILITY.md#linux-x64-and-windows-x64-nvidia)). You do not need to install the CUDA toolkit separately; the CUDA runtime comes with the TorchSharp package.
-3. **Build or publish for the target platform.** `src/Prima.Core/Prima.Core.csproj` picks the native package for the platform being built for: `TorchSharp-cuda-windows` for `win-x64` and `TorchSharp-cuda-linux` for `linux-x64`. Without `-r`, that is the machine doing the build; to build for another machine, publish with its runtime identifier (for example `dotnet publish src/Prima.Training -f net10.0 -r linux-x64`). See [Package selection by target platform](COMPATIBILITY.md#package-selection-by-target-platform).
+2. **Driver:** a recent NVIDIA driver (R570 or later for CUDA 12.8; see [COMPATIBILITY.md](COMPATIBILITY.md#linux-x64-and-windows-x64-nvidia)). You do not need to install the CUDA toolkit separately; the CUDA runtime comes with the libtorch CUDA package.
+3. **Build or publish for the target platform.** `src/Prima.Core/Prima.Core.csproj` picks the libtorch package for the platform being built for: `libtorch-cuda-12.8-win-x64` for `win-x64` and `libtorch-cuda-12.8-linux-x64` for `linux-x64`. Without `-r`, that is the machine doing the build; to build for another machine, publish with its runtime identifier (for example `dotnet publish src/Prima.Training -f net10.0 -r linux-x64`). See [Package selection by target platform](COMPATIBILITY.md#package-selection-by-target-platform).
 4. **`nvidia-smi` on the `PATH`.** It is used for the memory check and for temperature monitoring. It ships with the driver.
 5. Run `--device-info`. If it still says CPU, see [Troubleshooting → GPU not detected](TROUBLESHOOTING.md#gpu-not-detected).
 
@@ -92,7 +93,7 @@ What is different from CUDA:
 
 - **Memory.** The GPU shares system memory, so there is no dedicated GPU memory figure (`DeviceManager.GpuMemoryBytes` is 0) and no minimum-memory check. The desktop app's device monitor and Settings device card show the memory as *Shared with system*.
 - **Telemetry and safety.** macOS reports no temperatures without root, so Metal runs use the same `MacOsTelemetryProvider` thermal-pressure readings as CPU runs on a Mac (the desktop shows temperature as N/A). Power limits are not available. See [Hardware Telemetry](#hardware-telemetry).
-- **Reproducibility.** TorchSharp 0.107 exposes no way to seed Metal's random generator. Weight initialization and token sampling run on the CPU, so they follow the seed, but dropout on Metal is not bit-reproducible. Use a dropout of 0 when exact reproducibility matters.
+- **Reproducibility.** Seeding (`RngUtilities.SeedAll` / `torch.manual_seed`) also seeds Metal's random generator in Prima's TorchSharp build, so random ops on Metal (`randn`, dropout, sampling) repeat exactly for the same seed (verified by the test `DeviceSelection.MetalRandomOpsFollowSeed`). See [TorchSharp in Prima](eng/torchsharp/README.md).
 - **Portability.** Models trained on Metal load and generate on the CPU and on other machines, and exports do not depend on the training device.
 - **Desktop test.** **Settings → Compute device → Run test** runs a 256×256 matrix multiply on Metal.
 

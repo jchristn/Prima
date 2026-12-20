@@ -6,6 +6,7 @@
 ## Contents
 
 - [Building from Source](#building-from-source)
+  - [TorchSharp Build](#torchsharp-build)
 - [Project Structure](#project-structure)
 - [Using Prima.Core in Your Code](#using-primacore-in-your-code)
   - [Train a Model](#train-a-model)
@@ -18,7 +19,7 @@
 
 ## Building from Source
 
-**Requirements:** the [.NET 10 SDK](https://dotnet.microsoft.com/download) (every project targets both `net8.0` and `net10.0`) on a 64-bit Windows, Linux or Apple silicon Mac. See [Platform Compatibility](COMPATIBILITY.md) for the full matrix.
+**Requirements:** the [.NET 10 SDK](https://dotnet.microsoft.com/download) (every project targets both `net8.0` and `net10.0`) on 64-bit Windows or Linux (x64 or ARM64) or an Apple silicon Mac. No C++ toolchain is needed. See [Platform Compatibility](COMPATIBILITY.md) for the full matrix.
 
 ```bash
 git clone <repository-url>
@@ -31,12 +32,13 @@ dotnet build src/Prima.sln
 dotnet build src/Prima.Core -f net10.0
 ```
 
-The TorchSharp native package is selected for the **target** platform: the runtime identifier passed with `-r`, otherwise the machine you build on. `win-x64` and `linux-x64` get the CUDA packages, `osx-arm64` gets `libtorch-cpu-osx-arm64` (CPU + Apple Metal), and `win-arm64` gets `libtorch-cpu-win-arm64` (CPU). Other targets build with warning `PRIMA001` and cannot run models. Override the choice with `-p:PrimaTorchRid=<rid>`; the full table is in [Package selection by target platform](COMPATIBILITY.md#package-selection-by-target-platform).
+The libtorch backend is selected for the **target** platform: the runtime identifier passed with `-r`, otherwise the machine you build on. `win-x64` and `linux-x64` get `libtorch-cuda-12.8-win-x64` / `libtorch-cuda-12.8-linux-x64` (CUDA 12.8 + CPU), `osx-arm64` gets `libtorch-cpu-osx-arm64` (CPU + Apple Metal), `win-arm64` gets `libtorch-cpu-win-arm64` (CPU), and `linux-arm64` gets libtorch from PyTorch's official CPU wheel, downloaded on the first build (see [Linux on ARM64](COMPATIBILITY.md#linux-on-arm64)). Other targets (`osx-x64`, 32-bit) build with warning `PRIMA001` and cannot run models. Override the choice with `-p:PrimaTorchRid=<rid>`; the full table is in [Package selection by target platform](COMPATIBILITY.md#package-selection-by-target-platform).
 
-Cross-publishing works, for example a Windows ARM64 build from a Mac (verified to produce native ARM64 binaries; not yet run on Windows ARM64 hardware):
+Cross-publishing works, for example a Windows ARM64 build from a Mac (verified to produce native ARM64 binaries; not yet run on Windows ARM64 hardware) or a Linux ARM64 build (verified to run and train in a .NET 10 runtime container):
 
 ```bash
 dotnet publish src/Prima.Training -f net10.0 -r win-arm64 --self-contained false -o ./publish/win-arm64
+dotnet publish src/Prima.Training -f net10.0 -r linux-arm64 --self-contained false -o ./publish/linux-arm64
 
 # Check which native backend a target gets
 dotnet msbuild src/Prima.Core -p:RuntimeIdentifier=win-arm64 -getProperty:PrimaTorchBackend
@@ -49,6 +51,17 @@ dotnet run --project src/Prima.Desktop  -f net10.0
 dotnet run --project src/Prima.Training -f net10.0 -- --help
 ```
 
+### TorchSharp Build
+
+Prima builds TorchSharp from source in the repository instead of using the nuget.org package, so TorchSharp fixes can ship without waiting for an upstream release:
+
+- `third_party/TorchSharp/` is a `git subtree` of [dotnet/TorchSharp](https://github.com/dotnet/TorchSharp) at the 0.107.0 release commit (`c20b6a1c`), plus Prima's patches: Linux ARM64 CPU support ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)) and `torch.manual_seed` seeding the Apple Metal generator ([dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)), both open upstream.
+- The built package, `eng/packages/TorchSharp.0.107.1-prima.1.nupkg` (3.7 MB), is committed. The repository-root `nuget.config` maps the `TorchSharp` package to that folder; everything else comes from nuget.org. The version is `PrimaTorchSharpVersion` in `eng/TorchSharp.props`.
+- A plain clone and `dotnet build` need neither a C++ toolchain nor a second repository. The libtorch binaries are not rebuilt; they come from PyTorch's official builds.
+- After changing `third_party/TorchSharp`, rebuild the package with `eng/torchsharp/build.sh`; send the change upstream with `eng/torchsharp/upstream.sh`.
+
+Layout, prerequisites, the rebuild steps and updating to a new TorchSharp release are in **[TorchSharp in Prima](eng/torchsharp/README.md)**.
+
 ## Project Structure
 
 ```text
@@ -57,12 +70,22 @@ Prima/
 ├── LICENSE.md                    # MIT license
 ├── assets/                       # Logo, favicon, screenshots used by the docs
 ├── docs/design/                  # Historical design plans (export, GPU detection)
+├── nuget.config                  # Package sources: TorchSharp from eng/packages, the rest from nuget.org
+├── eng/                          # TorchSharp build (see eng/torchsharp/README.md)
+│   ├── TorchSharp.props              # TorchSharp and libtorch versions, pinned Linux ARM64 wheel
+│   ├── LinuxArm64Libtorch.targets    # Downloads and copies libtorch for linux-arm64 apps
+│   ├── packages/                     # The committed TorchSharp package
+│   └── torchsharp/                   # build.sh, upstream.sh and the README
+├── third_party/
+│   ├── TorchSharp/               #   TorchSharp 0.107.0 source + Prima's patches (MIT, own license)
+│   └── libtorch-cpu/             #   Downloaded Linux ARM64 libtorch (git-ignored)
 ├── sample/                       # Sample training data
 │   ├── Text/                     #   Plain-text books (one folder per collection)
 │   ├── JSONL/                    #   JSONL records with metadata/features
 │   └── Pdf/                      #   Source PDFs (not read by the trainers)
 └── src/
     ├── Prima.sln                 # Solution file
+    ├── Directory.Build.targets   # Adds Linux ARM64 libtorch to application projects
     ├── Prima.Core/               # The library: model, tokenizers, training, safety, export
     │   ├── LanguageModel.cs          # High-level API: train, generate, save, load, export
     │   ├── TransformerModel.cs       # Decoder-only transformer

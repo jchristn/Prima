@@ -37,7 +37,8 @@ Prima is a from-scratch GPT-style transformer written in C# on [TorchSharp](http
 | Linux x64 | ✅ | ✅ NVIDIA CUDA |
 | macOS on Apple silicon | ✅ | ✅ Apple Metal |
 | Windows on ARM64 | ✅ CPU (native ARM64 build; not yet run on hardware) | — |
-| Linux on ARM, Intel Macs | ❌ not today | — |
+| Linux on ARM64 | ✅ CPU (native ARM64 build; not yet run on physical hardware) | — |
+| Intel Macs | ❌ not today | — |
 
 AMD, Intel and Qualcomm GPUs are not used. The full OS × CPU × GPU matrix, and what it would take to support more, is in **[COMPATIBILITY.md](COMPATIBILITY.md)**.
 
@@ -45,7 +46,7 @@ AMD, Intel and Qualcomm GPUs are not used. The full OS × CPU × GPU matrix, and
 
 ## Quick Start
 
-Get the code. The first build downloads TorchSharp, which takes a few minutes (several GB with CUDA on Windows and Linux).
+Get the code. The first build downloads libtorch (PyTorch's native library), which takes a few minutes (several GB with CUDA on Windows and Linux x64; on Linux ARM64, PyTorch's CPU wheel). TorchSharp itself is built from source in `third_party/TorchSharp` and committed as a package, so no C++ toolchain is needed; see [TorchSharp in Prima](eng/torchsharp/README.md).
 
 ```bash
 git clone <repository-url>
@@ -130,7 +131,10 @@ A one-epoch tiny model writes word-like fragments. Drop `--device=cpu` to use yo
 Prima/
 ├── assets/                 # Logo and screenshots
 ├── docs/design/            # Historical design plans
+├── eng/                    # TorchSharp build: package, version, scripts, Linux ARM64 libtorch
 ├── sample/                 # Sample training data (Text/, JSONL/)
+├── third_party/TorchSharp/ # TorchSharp source (0.107.0 + Prima's patches)
+├── nuget.config            # Restores TorchSharp from eng/packages
 └── src/
     ├── Prima.sln
     ├── Prima.Core/         # The library: transformer, tokenizers, training, safety, export
@@ -155,4 +159,4 @@ xUnit and NUnit adapters are also available; see [Developer Guide → Automated 
 
 ## License
 
-Prima is licensed under the MIT License. See [LICENSE.md](LICENSE.md).
+Prima is licensed under the MIT License. See [LICENSE.md](LICENSE.md). `third_party/TorchSharp` is TorchSharp's source, MIT licensed under its own license (`third_party/TorchSharp/LICENSE.txt`).

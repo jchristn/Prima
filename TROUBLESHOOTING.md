@@ -46,7 +46,11 @@ The full table is in the [Command-Line Reference](CLI.md#output-errors-and-exit-
 
 **Windows on ARM (Snapdragon X and similar).** Prima builds natively for ARM64 and trains on the ARM64 CPU; there is no GPU training on these machines. Building on the device with an ARM64 .NET SDK selects the right package automatically, or publish from another machine with `-r win-arm64`. This build has not yet been run on Windows ARM64 hardware, so please report problems. See [COMPATIBILITY.md](COMPATIBILITY.md#windows-on-arm64-snapdragon-x-and-similar).
 
-**Build warning `PRIMA001` ("ships no native backend").** You are building for a platform TorchSharp has no native libraries for (for example Linux on ARM64, an Intel Mac, or 32-bit). The build succeeds but cannot train or run models. Supported targets are `win-x64`, `linux-x64`, `osx-arm64` and `win-arm64`; see [Package selection by target platform](COMPATIBILITY.md#package-selection-by-target-platform).
+**Linux on ARM64 (Graviton, Grace, Ampere, Raspberry Pi 5 and similar).** Prima builds natively for ARM64 and trains on the ARM64 CPU; there is no GPU training there yet. The first build for `linux-arm64` downloads PyTorch's official CPU wheel (a few hundred MB unpacked) into `third_party/libtorch-cpu/`, so it takes longer and needs internet access; later builds reuse it. libtorch from the wheel needs glibc 2.28 or later. This platform has been verified in Docker on an Apple silicon Mac but not yet on physical ARM hardware, so please report problems. See [COMPATIBILITY.md](COMPATIBILITY.md#linux-on-arm64).
+
+**Build error `PRIMA002` ("Checksum mismatch").** The Linux ARM64 libtorch wheel downloaded on the first `linux-arm64` build did not match its pinned SHA-256 (usually an interrupted or altered download). Delete the wheel in `third_party/libtorch-cpu/` (`torch-2.10.0-cpu-…-manylinux_2_28_aarch64.whl`, and any `.partial` file) and build again.
+
+**Build warning `PRIMA001` ("ships no native backend").** You are building for a platform TorchSharp has no native libraries for (for example an Intel Mac or 32-bit). The build succeeds but cannot train or run models. Supported targets are `win-x64`, `linux-x64`, `osx-arm64`, `win-arm64` and `linux-arm64`; see [Package selection by target platform](COMPATIBILITY.md#package-selection-by-target-platform).
 
 ## GPU Not Detected
 
@@ -56,7 +60,7 @@ The full table is in the [Command-Line Reference](CLI.md#output-errors-and-exit-
 - **AMD, Intel or Qualcomm GPUs** are not used. Only NVIDIA CUDA on x64 Linux/Windows and Apple Metal on Apple silicon are supported.
 - **NVIDIA on Linux/Windows:**
   - Verify the NVIDIA driver is installed and recent (R570+), and that `nvidia-smi` runs.
-  - On Windows, make sure the `TorchSharp-cuda-windows` package restored; on Linux, `TorchSharp-cuda-linux`. These are chosen for the target platform: the build machine's own unless you publish with `-r <rid>`. If you build on one OS and run on another, publish with `-r win-x64` or `-r linux-x64` (see [Package selection](COMPATIBILITY.md#package-selection-by-target-platform)).
+  - On Windows, make sure the `libtorch-cuda-12.8-win-x64` package restored; on Linux, `libtorch-cuda-12.8-linux-x64`. These are chosen for the target platform: the build machine's own unless you publish with `-r <rid>`. If you build on one OS and run on another, publish with `-r win-x64` or `-r linux-x64` (see [Package selection](COMPATIBILITY.md#package-selection-by-target-platform)).
   - Check that the GPU has at least 512 MB of memory (`MinimumGpuMemoryMb`), or Auto falls back to the CPU.
   - Check that `FORCE_CPU` is not set, and that the desktop **Always use the CPU** setting is off.
   - Try `--device=cuda` to force the NVIDIA GPU; it reports the exact reason if it can't (exit code 4).
