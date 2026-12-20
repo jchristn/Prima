@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    TorchSharp for Prima is built from the source in third_party/TorchSharp (TorchSharp 0.107.0 plus the patches
+    listed in eng/torchsharp/README.md) and restored from the in-repo feed eng/packages (see nuget.config).
+    Rebuild the package with eng/torchsharp/build.sh after changing third_party/TorchSharp.
+  -->
+  <PropertyGroup>
+    <PrimaTorchSharpVersion>0.107.1-prima.1</PrimaTorchSharpVersion>
+    <LibTorchVersion>2.10.0</LibTorchVersion>
+
+    <!-- Linux ARM64: no libtorch package exists on nuget.org, so the libraries come from PyTorch's official CPU wheel.
+         %252B is an MSBuild-escaped "%2B" (the "+" in "2.10.0+cpu"). -->
+    <PrimaLinuxArm64WheelUrl>https://download.pytorch.org/whl/cpu/torch-2.10.0%252Bcpu-cp312-cp312-manylinux_2_28_aarch64.whl</PrimaLinuxArm64WheelUrl>
+    <PrimaLinuxArm64WheelFile>torch-2.10.0-cpu-cp312-cp312-manylinux_2_28_aarch64.whl</PrimaLinuxArm64WheelFile>
+    <PrimaLinuxArm64WheelSha256>179451716487f8cb09b56459667fa1f5c4c0946c1e75fbeae77cfc40a5768d87</PrimaLinuxArm64WheelSha256>
+  </PropertyGroup>
+</Project>

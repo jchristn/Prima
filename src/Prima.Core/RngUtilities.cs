@@ -32,13 +32,11 @@ namespace Prima.Core
         }
 
         /// <summary>
-        /// Seeds the CPU and CUDA RNGs.
+        /// Seeds the CPU, CUDA and Apple Metal (MPS) RNGs.
         /// </summary>
         /// <remarks>
-        /// TorchSharp 0.107 exposes no way to seed Apple Metal's (MPS) generator, so random ops that run on the
-        /// GPU there (dropout during training) are not bit-reproducible. Weight initialization (done on the CPU),
-        /// data order and token sampling (done on the CPU) still follow the seed. Use a dropout rate of 0 on Metal
-        /// when exact reproducibility matters.
+        /// torch.manual_seed seeds the CPU and, in Prima's TorchSharp build (third_party/TorchSharp), the Apple Metal
+        /// generator as PyTorch does; CUDA generators are seeded explicitly.
         /// </remarks>
         public static void SeedAll(int seed)
         {

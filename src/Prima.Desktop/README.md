@@ -249,7 +249,7 @@ dotnet run --project src/Prima.Desktop -f net10.0
 dotnet publish src/Prima.Desktop -c Release -f net10.0 -r win-x64 --self-contained
 ```
 
-The TorchSharp native package (CUDA, CPU + Metal, or CPU) is chosen for the runtime given with `-r`, or for the build machine when there is none, so you can publish for another platform (see [Package selection by target platform](../../COMPATIBILITY.md#package-selection-by-target-platform)).
+The libtorch backend (CUDA, CPU + Metal, or CPU) is chosen for the runtime given with `-r`, or for the build machine when there is none, so you can publish for another platform (see [Package selection by target platform](../../COMPATIBILITY.md#package-selection-by-target-platform)).
 
 ### Project Structure
 

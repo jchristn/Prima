@@ -101,6 +101,31 @@ namespace Test.Shared
 
                     new TestCaseDescriptor(
                         suiteId: SuiteId,
+                        caseId: "MetalRandomOpsFollowSeed",
+                        displayName: "On Apple Metal, seeding makes random ops (randn, dropout) reproducible",
+                        executeAsync: ct =>
+                        {
+                            if (!RngUtilities.IsMpsAvailable)
+                            {
+                                return Task.CompletedTask; // Nothing to verify on machines without Apple Metal
+                            }
+
+                            TorchSharp.torch.Device mps = TorchSharp.torch.MPS;
+                            string Draw()
+                            {
+                                RngUtilities.SeedAll(1234);
+                                using TorchSharp.torch.Tensor normal = TorchSharp.torch.randn(new long[] { 32 }, device: mps);
+                                using TorchSharp.torch.Tensor ones = TorchSharp.torch.ones(new long[] { 32 }, device: mps);
+                                using TorchSharp.torch.Tensor dropped = TorchSharp.torch.nn.functional.dropout(ones, 0.5, true);
+                                return string.Join(",", normal.cpu().data<float>().ToArray()) + "|" + string.Join(",", dropped.cpu().data<float>().ToArray());
+                            }
+
+                            TestAssertion.Equal(Draw(), Draw(), "Seeded random ops on Apple Metal should repeat exactly.");
+                            return Task.CompletedTask;
+                        }),
+
+                    new TestCaseDescriptor(
+                        suiteId: SuiteId,
                         caseId: "MetalTrainsAndSamplesDeterministically",
                         displayName: "On Apple Metal, a tiny model trains and seeded sampling is reproducible",
                         executeAsync: ct =>

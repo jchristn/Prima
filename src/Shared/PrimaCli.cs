@@ -405,8 +405,10 @@ namespace Prima.Cli
                         "macOS" => "none (Apple Metal needs an Apple silicon Mac)",
                         "Windows" => DeviceManager.Architecture == "arm64"
                             ? "none (no GPU training backend exists for Windows on ARM; training runs natively on the ARM64 CPU)"
-                            : "none (needs an NVIDIA GPU, driver and the TorchSharp-cuda-windows package)",
-                        "Linux" => "none (needs an NVIDIA GPU, driver and the TorchSharp-cuda-linux package)",
+                            : "none (needs an NVIDIA GPU and a recent driver)",
+                        "Linux" => DeviceManager.Architecture == "arm64"
+                            ? "none (GPU training is not yet supported on Linux on ARM; training runs natively on the ARM64 CPU)"
+                            : "none (needs an NVIDIA GPU and a recent driver)",
                         _ => "none",
                     }));
             }

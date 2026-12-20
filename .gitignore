@@ -184,3 +184,6 @@ libtorch/
 third_party/libtorch-cpu/
 third_party/libtorch-cuda-*/
 third_party/TorchSharp/bin/
+# ...but the in-repo TorchSharp package feed is committed
+!eng/packages/
+!eng/packages/*.nupkg

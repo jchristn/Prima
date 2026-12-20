@@ -1,0 +1,16 @@
+<Project>
+  <!--
+    Linux ARM64 libtorch (see eng/LinuxArm64Libtorch.targets) is added to each application and test project rather
+    than to Prima.Core: .NET builds library projects without the application's runtime identifier, so only the
+    application knows that it targets linux-arm64 (for example in dotnet publish -r linux-arm64 from another machine).
+  -->
+  <PropertyGroup>
+    <_PrimaAppTorchRid>$(PrimaTorchRid)</_PrimaAppTorchRid>
+    <_PrimaAppTorchRid Condition="'$(_PrimaAppTorchRid)' == ''">$(RuntimeIdentifier)</_PrimaAppTorchRid>
+    <_PrimaAppTorchRid Condition="'$(_PrimaAppTorchRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_PrimaAppTorchRid>
+    <_PrimaIsApp Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">true</_PrimaIsApp>
+  </PropertyGroup>
+
+  <Import Project="..\eng\TorchSharp.props" Condition="'$(PrimaTorchSharpVersion)' == '' and '$(_PrimaIsApp)' == 'true' and '$(_PrimaAppTorchRid)' == 'linux-arm64'" />
+  <Import Project="..\eng\LinuxArm64Libtorch.targets" Condition="'$(_PrimaIsApp)' == 'true' and '$(_PrimaAppTorchRid)' == 'linux-arm64'" />
+</Project>

@@ -1,0 +1,52 @@
+<Project>
+  <!--
+    Linux ARM64 libtorch for Prima.Core, used when the target runtime is linux-arm64.
+
+    PyTorch publishes no libtorch zip and nuget.org has no libtorch package for linux-arm64, but PyTorch's official
+    CPU wheel is a zip file that contains a complete libtorch (torch/lib). This target downloads the wheel once into
+    third_party/libtorch-cpu (git-ignored), verifies its SHA-256, extracts the runtime libraries, and copies them to
+    the output and publish folders of every app that references Prima.Core, next to LibTorchSharp:
+      - runtimes/linux-arm64/native/ for a build without a runtime identifier (where NuGet puts LibTorchSharp)
+      - the output root for dotnet publish -r linux-arm64 (where NuGet flattens runtime assets)
+    The file list is the NEEDED closure of libtorch_cpu.so; every library has RUNPATH $ORIGIN.
+  -->
+  <PropertyGroup>
+    <PrimaLibtorchCacheDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'third_party', 'libtorch-cpu'))</PrimaLibtorchCacheDir>
+    <PrimaLinuxArm64WheelPath>$(PrimaLibtorchCacheDir)$(PrimaLinuxArm64WheelFile)</PrimaLinuxArm64WheelPath>
+    <PrimaLinuxArm64LibDir>$(PrimaLibtorchCacheDir)linux-arm64-$(LibTorchVersion)/torch/lib/</PrimaLinuxArm64LibDir>
+    <PrimaLinuxArm64NativeLink Condition="'$(RuntimeIdentifier)' == ''">runtimes/linux-arm64/native/</PrimaLinuxArm64NativeLink>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PrimaLinuxArm64Lib Include="libarm_compute.so;libarm_compute_graph.so;libc10.so;libgfortran.so.5;libgomp.so.1;libopenblas-24fd393f.so.0;libshm.so;libtorch.so;libtorch_cpu.so;libtorch_global_deps.so" />
+  </ItemGroup>
+
+  <Target Name="PrimaFetchLinuxArm64Libtorch" BeforeTargets="AssignTargetPaths">
+    <MakeDir Directories="$(PrimaLibtorchCacheDir)" />
+    <DownloadFile Condition="!Exists('$(PrimaLinuxArm64WheelPath)')"
+                  SourceUrl="$(PrimaLinuxArm64WheelUrl)"
+                  DestinationFolder="$(PrimaLibtorchCacheDir)"
+                  DestinationFileName="$(PrimaLinuxArm64WheelFile).partial" />
+    <GetFileHash Condition="!Exists('$(PrimaLinuxArm64WheelPath)')" Files="$(PrimaLinuxArm64WheelPath).partial" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimaWheelHash" />
+    </GetFileHash>
+    <Delete Condition="!Exists('$(PrimaLinuxArm64WheelPath)') AND '$(_PrimaWheelHash.ToLowerInvariant())' != '$(PrimaLinuxArm64WheelSha256)'" Files="$(PrimaLinuxArm64WheelPath).partial" />
+    <Error Condition="!Exists('$(PrimaLinuxArm64WheelPath)') AND '$(_PrimaWheelHash.ToLowerInvariant())' != '$(PrimaLinuxArm64WheelSha256)'"
+           Code="PRIMA002" Text="Checksum mismatch for $(PrimaLinuxArm64WheelUrl): expected $(PrimaLinuxArm64WheelSha256), got $(_PrimaWheelHash)." />
+    <Move Condition="!Exists('$(PrimaLinuxArm64WheelPath)')" SourceFiles="$(PrimaLinuxArm64WheelPath).partial" DestinationFiles="$(PrimaLinuxArm64WheelPath)" />
+
+    <Unzip Condition="!Exists('$(PrimaLinuxArm64LibDir)libtorch_cpu.so')"
+           SourceFiles="$(PrimaLinuxArm64WheelPath)"
+           DestinationFolder="$(PrimaLibtorchCacheDir)linux-arm64-$(LibTorchVersion)"
+           Include="torch/lib/*" />
+
+    <ItemGroup>
+      <_PrimaLinuxArm64LibFile Include="@(PrimaLinuxArm64Lib->'$(PrimaLinuxArm64LibDir)%(Identity)')" />
+      <None Include="@(_PrimaLinuxArm64LibFile)"
+            Link="$(PrimaLinuxArm64NativeLink)%(Filename)%(Extension)"
+            CopyToOutputDirectory="PreserveNewest"
+            CopyToPublishDirectory="PreserveNewest"
+            Visible="false" />
+    </ItemGroup>
+  </Target>
+</Project>
