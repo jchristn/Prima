@@ -75,7 +75,7 @@ Prima/
     │   └── Export/
     │       ├── GgufExporter.cs       # GGUF writer and Q8_0/Q4_0 quantization
     │       ├── GgufConstants.cs      # GGUF magic, version and type enums
-    │       └── OnnxExporter.cs       # Prima "ONNX" container writer/reader
+    │       └── OnnxExporter.cs       # Standard ONNX model writer (opset 13-21) + metadata reader
     ├── Shared/                   # Code compiled into all three CLIs
     │   ├── CliArgs.cs                # Option parser, --help renderer, exit codes
     │   ├── PrimaCli.cs               # Shared options, hardware/safety blocks, error handling
@@ -162,7 +162,7 @@ using Prima.Core.Export;
 model.ExportToGguf("./exports/model-f16.gguf");                          // F16 (default)
 model.ExportToGguf("./exports/model-q8.gguf", GgufConstants.GgmlType.Q8_0);
 model.ExportToGguf("./exports/model-q4.gguf", GgufConstants.GgmlType.Q4_0);
-model.ExportToOnnx("./exports/model.onnx", opsetVersion: 14);
+model.ExportToOnnx("./exports/model.onnx");                               // opset 17 (default)
 ```
 
 Read [Exporting Models](MODEL_EXPORT.md) before relying on exported files; both formats have known compatibility gaps.
@@ -252,7 +252,7 @@ public class LanguageModel : IDisposable
 
     // Export
     public void ExportToGguf(string outputPath, GgufConstants.GgmlType quantization = GgufConstants.GgmlType.F16);
-    public void ExportToOnnx(string outputPath, int opsetVersion = 14);
+    public void ExportToOnnx(string outputPath, int opsetVersion = 17);
     public TransformerModel GetTransformerModel();
 }
 ```
@@ -343,7 +343,8 @@ public sealed class GpuMonitor : IDisposable   // nvidia-smi based
 public class GgufExporter
 {
     public GgufExporter(TransformerModel model, ModelConfiguration config,
-                        GgufConstants.GgmlType quantizationType = GgufConstants.GgmlType.F16);
+                        GgufConstants.GgmlType quantizationType = GgufConstants.GgmlType.F16,
+                        ITokenizer? tokenizer = null);   // throws NotSupportedException for word tokenizers
     public void Export(string outputPath);
 
     public static byte[] QuantizeQ8_0(float[] data);
@@ -351,16 +352,18 @@ public class GgufExporter
     public static byte[] QuantizeQ4_0(float[] data);
     public static float[] DequantizeQ4_0(byte[] data, int originalLength);
     public static string ConvertTensorName(string torchName);
+    public static uint GetFileType(GgufConstants.GgmlType type);
 }
 
 public class OnnxExporter
 {
-    public OnnxExporter(TransformerModel model, ModelConfiguration config);
-    public void Export(string outputPath, int opsetVersion = 14);
-    public void ExportParameters(string outputPath);
+    public const int DefaultOpsetVersion = 17;
+    public OnnxExporter(TransformerModel model, ModelConfiguration config, ITokenizer? tokenizer = null);
+    public void Export(string outputPath, int opsetVersion = DefaultOpsetVersion);   // opset 13-21
     public Dictionary<string, ParameterData> ExtractParameters();
 
     public static bool ValidateExport(string filePath);
+    public static Dictionary<string, string> ReadMetadata(string filePath);
     public static ModelConfiguration? ReadConfiguration(string filePath);
 }
 
@@ -397,7 +400,7 @@ The shared descriptors cover:
 - GPU/device safety, inference safety, training safety and thermal logging (the building blocks described in [Hardware Safety](GPU_DETECTION.md#not-yet-enforced));
 - training, fine-tuning, metadata and model reload workflows;
 - GGUF export with every implemented quantization (F32, F16, Q8_0, Q4_0), file-size ordering (F32 > F16 > Q8_0 > Q4_0), tensor names and shapes, and metadata;
-- ONNX container export and configuration round-trip;
+- standard ONNX export (protobuf structure, opsets, metadata) and configuration round-trip; GGUF block sizes, alignment and required llama.cpp metadata;
 - quantization accuracy bounds (Q8_0 ≤ 2%, Q4_0 ≤ 20% error) and forward-pass determinism;
 - desktop repositories (models, datasets, conversion jobs, settings, training runs, thermal events) and desktop infrastructure helpers (notifications, shortcuts, debouncing, throttling, chart optimization).
 

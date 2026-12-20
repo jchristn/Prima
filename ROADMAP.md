@@ -100,7 +100,7 @@
 **Goal:** Train on more hardware, and deploy exported models almost anywhere.
 
 - Apple Metal (MPS) on Apple silicon Macs, then package selection by target runtime plus Windows ARM64 CPU, then cross-platform GPU telemetry, then custom native builds (Linux ARM64, ROCm). The ordered plan and the reasoning behind it are in [COMPATIBILITY.md → Roadmap](COMPATIBILITY.md#roadmap).
-- Make exported GGUF files load in llama.cpp and write standard ONNX models, so the export path really does extend Prima to other hardware. The current gaps are listed in [Exporting Models](MODEL_EXPORT.md#compatibility-and-known-gaps).
+- ~~Make exported GGUF files load in llama.cpp and write standard ONNX models.~~ **Done:** ONNX runs in ONNX Runtime and GGUF runs in llama.cpp (`gpt2` architecture). Remaining limits are in [Exporting Models](MODEL_EXPORT.md#compatibility-and-known-gaps).
 
 **Why it matters:** Many users have Macs or non-NVIDIA GPUs; today they can only train on the CPU.
 
