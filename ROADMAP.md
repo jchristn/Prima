@@ -25,7 +25,7 @@
 - Implement checkpoints (model weights + optimizer state + RNG state).
 - Add resume-from-checkpoint support for training and fine-tuning.
 - Persist run configuration and dataset hashes in metadata.
-- Wire the existing hardware-safety building blocks (`ThermalThrottleController`, `TrainingSafetyManager`, `InferenceSafetyManager`, `TrainingCheckpoint`, `ThermalLogger`) into the training and generation loops, so throttling, thermal pauses, automatic checkpoints, thermal logs and inference rate limits/timeouts take effect. See [Not Yet Enforced](GPU_DETECTION.md#not-yet-enforced).
+- ~~Enforce hardware safety in the training and generation loops~~ **Done:** a vendor-neutral `SafetyGovernor` (NVIDIA, AMD, Linux sysfs, macOS thermal pressure and Windows telemetry) throttles, pauses, checkpoints and stops training, fine-tuning and generation, writes thermal logs, applies power limits where permitted, and enforces inference rate limits and timeouts. See [Hardware Safety](GPU_DETECTION.md#hardware-safety). Still open: resuming with optimizer state from those checkpoints (above).
 
 **Why it matters:** Long training runs will fail or be preempted in real systems. You need to recover safely.
 

@@ -174,7 +174,7 @@ Click **Save settings** to apply changes, or **Reset to defaults**. Prima keeps 
 
 The sidebar footer always shows where work runs: the GPU name with its temperature and utilization, or **Running on CPU**. A colored dot reflects the thermal status. Click it to open the **device monitor**.
 
-During training on an NVIDIA GPU, the app shows a banner when the GPU runs hot and **pauses training automatically at the critical temperature**, resuming when it has cooled down. Safety modes and thresholds are explained in [GPUs and Hardware Safety](../../GPU_DETECTION.md#hardware-safety).
+During training (on a GPU or the CPU), the shared safety governor slows training when the device runs hot, **pauses it automatically at the critical temperature** and resumes when it has cooled down, and saves a checkpoint and stops at the shutdown temperature; the app shows each step in the banner and log. Safety modes and thresholds are explained in [GPUs and Hardware Safety](../../GPU_DETECTION.md#hardware-safety).
 
 ## Keyboard Shortcuts
 
@@ -198,8 +198,8 @@ Shortcuts use <kbd>Ctrl</kbd> on every platform, including macOS. Hover over a s
 The desktop UI is ahead of the engine in a few places. These controls are present but don't have an effect yet:
 
 - **Advanced sampling** (Top-K, Top-P, Repetition penalty): generation currently uses only temperature and max length.
-- **Generation limits** (tokens per second, timeout): shown in Inference, but not enforced.
-- **Checkpoint** settings and **Log thermal events**: stored, but checkpoints and thermal logs are not written yet ([details](../../GPU_DETECTION.md#not-yet-enforced)).
+- **Generation limits** (tokens per second, timeout): shown in Inference, but not passed to generation yet; generation uses the limits saved with the model (by default a 300 s timeout and no rate cap).
+- **Hardware safety settings** (safety mode, checkpoint settings, **Log thermal events**): stored, but training always uses the balanced profile, saves checkpoints to `<output>-checkpoints` and writes no thermal log ([details](../../GPU_DETECTION.md#what-is-enforced)).
 - **JSONL, `.md` and single-file datasets** are not used for training (see [Data Library](#data-library)).
 - **Word and BPE tokenizers**: Word needs a vocabulary file; BPE also needs a merges file, which the app can't supply, so train BPE from the CLI. Leaving the vocabulary file empty does not build one from your data.
 - **ONNX optimization level** in Convert is not applied.

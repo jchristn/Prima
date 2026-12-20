@@ -74,6 +74,12 @@ public interface ITrainingService
     event Action<TrainingResult>? TrainingCompleted;
 
     /// <summary>
+    /// Event raised by the shared hardware safety governor (Prima.Core.SafetyGovernor): throttling, pause at
+    /// critical temperature, resume, checkpoints and safety stops. Raised on the training thread.
+    /// </summary>
+    event Action<Prima.Core.SafetyEventArgs>? SafetyEventRaised;
+
+    /// <summary>
     /// Start a training session.
     /// </summary>
     Task<TrainingResult> StartTrainingAsync(TrainingConfiguration config, CancellationToken cancellationToken = default);

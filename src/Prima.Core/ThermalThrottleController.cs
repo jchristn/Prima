@@ -70,6 +70,10 @@ namespace Prima.Core
     /// <summary>
     /// Controls thermal throttling, cooldown, and emergency shutdown behavior.
     /// </summary>
+    /// <remarks>
+    /// Legacy, NVIDIA-only helper kept for API compatibility. Prima's training, fine-tuning and generation loops
+    /// use <see cref="SafetyGovernor"/> (vendor-neutral telemetry + <see cref="SafetyPolicy"/>) instead.
+    /// </remarks>
     public sealed class ThermalThrottleController : IDisposable
     {
         private readonly GpuMonitor _gpuMonitor;

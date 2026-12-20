@@ -110,7 +110,7 @@ These are the Prima-side blockers, independent of any TorchSharp release:
 
 1. **Package selection by build host instead of target** (`src/Prima.Core/Prima.Core.csproj`). Packages are chosen with `IsOSPlatform(...)`, the OS of the machine running the build, with no regard to CPU architecture or the target runtime identifier. This breaks cross-publishing (e.g. building a Linux package on Windows) and prevents native Windows ARM64. Conditions should key off `$(RuntimeIdentifier)` / architecture, and `libtorch-cpu-win-arm64` should be referenced for `win-arm64`.
 2. **CUDA-only device selection** (`src/Prima.Core/DeviceManager.cs`). `DevicePreference` offers only `Auto`, `Cuda`, and `Cpu`. Only `cuda.is_available()` is probed, "GPU in use" is equated with `DeviceType.CUDA`, and the minimum-memory check shells out to `nvidia-smi`. An `Mps` preference using `torch.mps_is_available()` is needed, and `Auto` should prefer CUDA, then MPS, then CPU.
-3. **NVIDIA-only GPU telemetry** (`src/Prima.Core/GpuMonitor.cs`). All metrics come from `nvidia-smi`, and macOS returns "unavailable" outright, so the thermal/power protections in `SafetyMode` do nothing off NVIDIA. Per-platform providers are needed (e.g. `amd-smi`/`rocm-smi` for AMD; IOKit or `powermetrics` on macOS).
+3. ~~**NVIDIA-only GPU telemetry**~~ **Done:** safety now uses vendor-neutral telemetry providers (`nvidia-smi`, `amd-smi`/`rocm-smi`, Linux sysfs, macOS thermal pressure, Windows thermal zones); see [Hardware Telemetry](GPU_DETECTION.md#hardware-telemetry). The desktop device monitor still reads NVIDIA only, and power limits remain NVIDIA-only.
 4. **RNG seeding** (`src/Prima.Core/RngUtilities.cs`) seeds the CPU and CUDA generators only.
 5. **Hard-coded CUDA in the UI and CLI**:
    - Desktop device options (`TrainingViewModel.cs`, `SettingsViewModel.cs`, `AppSettings.cs`) list only Auto/CUDA/CPU, and `SettingsViewModel` assumes any GPU is CUDA.
@@ -136,7 +136,7 @@ Suggested order, from cheapest and most valuable to most expensive:
 
 1. **Apple Metal (MPS)**: device manager, RNG, UI, and CLI changes. Verified to work with current dependencies.
 2. **Package selection by target runtime, plus Windows ARM64 CPU**: project file changes. Also fixes cross-publishing.
-3. **Cross-platform GPU telemetry**: a provider abstraction so `SafetyMode` works beyond NVIDIA.
+3. ~~**Cross-platform GPU telemetry**~~: done (see item 3 above).
 4. **Custom native builds**: Linux ARM64 (CPU and CUDA) and Linux ROCm. Significant ongoing maintenance; consider contributing upstream to TorchSharp.
 5. **Qualcomm and AMD on Windows**: serve these through the export path rather than native training.
 

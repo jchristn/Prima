@@ -25,6 +25,7 @@ CLI errors go to stderr as `error: …` followed by `hint: …`, and the exit co
 | `3` | Input not found | The path, and that `name.json` sits next to `name.bin`. Data folders need `*.txt` files directly inside them (or `*.jsonl` with `--jsonl`). |
 | `4` | Device unavailable | You asked for `--device=gpu`; see [GPU Not Detected](#gpu-not-detected), or use `--device=auto`. |
 | `5` | Safety check | Lower `--batch` / `--context`, or pass the `--allow-*` override named in the message. |
+| `75` | Safety stop | The device reached the shutdown temperature (or stayed too hot while paused). See [Training Slows Down, Pauses or Stops for Safety](#training-slows-down-pauses-or-stops-for-safety). |
 | `1` | Run failed | Rerun with `PRIMA_DEBUG=1` for the full stack trace. |
 
 The full table is in the [Command-Line Reference](CLI.md#output-errors-and-exit-codes).
@@ -89,11 +90,23 @@ If the pre-flight check refuses to start ("Estimated VRAM usage … exceeds 95%"
 - **Repetitive:** lower the temperature (try 0.7–0.9), train on more diverse data, or increase the context size. In the desktop app, also try **Advanced sampling → Repetition penalty** 1.1–1.3.
 - **Random-looking:** lower the temperature, or train longer. A one-epoch tiny model produces word-like fragments; that is normal.
 
+## Training Slows Down, Pauses or Stops for Safety
+
+The safety governor prints what it does in the run log (`! Throttling: GPU 86°C ≥ throttle limit 80°C`, `! Paused: ...`, `✓ Resumed after 40s: ...`, `✗ Stopping for safety: ...`).
+
+- **Throttling or pauses** mean the device is hot. Improve airflow, lower `--batch`, or use `--eco-mode` / `--safety-mode=conservative` to act earlier. `--safety-mode=performance` raises the limits for well-cooled hardware.
+- **A safety stop (exit code 75)** saves a checkpoint (`<output>-checkpoints/...-safety-stop/`, path printed) and the partial model. Once the machine has cooled, continue with `Prima.FineTuning <checkpoint>/model.bin <data> <output>`.
+- **"setting the GPU power limit needs administrator rights"** — `--power-limit-watts` and eco mode's power cap use `nvidia-smi -pl`, which needs root/administrator. Training continues on the temperature limits alone.
+- **"Telemetry none" in the Safety block** — no sensor was readable (common in containers and on some Windows desktops), so temperature limits cannot trigger. Checkpoints, cool-downs and generation limits still work. Run `--device-info` to see each provider.
+- **On a Mac** there is no temperature reading without root; Prima uses macOS thermal pressure (`fair` warns, `serious` throttles, `critical` pauses).
+- **Each epoch waits before the next** — that is the epoch cool-down (30 s balanced); it ends early when the device is cool, but runs in full when there is no telemetry. Set `--epoch-cooldown-seconds=0` to skip it.
+- **To rehearse** these without heating anything, set `PRIMA_FAKE_TELEMETRY` (see [Trying It Without Overheating Anything](GPU_DETECTION.md#trying-it-without-overheating-anything)).
+
 ## Desktop App
 
 **"No GPU detected"** — same causes as [GPU Not Detected](#gpu-not-detected). Use **Settings → Compute device → Run test** after fixing drivers.
 
-**Thermal warnings appear** — ensure good ventilation, enable **Eco mode**, or choose the **Conservative** safety mode. Training pauses automatically at the critical temperature and resumes when the GPU cools.
+**Thermal warnings appear** — ensure good ventilation and see [Training Slows Down, Pauses or Stops for Safety](#training-slows-down-pauses-or-stops-for-safety). Training pauses automatically at the critical temperature and resumes when the device cools.
 
 **Training ignores some files** — desktop training reads the top-level `.txt` files of the chosen folder. `.md` files, `.jsonl` files and single-file datasets in the Data Library are not used for training yet; use the CLI with `--jsonl` for JSONL data.
 

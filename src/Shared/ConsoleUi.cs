@@ -32,6 +32,9 @@ namespace Prima.Cli
         /// <summary>A safety check refused to start the run.</summary>
         public const int Safety = 5;
 
+        /// <summary>The hardware safety governor stopped the run (shutdown temperature or too long paused); a checkpoint and the partial model were saved.</summary>
+        public const int SafetyStop = Prima.Core.ThermalExitCodes.ThermalShutdown;
+
         /// <summary>Cancelled with Ctrl-C (128 + SIGINT).</summary>
         public const int Cancelled = 130;
 
@@ -44,6 +47,7 @@ namespace Prima.Cli
             ("3", "input not found (model, metadata or data directory)"),
             ("4", "device unavailable (e.g. --device=gpu with no usable GPU)"),
             ("5", "refused by a safety check"),
+            ("75", "stopped by the hardware safety governor (too hot); checkpoint and partial model saved"),
             ("130", "cancelled with Ctrl-C"),
         };
     }

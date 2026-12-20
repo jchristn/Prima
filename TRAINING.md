@@ -20,8 +20,9 @@ The examples use the default configuration: byte tokenizer, 4 layers, 4 heads, 1
 9. [Phase 7: Backward Pass](#phase-7-backward-pass)
 10. [Phase 8: Weight Update](#phase-8-weight-update)
 11. [Complete Training Loop](#complete-training-loop)
-12. [Concrete Example](#concrete-example)
-13. [Parameter Count](#parameter-count)
+12. [Hardware Safety During Training](#hardware-safety-during-training)
+13. [Concrete Example](#concrete-example)
+14. [Parameter Count](#parameter-count)
 
 ---
 
@@ -220,7 +221,9 @@ Example:
   Sequences ≈ 1,000 - 128 = 872 sequences
 ```
 
-With `--streaming`, the window instead advances by `context - overlap` tokens each time, giving roughly `tokens / (context - overlap)` sequences: far fewer, at the cost of seeing each position in fewer contexts.
+With `--streaming`, the window instead advances by `context - overlap` tokens each time (in order, not shuffled), giving `(tokens - context - 1) / (context - overlap) + 1` sequences (rounded down): far fewer, at the cost of seeing each position in fewer contexts.
+
+The batch total on the progress line (`[1/2] story.txt  12/28 batches`) is exactly `ceil(sequences / batch size)` for the mode in use. It comes from `TextDataLoader.CountSequences` / `CountBatches` (also exposed as `TextDataLoader.GetBatchCount`), the same arithmetic the batch iterators use, so it is right for text files, JSONL records, streaming and fine-tuning alike.
 
 ### Why This Works
 
@@ -565,6 +568,7 @@ For each epoch (1 to 10):
         Shuffle sequences
 
         For each batch of 32 sequences:
+            safety_governor.check_step()   # Throttle, pause, checkpoint or stop (see below)
             zero_grad()                    # Clear previous gradients
 
             inputs  = batch[:, 0:128]      # Shape: [32, 128]
@@ -581,9 +585,24 @@ For each epoch (1 to 10):
             print(f"Batch loss: {loss}")
 
     print(f"Epoch {epoch} complete")
+    safety_governor.complete_epoch()   # Garbage collection, then cool down (not after the last epoch)
 
 Save model to disk
 ```
+
+---
+
+## Hardware Safety During Training
+
+`LanguageModel.Train` consults a `SafetyGovernor` before every batch, on the GPU and the CPU alike. It reads the device temperature (or, on macOS, the OS thermal-pressure level) at most every 2 seconds and, using the safety mode's limits:
+
+- **throttles**: sleeps 100 ms (balanced) before each batch above the throttle temperature, more when hotter, until 3 °C below it;
+- **pauses** at the critical temperature until the device cools to the cool-down target, then carries on where it left off;
+- **checkpoints and stops** at the shutdown temperature: the weights, optimizer and RNG state go to `<output>-checkpoints/<model>-epoch<E>-step<S>-safety-stop/`, the partial model is saved, and the CLI exits with code 75;
+- saves a **periodic checkpoint** every 15 minutes (balanced), keeping the three newest;
+- **cools down between epochs** for up to 30 s (balanced), stopping early once the device is cool.
+
+Throttling and pauses add wall-clock time but do not change what is learned: the same batches run in the same order. Details, per-platform sensors and every option: [GPUs and Hardware Safety](GPU_DETECTION.md#hardware-safety).
 
 ---
 

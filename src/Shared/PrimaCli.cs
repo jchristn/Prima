@@ -136,8 +136,8 @@ namespace Prima.Cli
             spec.Add(Groups.Training, "--epochs", "n", "Passes over the training data", epochs);
             spec.Add(Groups.Training, "--batch|--batch-size", "n", "Sequences per optimizer step (lower it if memory runs out)", batch);
             spec.Add(Groups.Training, "--learning-rate|--lr", "f", "Optimizer step size", learningRate);
-            spec.Add(Groups.Training, "--streaming", null, "Stream batches through a sliding window instead of fixed chunks");
-            spec.Add(Groups.Training, "--overlap", "n", "Tokens shared between sliding windows (with --streaming)", "0");
+            spec.Add(Groups.Training, "--streaming", null, "Step through the text in order with stride context - overlap, instead of one shuffled window per token offset (far fewer batches)");
+            spec.Add(Groups.Training, "--overlap", "n", "Tokens shared between consecutive windows (with --streaming)", "0");
             spec.Add(Groups.Training, "--progress-interval-ms|--progress-ms", "ms", "How often the progress line refreshes", "1000");
         }
 
@@ -152,22 +152,22 @@ namespace Prima.Cli
 
         public static void AddTrainingSafetyOptions(CliSpec spec)
         {
-            spec.Add(Groups.Safety, "--safety-mode", "mode", "Thermal/checkpoint profile: conservative (consumer GPUs), balanced, performance (datacenter), unrestricted (needs --i-accept-the-risk)", "balanced", new[] { "conservative", "balanced", "performance", "unrestricted" });
-            spec.Add(Groups.Safety, "--gpu-warning-temp", "°C", "Warn at this GPU temperature", "75 (balanced)");
-            spec.Add(Groups.Safety, "--gpu-throttle-temp", "°C", "Slow down at this GPU temperature", "80 (balanced)");
-            spec.Add(Groups.Safety, "--gpu-critical-temp", "°C", "Pause training at this GPU temperature", "85 (balanced)");
-            spec.Add(Groups.Safety, "--gpu-shutdown-temp", "°C", "Save and stop at this GPU temperature", "90 (balanced)");
-            spec.Add(Groups.Safety, "--throttle-delay-ms", "ms", "Pause between batches while throttling", "100 (balanced)");
-            spec.Add(Groups.Safety, "--epoch-cooldown-seconds", "s", "Cooldown between epochs", "30 (balanced)");
+            spec.Add(Groups.Safety, "--safety-mode", "mode", "Thermal/checkpoint profile: conservative (consumer GPUs, laptops), balanced, performance (datacenter), unrestricted (needs --i-accept-the-risk)", "balanced", new[] { "conservative", "balanced", "performance", "unrestricted" });
+            spec.Add(Groups.Safety, "--gpu-warning-temp", "°C", "Warn at this temperature (CPU sensors use these limits +10°C)", "75 (balanced)");
+            spec.Add(Groups.Safety, "--gpu-throttle-temp", "°C", "Slow down (delay each batch) at this temperature", "80 (balanced)");
+            spec.Add(Groups.Safety, "--gpu-critical-temp", "°C", "Pause until cooled to the cooldown target at this temperature", "85 (balanced)");
+            spec.Add(Groups.Safety, "--gpu-shutdown-temp", "°C", "Save a checkpoint and stop (exit 75) at this temperature", "90 (balanced)");
+            spec.Add(Groups.Safety, "--throttle-delay-ms", "ms", "Delay added before each batch while throttling (grows 1x per 5°C over the limit)", "100 (balanced)");
+            spec.Add(Groups.Safety, "--epoch-cooldown-seconds", "s", "Cooldown between epochs; ends early once the device is cool", "30 (balanced)");
             spec.Add(Groups.Safety, "--checkpoint-interval-minutes", "min", "Automatic checkpoint interval; 0 disables", "15 (balanced)");
-            spec.Add(Groups.Safety, "--checkpoint-dir", "path", "Directory for automatic checkpoints");
-            spec.Add(Groups.Safety, "--eco-mode", null, "Lower power and temperature targets (about 70% power)");
-            spec.Add(Groups.Safety, "--power-limit-watts", "w", "GPU power limit; 0 keeps the GPU default", "0");
+            spec.Add(Groups.Safety, "--checkpoint-dir", "path", "Directory for automatic and safety-stop checkpoints", "<output>-checkpoints");
+            spec.Add(Groups.Safety, "--eco-mode", null, "Thresholds 10°C lower and, on NVIDIA, a 70% power cap (needs admin)");
+            spec.Add(Groups.Safety, "--power-limit-watts", "w", "GPU power limit via nvidia-smi -pl (needs admin; restored afterwards); 0 keeps the default", "0");
             spec.Add(Groups.Safety, "--allow-memory-overflow", null, "Skip the GPU memory (VRAM) estimate check");
             spec.Add(Groups.Safety, "--allow-large-context", null, "Allow --context above 1024");
             spec.Add(Groups.Safety, "--no-gc-between-epochs", null, "Skip garbage collection between epochs");
-            spec.Add(Groups.Safety, "--disable-thermal-protection", null, "Turn off GPU temperature monitoring");
-            spec.Add(Groups.Safety, "--thermal-log", "path", "Write thermal events to this file");
+            spec.Add(Groups.Safety, "--disable-thermal-protection", null, "Turn off temperature monitoring and all thermal actions");
+            spec.Add(Groups.Safety, "--thermal-log", "path", "Append thermal readings and safety events to this file");
             spec.Add(Groups.Safety, "--i-accept-the-risk", null, "Required with --safety-mode=unrestricted");
         }
 
@@ -397,37 +397,77 @@ namespace Prima.Cli
                 PrintHardware(monitor, detailed: true);
             }
 
+            List<(string, string)> sensors = new List<(string, string)>();
+            foreach (IHardwareTelemetryProvider provider in HardwareTelemetry.CreateAll())
+            {
+                using (provider)
+                {
+                    HardwareTelemetrySnapshot? reading = provider.IsAvailable ? provider.Read() : null;
+                    sensors.Add((provider.Name, provider.IsAvailable
+                        ? Ui.Green("available") + (reading != null ? Ui.Dim($"  {Ui.Dot} {reading}") : string.Empty)
+                        : Ui.Dim("not available")));
+                }
+            }
+
+            Ui.Block("Telemetry", sensors);
+
             (string name, _) = SplitDeviceDescription();
             Ui.Result($"{Ui.Green(Ui.Check)} {char.ToUpperInvariant(verb[0])}{verb.Substring(1)} would run on: {Ui.Bold(name)}");
             return ExitCodes.Success;
         }
 
-        /// <summary>Safety settings and live GPU readings, plus validation of the configuration.</summary>
-        public static void PrintAndValidateSafety(ModelConfiguration configuration, SafetySettings settings, GpuMonitor monitor, bool acceptRisk)
+        /// <summary>Safety settings, telemetry source and live reading, plus validation of the configuration.</summary>
+        public static void PrintAndValidateSafety(ModelConfiguration configuration, SafetySettings settings, GpuMonitor monitor, bool acceptRisk, SafetyGovernor? governor = null)
         {
             RequireRiskAcceptance(configuration, acceptRisk);
 
             List<(string, string)> rows = new List<(string, string)>();
             string mode = settings.Mode.ToString().ToLowerInvariant();
             bool onGpu = DeviceManager.CurrentDevice.type == TorchSharp.DeviceType.CUDA;
-            if (!onGpu)
-            {
-                rows.Add(("Mode", mode + Ui.Dim("  (GPU temperature limits do not apply to CPU runs)")));
-            }
-            else if (!settings.ThermalProtectionEnabled)
+            if (!settings.ThermalProtectionEnabled)
             {
                 rows.Add(("Mode", $"{mode}  {Ui.Yellow("thermal protection OFF")}"));
             }
             else
             {
                 rows.Add(("Mode", mode + (settings.EcoMode ? "  " + Ui.Green("eco") : string.Empty)));
-                rows.Add(("GPU limits", $"warn {settings.WarningTemperature}°C {Ui.Dot} throttle {settings.ThrottleTemperature}°C {Ui.Dot} pause {settings.CriticalTemperature}°C {Ui.Dot} stop {settings.ShutdownTemperature}°C"));
-                rows.Add(("Cooldown", $"{settings.EpochCooldownSeconds}s between epochs {Ui.Dot} checkpoint every {(settings.CheckpointIntervalMinutes > 0 ? settings.CheckpointIntervalMinutes + " min" : "never")}"));
+                HardwareTelemetrySnapshot? reading = governor?.Sample();
+                IHardwareTelemetryProvider? provider = governor?.Provider;
+                if (provider != null && provider.IsAvailable)
+                {
+                    rows.Add(("Telemetry", provider.Name + (reading != null ? Ui.Dim($"  {Ui.Dot} {reading.Describe()}") : string.Empty)));
+                }
+                else
+                {
+                    rows.Add(("Telemetry", Ui.Yellow("none") + Ui.Dim("  (no temperature sensor readable; thermal limits cannot trigger)")));
+                }
+
+                HardwareDeviceKind kind = reading?.DeviceKind ?? provider?.DeviceKind ?? (onGpu ? HardwareDeviceKind.NvidiaGpu : HardwareDeviceKind.Cpu);
+                if (reading != null && !reading.HasTemperature && reading.ThermalPressure != ThermalPressureLevel.Unknown)
+                {
+                    rows.Add(("Limits", "OS thermal pressure: fair warns, serious throttles, critical pauses"));
+                }
+                else
+                {
+                    SafetyPolicy policy = governor?.Policy ?? new SafetyPolicy(settings);
+                    var limits = policy.ThresholdsFor(kind);
+                    string label = kind == HardwareDeviceKind.Cpu || kind == HardwareDeviceKind.System ? "CPU limits" : "GPU limits";
+                    rows.Add((label, $"warn {limits.Warning}°C {Ui.Dot} throttle {limits.Throttle}°C {Ui.Dot} pause {limits.Critical}°C (resume ≤{limits.CooldownTarget}°C) {Ui.Dot} stop {limits.Shutdown}°C"));
+                }
+
+                rows.Add(("Cooldown", settings.EpochCooldownSeconds > 0
+                    ? $"up to {settings.EpochCooldownSeconds}s between epochs (ends early when cool)"
+                    : "none between epochs"));
             }
 
-            if (onGpu && !monitor.IsSupported)
+            string? checkpointDirectory = governor?.CheckpointDirectory ?? configuration.CheckpointDirectory;
+            rows.Add(("Checkpoints", settings.CheckpointIntervalMinutes > 0
+                ? $"every {settings.CheckpointIntervalMinutes} min" + (checkpointDirectory != null ? Ui.Dim($"  {Ui.Arrow} {checkpointDirectory}") : string.Empty)
+                : "off" + (checkpointDirectory != null ? Ui.Dim($"  (safety-stop checkpoint {Ui.Arrow} {checkpointDirectory})") : string.Empty)));
+
+            if (!string.IsNullOrWhiteSpace(configuration.ThermalLogPath))
             {
-                rows.Add(("Monitoring", Ui.Dim("GPU temperature monitoring unavailable on this system")));
+                rows.Add(("Thermal log", configuration.ThermalLogPath!));
             }
 
             Ui.Block("Safety", rows);
@@ -460,28 +500,66 @@ namespace Prima.Cli
             }
         }
 
+        // ----- Safety governor -----------------------------------------------------------
+
         /// <summary>
-        /// Exact batches per file for plain-text training (see <see cref="TrainingProgress.ExpectedBatches"/>).
-        /// Returns null for streaming mode, where Prima.Core's own count is already exact.
+        /// Creates the safety governor for a run and wires its events to the console. Training runs get a default
+        /// checkpoint directory of &lt;output&gt;-checkpoints when --checkpoint-dir is not given.
         /// </summary>
-        public static IReadOnlyDictionary<string, long>? CountTextBatches(string directory, ITokenizer tokenizer, ModelConfiguration configuration)
+        public static SafetyGovernor CreateSafetyGovernor(ModelConfiguration configuration, string? outputPath)
         {
-            if (configuration.UseStreamingBatches)
+            if (string.IsNullOrWhiteSpace(configuration.CheckpointDirectory) && !string.IsNullOrWhiteSpace(outputPath))
             {
-                return null;
+                string full = Path.GetFullPath(outputPath);
+                configuration.CheckpointDirectory = Path.Combine(Path.GetDirectoryName(full) ?? ".", Path.GetFileNameWithoutExtension(full) + "-checkpoints");
             }
 
-            Dictionary<string, long> result = new Dictionary<string, long>(StringComparer.Ordinal);
-            foreach (FileInfo file in new DirectoryInfo(directory).GetFiles("*.txt"))
+            SafetyGovernor governor;
+            try
             {
-                Ui.Live($"{Ui.Dim(Ui.Arrow)} Scanning {file.Name}");
-                long tokens = tokenizer.EncodeWithSpecialTokens(File.ReadAllText(file.FullName)).LongLength;
-                long sequences = Math.Max(0, tokens - configuration.ContextSize);
-                result[file.Name] = (sequences + Math.Max(1, configuration.BatchSize) - 1) / Math.Max(1, configuration.BatchSize);
+                governor = SafetyGovernor.CreateForConfiguration(configuration);
+            }
+            catch (FormatException ex)
+            {
+                throw new CliException(ExitCodes.Usage, $"{HardwareTelemetry.FakeTelemetryEnvironmentVariable}: {ex.Message}");
             }
 
-            Ui.ClearLive();
-            return result;
+            governor.SafetyEvent += (_, e) => RenderSafetyEvent(e);
+            return governor;
+        }
+
+        /// <summary>Prints a safety event in the console style ("! Throttling: GPU 86°C ...").</summary>
+        public static void RenderSafetyEvent(SafetyEventArgs e)
+        {
+            string time = Ui.Dim(e.TimestampUtc.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
+            switch (e.Kind)
+            {
+                case SafetyEventKind.Stopping:
+                case SafetyEventKind.CheckpointFailed:
+                    Ui.ClearLive();
+                    Ui.Line($"  {Ui.Red(Ui.Cross)} {time} {Ui.Red(e.Message)}");
+                    break;
+                case SafetyEventKind.Paused:
+                case SafetyEventKind.StillPaused:
+                case SafetyEventKind.ThrottleStarted:
+                case SafetyEventKind.Warning:
+                case SafetyEventKind.GenerationTimeout:
+                    Ui.ClearLive();
+                    Ui.Line($"  {Ui.Yellow(Ui.WarnGlyph)} {time} {Ui.Yellow(e.Message)}");
+                    break;
+                case SafetyEventKind.Resumed:
+                case SafetyEventKind.ThrottleEnded:
+                case SafetyEventKind.CooldownEnded:
+                case SafetyEventKind.CheckpointSaved:
+                case SafetyEventKind.PowerLimit:
+                    Ui.ClearLive();
+                    Ui.Line($"  {Ui.Green(Ui.Check)} {time} {e.Message}");
+                    break;
+                default:
+                    Ui.ClearLive();
+                    Ui.Line($"  {Ui.Dim(Ui.Arrow)} {time} {Ui.Dim(e.Message)}");
+                    break;
+            }
         }
 
         public static string ModelShape(ModelConfiguration c)

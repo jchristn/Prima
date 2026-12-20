@@ -28,6 +28,7 @@ public class TrainingService : ITrainingService
 
     public event Action<TrainingProgress>? ProgressUpdated;
     public event Action<TrainingResult>? TrainingCompleted;
+    public event Action<SafetyEventArgs>? SafetyEventRaised;
 
     public TrainingService(
         IModelRepository modelRepository,
@@ -78,6 +79,7 @@ public class TrainingService : ITrainingService
             // Create model
             _currentModel = new LanguageModel(modelConfig);
             _currentModel.Initialize();
+            using var safetyGovernor = AttachSafetyGovernor(_currentModel, config.OutputPath);
 
             // Create data loader
             var dataLoader = new TextDataLoader(config.DataPath);
@@ -156,6 +158,11 @@ public class TrainingService : ITrainingService
             // Save metadata using the model's serializer
             var metadataPath = Path.ChangeExtension(config.OutputPath, ".json");
             ModelSerializer.SaveMetadata(_currentModel, metadataPath);
+
+            if (_currentModel.SafetyStopReason != null)
+            {
+                return await CompleteSafetyStopAsync(_currentModel, config, startTime);
+            }
 
             var finalLoss = totalBatches > 0 ? totalLoss / totalBatches : currentLoss;
             var duration = DateTime.UtcNow - startTime;
@@ -361,6 +368,7 @@ public class TrainingService : ITrainingService
 
             // Load weights from base model
             _currentModel.Load(config.BaseModelPath);
+            using var safetyGovernor = AttachSafetyGovernor(_currentModel, config.OutputPath);
 
             // Update configuration for new training parameters
             _currentModel.Configuration.Epochs = config.Epochs;
@@ -443,6 +451,11 @@ public class TrainingService : ITrainingService
             // Save metadata
             var outputMetadataPath = Path.ChangeExtension(config.OutputPath, ".json");
             ModelSerializer.SaveMetadata(_currentModel, outputMetadataPath);
+
+            if (_currentModel.SafetyStopReason != null)
+            {
+                return await CompleteSafetyStopAsync(_currentModel, config, startTime);
+            }
 
             var finalLoss = totalBatches > 0 ? totalLoss / totalBatches : currentLoss;
             var duration = DateTime.UtcNow - startTime;
@@ -529,6 +542,39 @@ public class TrainingService : ITrainingService
     public void CancelTraining()
     {
         _cancellationTokenSource?.Cancel();
+    }
+
+    /// <summary>
+    /// Attaches the shared Prima.Core safety governor (throttle, pause until cooled, periodic checkpoints,
+    /// checkpoint-and-stop) to the model and forwards its events to <see cref="SafetyEventRaised"/>.
+    /// Checkpoints go to "&lt;output&gt;-checkpoints" beside the output model.
+    /// </summary>
+    private SafetyGovernor AttachSafetyGovernor(LanguageModel model, string outputPath)
+    {
+        // Always derive from this run's output (a fine-tuning base model's metadata may name its own directory).
+        var fullOutput = Path.GetFullPath(outputPath);
+        model.Configuration.CheckpointDirectory = Path.Combine(
+            Path.GetDirectoryName(fullOutput) ?? ".",
+            Path.GetFileNameWithoutExtension(fullOutput) + "-checkpoints");
+        model.Configuration.ThermalLogPath = null;
+
+        var governor = SafetyGovernor.CreateForConfiguration(model.Configuration);
+        governor.SafetyEvent += (_, e) => SafetyEventRaised?.Invoke(e);
+        model.SafetyGovernor = governor;
+        return governor;
+    }
+
+    /// <summary>
+    /// Records a run that the safety governor stopped (the partial model has already been saved).
+    /// </summary>
+    private async Task<TrainingResult> CompleteSafetyStopAsync(LanguageModel model, TrainingConfiguration config, DateTime startTime)
+    {
+        var message = $"Stopped for safety: {model.SafetyStopReason}. Partial model saved to {config.OutputPath}"
+            + (model.LastCheckpointPath != null ? $"; checkpoint at {model.LastCheckpointPath}" : string.Empty);
+        var result = new TrainingResult(false, config.OutputPath, 0, DateTime.UtcNow - startTime, message);
+        await _trainingRunRepository.FailRunAsync(_currentRunId, message);
+        TrainingCompleted?.Invoke(result);
+        return result;
     }
 
     /// <summary>

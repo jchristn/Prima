@@ -89,6 +89,8 @@ namespace Prima.FineTuning
             configuration.AllowMemoryOverflow = false;
             configuration.AllowLargeContext = false;
             configuration.GcBetweenEpochs = true;
+            configuration.CheckpointDirectory = null;
+            configuration.ThermalLogPath = null;
             PrimaCli.ApplyTrainingSafetyOptions(args, configuration);
             PrimaCli.RequireRiskAcceptance(configuration, acceptRisk);
 
@@ -113,7 +115,8 @@ namespace Prima.FineTuning
             });
 
             SafetySettings safetySettings = configuration.BuildSafetySettings();
-            PrimaCli.PrintAndValidateSafety(configuration, safetySettings, monitor, acceptRisk);
+            using SafetyGovernor governor = PrimaCli.CreateSafetyGovernor(configuration, outputPath);
+            PrimaCli.PrintAndValidateSafety(configuration, safetySettings, monitor, acceptRisk, governor);
 
             PrimaCli.EnsureOutputDirectory(outputPath);
             System.Threading.CancellationTokenSource cancel = PrimaCli.InstallCancelHandler("stopping after the current batch, then saving");
@@ -122,12 +125,10 @@ namespace Prima.FineTuning
             Ui.Step("Loading base model weights");
             model.Load(modelPath);
 
-            if (monitor.IsSupported && !configuration.DisableThermalProtection)
-            {
-                monitor.StartPolling();
-            }
+            model.SafetyGovernor = governor;
 
             TrainingProgress progress = new TrainingProgress(batchSize, configuration.ContextSize, epochs, monitor, safetySettings);
+            progress.Governor = governor;
             Ui.Line();
             Ui.Section("Fine-tuning");
             try
@@ -138,14 +139,12 @@ namespace Prima.FineTuning
                 }
                 else
                 {
-                    progress.ExpectedBatches = PrimaCli.CountTextBatches(inputDirectory, model.Tokenizer, model.Configuration);
                     model.Train(new TextDataLoader(inputDirectory), progress.Handle, cancel.Token, progressIntervalMs: progressIntervalMs);
                 }
             }
             finally
             {
                 progress.Finish();
-                monitor.StopPolling();
             }
 
             bool cancelled = progress.Cancelled || cancel.IsCancellationRequested;
@@ -153,10 +152,18 @@ namespace Prima.FineTuning
             model.Save(outputPath);
             ModelSerializer.SaveMetadata(model, outputMetadataPath);
 
-            string sample = model.Generate("The ", maxLength: 50, temperature: 0.8f);
+            bool safetyStopped = model.SafetyStopReason != null;
+
+            // Skip the sample when the safety governor stopped the run: the device needs to cool, not work.
+            string? sample = safetyStopped ? null : model.Generate("The ", maxLength: 50, temperature: 0.8f);
 
             Ui.Line();
-            if (cancelled)
+            if (safetyStopped)
+            {
+                Ui.Line($"{Ui.Red(Ui.Cross)} {Ui.Bold("Fine-tuning stopped for safety")} {Ui.Dim("after " + Ui.Duration(progress.Elapsed) + "; partial model saved")}");
+                Ui.Line($"  {Ui.Dim("reason")} {model.SafetyStopReason}");
+            }
+            else if (cancelled)
             {
                 Ui.Line($"{Ui.Yellow(Ui.WarnGlyph)} {Ui.Bold("Fine-tuning cancelled")} {Ui.Dim("after " + Ui.Duration(progress.Elapsed) + "; partial model saved")}");
             }
@@ -165,13 +172,23 @@ namespace Prima.FineTuning
                 Ui.Success($"Fine-tuning complete in {Ui.Duration(progress.Elapsed)}");
             }
 
-            Ui.KeyValues(new List<(string, string)>
+            List<(string, string)> summary = new List<(string, string)>
             {
                 ("Model", PrimaCli.FileWithSize(outputPath)),
                 ("Metadata", outputMetadataPath),
                 ("Loss", PrimaCli.LossSummary(progress.EpochLosses)),
-                ("Sample", Ui.Dim("\"") + PrimaCli.OneLine(sample) + Ui.Dim("\"")),
-            });
+            };
+            if (model.LastCheckpointPath != null)
+            {
+                summary.Add(("Checkpoint", model.LastCheckpointPath));
+            }
+
+            if (sample != null)
+            {
+                summary.Add(("Sample", Ui.Dim("\"") + PrimaCli.OneLine(sample) + Ui.Dim("\"")));
+            }
+
+            Ui.KeyValues(summary);
             Ui.Line();
             Ui.Section("Next steps");
             Ui.Line($"  {Ui.Cyan($"Prima.Inference {PrimaCli.Quote(outputPath)} \"Once upon a time\"")}");
@@ -180,7 +197,7 @@ namespace Prima.FineTuning
                 Ui.Result(outputPath);
             }
 
-            return cancelled ? ExitCodes.Cancelled : ExitCodes.Success;
+            return safetyStopped ? ExitCodes.SafetyStop : cancelled ? ExitCodes.Cancelled : ExitCodes.Success;
         }
     }
 }

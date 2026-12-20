@@ -35,10 +35,10 @@ namespace Prima.Inference
             spec.Add(Groups.Generation, "--length|--max-tokens", "n", "Maximum number of tokens to generate", "100");
             spec.Add(Groups.Generation, "--temperature|--temp", "f", "Randomness: 0.7-0.9 is creative, below 0.5 is focused but repetitive", "1.0");
             spec.AddCommonOptions("inference");
-            spec.Add(Groups.Safety, "--max-tokens-per-second", "n", "Rate-limit generation; 0 is unlimited", "0");
-            spec.Add(Groups.Safety, "--generation-timeout", "s", "Stop generating after this many seconds", "300");
-            spec.Add(Groups.Safety, "--thermal-check-interval", "n", "Tokens between GPU temperature checks", "100");
-            spec.Add(Groups.Safety, "--disable-thermal-protection", null, "Turn off GPU temperature monitoring");
+            spec.Add(Groups.Safety, "--max-tokens-per-second", "n", "Pace generation to at most this many tokens per second; 0 is unlimited", "0");
+            spec.Add(Groups.Safety, "--generation-timeout", "s", "Stop generating after this many seconds (output so far is kept)", "300");
+            spec.Add(Groups.Safety, "--thermal-check-interval", "n", "Tokens between temperature checks (throttle, pause or stop like training)", "100");
+            spec.Add(Groups.Safety, "--disable-thermal-protection", null, "Turn off temperature monitoring and thermal actions");
 
             spec.Examples.Add(("Continue a prompt", $"{Tool} ./models/mygpt.bin \"Once upon a time\" --length=200"));
             spec.Examples.Add(("More focused output", $"{Tool} ./models/mygpt.bin \"The weather today\" --temperature=0.6"));
@@ -83,6 +83,8 @@ namespace Prima.Inference
             configuration.GenerationTimeoutSeconds = generationTimeoutSeconds;
             configuration.InferenceThermalCheckInterval = thermalCheckInterval;
             configuration.DisableThermalProtection = disableThermalProtection;
+            configuration.ThermalLogPath = null;
+            configuration.CheckpointDirectory = null;
 
             Ui.Block("Model", new List<(string, string)>
             {
@@ -97,14 +99,22 @@ namespace Prima.Inference
             using LanguageModel model = ModelSerializer.CreateModelFromMetadata(metadata);
             model.Load(modelPath);
 
+            using SafetyGovernor governor = PrimaCli.CreateSafetyGovernor(configuration, outputPath: null);
+            model.SafetyGovernor = governor;
+            System.Threading.CancellationTokenSource cancel = PrimaCli.InstallCancelHandler("stopping generation");
+
             Stopwatch stopwatch = Stopwatch.StartNew();
-            string result = RunWithSpinner("Generating", () => model.Generate(prompt, maxLength, temperature));
+            string result = RunWithSpinner("Generating", () => model.Generate(prompt, maxLength, temperature, cancel.Token));
             stopwatch.Stop();
+
+            string? stopReason = model.LastGenerationStopReason;
+            bool safetyStop = stopReason != null && governor.ThermalStop;
+            int exitCode = safetyStop ? ExitCodes.SafetyStop : stopReason == "cancelled" ? ExitCodes.Cancelled : ExitCodes.Success;
 
             if (Ui.Quiet)
             {
                 Ui.Result(result);
-                return ExitCodes.Success;
+                return exitCode;
             }
 
             int promptTokens = model.Tokenizer.Encode(prompt).Length;
@@ -124,8 +134,17 @@ namespace Prima.Inference
 
             Ui.Line();
             double seconds = Math.Max(0.001, stopwatch.Elapsed.TotalSeconds);
-            Ui.Success($"Generated {generatedTokens} token{(generatedTokens == 1 ? string.Empty : "s")} in {(seconds < 10 ? seconds.ToString("0.00") : seconds.ToString("0.0"))}s {Ui.Dim($"({generatedTokens / seconds:0} tok/s)")}");
-            return ExitCodes.Success;
+            string summary = $"Generated {generatedTokens} token{(generatedTokens == 1 ? string.Empty : "s")} in {(seconds < 10 ? seconds.ToString("0.00") : seconds.ToString("0.0"))}s {Ui.Dim($"({generatedTokens / seconds:0} tok/s)")}";
+            if (stopReason != null)
+            {
+                Ui.Line($"{Ui.Yellow(Ui.WarnGlyph)} {Ui.Bold(summary)} {Ui.Dim($"stopped early: {stopReason}")}");
+            }
+            else
+            {
+                Ui.Success(summary);
+            }
+
+            return exitCode;
         }
 
         /// <summary>
