@@ -73,7 +73,8 @@ namespace Prima.Core
 
                 CharacterTokenizer ct => new TokenizerData
                 {
-                    Characters = ct.GetVocabulary()
+                    Characters = ct.GetVocabulary(),
+                    CharacterList = ct.GetVocabularyList()
                 },
 
                 WordTokenizer wt => CreateWordData(wt),
@@ -133,6 +134,11 @@ namespace Prima.Core
 
         private static CharacterTokenizer CreateCharacterFromData(TokenizerData data)
         {
+            if (data.CharacterList != null && data.CharacterList.Count > 0)
+            {
+                return new CharacterTokenizer(data.CharacterList);
+            }
+
             if (string.IsNullOrEmpty(data.Characters))
             {
                 return CharacterTokenizer.CreateAscii();
@@ -153,7 +159,7 @@ namespace Prima.Core
 
         private static BpeTokenizer CreateBpeFromData(TokenizerData data)
         {
-            if (data.Vocabulary == null || data.Merges == null)
+            if (data.Vocabulary == null || (data.Merges == null && data.MergePairs == null))
             {
                 throw new ArgumentException("Missing vocabulary or merges in tokenizer data");
             }
@@ -164,14 +170,37 @@ namespace Prima.Core
                 vocab[data.Vocabulary[i]] = i;
             }
 
-            var merges = data.Merges
-                .Select(m => {
-                    var parts = m.Split(' ', 2);
-                    return (parts[0], parts[1]);
-                })
-                .ToList();
+            List<(string, string)> merges = data.MergePairs != null
+                ? data.MergePairs
+                    .Where(pair => pair != null && pair.Length == 2)
+                    .Select(pair => (pair[0], pair[1]))
+                    .ToList()
+                : data.Merges!
+                    .Select(m => SplitLegacyMerge(m, vocab))
+                    .ToList();
 
             return new BpeTokenizer(vocab, merges);
+        }
+
+        /// <summary>
+        /// Splits a legacy "left right" merge line. When a token itself contains spaces, picks the split whose
+        /// halves and concatenation are all in the vocabulary.
+        /// </summary>
+        private static (string, string) SplitLegacyMerge(string merge, Dictionary<string, int> vocab)
+        {
+            for (int i = merge.IndexOf(' '); i >= 0; i = merge.IndexOf(' ', i + 1))
+            {
+                string left = merge.Substring(0, i);
+                string right = merge.Substring(i + 1);
+                if (left.Length > 0 && right.Length > 0 &&
+                    vocab.ContainsKey(left) && vocab.ContainsKey(right) && vocab.ContainsKey(left + right))
+                {
+                    return (left, right);
+                }
+            }
+
+            var parts = merge.Split(' ', 2);
+            return (parts[0], parts.Length > 1 ? parts[1] : string.Empty);
         }
 
         private static TokenizerData CreateWordData(WordTokenizer tokenizer)
@@ -187,7 +216,8 @@ namespace Prima.Core
             return new TokenizerData
             {
                 Vocabulary = tokenizer.GetVocabularyList(),
-                Merges = tokenizer.GetMergesList()
+                Merges = tokenizer.GetMergesList(),
+                MergePairs = tokenizer.GetMergePairs()
             };
         }
     }

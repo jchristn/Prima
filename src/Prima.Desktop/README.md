@@ -34,7 +34,7 @@ The first time, a short **Welcome to Prima** wizard explains what the app does a
 
 A first model in four steps:
 
-1. **Data → Add folder…** and choose a folder of `.txt` files (try `sample/Text/Childrens Books` from this repository).
+1. **Data → Add folder…** and choose a folder of `.txt` or `.md` files (try `sample/Text/Childrens Books` from this repository). A single file, or JSONL records (`sample/JSONL`), work too.
 2. **Training**: pick that dataset, choose the **Small (Fast)** size preset, and press **Start training**.
 3. Watch the loss go down; when it finishes, click **Try it in Inference**.
 4. Type the start of a sentence and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>.
@@ -61,15 +61,20 @@ Create a brand-new model from your own text. The page is a numbered form; the de
 
 | Step | What you choose |
 |---|---|
-| **1 · Training data** | A dataset from your Data Library, or **Browse folder…**. **Preview the data** shows what will be read. |
+| **1 · Training data** | A dataset from your Data Library, or **Browse folder…**. Prima reads the `.txt`, `.md` and `.jsonl` files directly inside the folder, like the CLI (subfolders are not searched; the screen tells you if it skipped any), or a single file added to the Data Library. If the data includes JSONL files, only they are used and **JSONL options** appears (see below). **Preview the data** shows what will be read. |
 | **2 · Model** | A **Model name** and a **Size preset**: Small (Fast), Medium (Balanced), Large (Quality) or Custom. *Not sure? Start with Small.* |
 | **3 · Training settings** | **Epochs** (full passes over your data). |
-| **4 · Save location** | The output file (named automatically from the model name and time by default), **Add to Model Library when finished**, **Save settings as a .json file**, or **Replace an existing model instead**. |
+| **4 · Save location** | The output file (named automatically from the model name and time by default), **Add to Model Library when finished**, or **Replace an existing model instead**. A `.json` file with the model's settings and tokenizer is always written beside it; keep the two together. |
 | **5 · Device and safety** | **Device** (Auto, GPU, CPU), **Safety mode**, **Pause if the GPU overheats**, and **Temperature limits…** |
 
 Expert settings are tucked into collapsed **Advanced** sections, so the page stays short:
 
-- **Customize architecture and tokenizer** (step 2): layers, attention heads, embedding size, feed-forward size, context length, tokenizer type, vocabulary size and vocabulary file. Choosing a preset fills these in.
+- **JSONL options** (step 1, only for JSONL data): which records to use (all records, or one `split` such as `train`, the default when present) and which extra fields to add to the training text (**Metadata**, **Features**, **Annotations**). These match the CLI's `--split`, `--include-metadata`, `--include-features` and `--include-annotations`.
+- **Customize architecture and tokenizer** (step 2): layers, attention heads, embedding size, feed-forward size, context length, and the tokenizer. Choosing a preset fills these in.
+  - **Byte** (default) needs no vocabulary. **Character** learns its characters from your data (plus printable ASCII).
+  - **Word** learns up to **Vocabulary size** of the most frequent words from your data, or uses a **Word list** file (one word per line) if you pick one.
+  - **BPE** learns word pieces from your data up to **Vocabulary size** (4,000 by default; it stops early on small datasets).
+  - The learned vocabulary is saved in the model's `.json` file, so Inference and Fine-Tuning use exactly the same tokenizer.
 - **Batch size, learning rate and dropout** (step 3).
 
 The size presets set:
@@ -95,7 +100,7 @@ Teach an existing model a new style or task with a smaller, focused dataset. It'
 | Step | What you choose |
 |---|---|
 | **1 · Base model** | From your Model Library, or **Browse file…**. Its name, size, tokenizer, context length and architecture are shown. |
-| **2 · Fine-tuning data** | A dataset or folder. *A few hundred good examples go a long way.* |
+| **2 · Fine-tuning data** | A dataset, folder or single file, read the same way as in Training, with the same **JSONL options**. *A few hundred good examples go a long way.* The base model's tokenizer is reused. |
 | **3 · Training settings** | **Use recommended settings** (on by default: lower learning rate, fewer epochs). Turn it off to edit **Epochs** (1–5 is usually best), **Learning rate** (0.00001–0.0001) and **Batch size** (4–16). |
 | **4 · Save location** | The output file (a new file, `<base>_finetuned.bin` by default) and **Add to Model Library when finished**. |
 
@@ -105,10 +110,10 @@ Press **Start fine-tuning** (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). Progress and com
 
 Load a model, give it a prompt, and see what it writes.
 
-- **Model**: **Load model…** opens a `.bin` file (or use **Chat** from the Model Library). The card shows the file, architecture, tokenizer, context length, parameter count and training data. **Unload** frees memory.
+- **Model**: **Load model…** opens a `.bin` file (or use **Chat** from the Model Library, or **Try it in Inference** after training, which load the model for you). The card shows the file, architecture, tokenizer, context length and parameter count. **Unload** frees memory.
 - **Prompt**: type the start of some text. **Insert a template…** offers starting points, and the ▲/▼ buttons step through earlier prompts. **Generate** (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>); **Stop** (<kbd>Esc</kbd>).
 - **Output**: the generated text with a token count, plus **Copy**, **Save…** and **Clear**.
-- **Generation settings**: **Style** (Creative = 1.0, Balanced = 0.7, Precise = 0.3 temperature), **Temperature**, **Max length**, **Show text as it is generated** and **Show special tokens**. **Advanced sampling** has Top-K, Top-P and Repetition penalty.
+- **Generation settings**: **Style** (Creative = 1.0, Balanced = 0.7, Precise = 0.3 temperature), **Temperature**, **Max length**, **Show text as it is generated** and **Show special tokens**. **Advanced sampling** has Top-K (0 = off), Top-P (1 = off) and Repetition penalty (1 = off); they apply when the section is open.
 - **History**: past prompts and results. Start a new session, save or open a history file, and **Reuse selected prompt**.
 
 ## Model Library
@@ -121,9 +126,9 @@ Each row shows the format, file size, architecture, tokenizer, final loss and ba
 
 | Action | What it does |
 |---|---|
-| **Chat** | Open the model in Inference |
+| **Chat** | Open the model in Inference, loaded |
 | **Fine-tune** | Open it as the base model in Fine-Tuning |
-| **Export / convert** | Open it in [Convert](#convert) |
+| **Export / convert** | Open it as the source in [Convert](#convert) |
 | **Details** | Side panel with metadata, lineage and training summary |
 | **Rename** | Change the name shown in Prima (the file on disk is not renamed) |
 | **Show in folder** | Reveal the file in Explorer / Finder |
@@ -136,12 +141,12 @@ Each row shows the format, file size, architecture, tokenizer, final loss and ba
 
 Folders and files of text to train or fine-tune on. Prima reads them in place; nothing is copied.
 
-- **Add folder…** for a folder of plain-text files (`.txt`, `.md`), or **Add file…** for a single file such as a JSONL file (`.jsonl`, `.json`).
+- **Add folder…** for a folder of plain-text files (`.txt`, `.md`) or JSONL files, or **Add file…** for a single file such as a JSONL file (`.jsonl`).
 - Each dataset shows its format, file count, size and record count, plus a status: **Ready**, **Check warnings** or **Problem found**.
-- Expand a dataset to see its files and a preview. **Train** opens it in Training.
+- Expand a dataset to see its files and a preview. **Train** opens it in Training (and **Fine-tune** in Fine-Tuning) with the dataset selected.
 
 > [!IMPORTANT]
-> Training and fine-tuning currently read only the **`.txt` files directly inside the chosen folder**. `.md` files, JSONL datasets and single-file datasets are listed here but are not used for training yet (the JSONL options on the Training screen have no effect). To train on JSONL, use the CLI with `--jsonl` ([reference](../../CLI.md#jsonl-data-options)).
+> Training and fine-tuning read the `.txt`, `.md` and `.jsonl` files **directly inside** a dataset folder, as the CLI does; subfolders are not searched. If a folder has both text and JSONL files, only the JSONL records are used. A `.json` file (a single JSON document) is not read: save one record per line as `.jsonl`.
 
 ## Convert
 
@@ -197,11 +202,8 @@ Shortcuts use <kbd>Ctrl</kbd> on every platform, including macOS. Hover over a s
 
 The desktop UI is ahead of the engine in a few places. These controls are present but don't have an effect yet:
 
-- **Advanced sampling** (Top-K, Top-P, Repetition penalty): generation currently uses only temperature and max length.
 - **Generation limits** (tokens per second, timeout): shown in Inference, but not passed to generation yet; generation uses the limits saved with the model (by default a 300 s timeout and no rate cap).
 - **Hardware safety settings** (safety mode, checkpoint settings, **Log thermal events**): stored, but training always uses the balanced profile, saves checkpoints to `<output>-checkpoints` and writes no thermal log ([details](../../GPU_DETECTION.md#what-is-enforced)).
-- **JSONL, `.md` and single-file datasets** are not used for training (see [Data Library](#data-library)).
-- **Word and BPE tokenizers**: Word needs a vocabulary file; BPE also needs a merges file, which the app can't supply, so train BPE from the CLI. Leaving the vocabulary file empty does not build one from your data.
 - **ONNX optimization level** in Convert is not applied.
 
 ## Troubleshooting

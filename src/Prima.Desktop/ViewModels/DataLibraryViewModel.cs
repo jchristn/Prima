@@ -384,13 +384,13 @@ public partial class DataLibraryViewModel : WorkspaceViewModel
     [RelayCommand]
     private void UseForTraining(DatasetEntry dataset)
     {
-        _navigationService.NavigateTo("training");
+        _navigationService.NavigateTo("training", dataset);
     }
 
     [RelayCommand]
     private void UseForFineTuning(DatasetEntry dataset)
     {
-        _navigationService.NavigateTo("finetuning");
+        _navigationService.NavigateTo("finetuning", dataset);
     }
 
     [RelayCommand]

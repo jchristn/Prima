@@ -49,8 +49,21 @@ namespace Prima.Core
         public List<string>? Vocabulary { get; set; }
 
         /// <summary>
-        /// BPE merge rules (for BPE tokenizer).
+        /// BPE merge rules (for BPE tokenizer), each formatted as "left right".
+        /// Kept for compatibility; <see cref="MergePairs"/> is preferred when present because it keeps tokens that contain spaces intact.
         /// </summary>
         public List<string>? Merges { get; set; }
+
+        /// <summary>
+        /// BPE merge rules as [left, right] pairs (for BPE tokenizer). Preferred over <see cref="Merges"/> when present.
+        /// </summary>
+        public List<string[]>? MergePairs { get; set; }
+
+        /// <summary>
+        /// Character vocabulary as a list of text elements in token order (for Character tokenizer).
+        /// Preferred over <see cref="Characters"/> when present because it keeps multi-character elements
+        /// (such as "\r\n" or emoji with modifiers) as single tokens.
+        /// </summary>
+        public List<string>? CharacterList { get; set; }
     }
 }

@@ -76,13 +76,22 @@ public class TrainingService : ITrainingService
             // Create Prima.Core configuration from Desktop configuration
             var modelConfig = CreateModelConfiguration(config);
 
+            // Find the training files (a folder's .txt/.md/.jsonl files, or a single file)
+            var dataSource = DiscoverTrainingData(config.DataPath);
+            var jsonlOptions = config.JsonlOptions ?? new StructuredTrainingOptions();
+            ValidateTrainingData(dataSource, jsonlOptions);
+
+            // Character, Word and BPE learn their vocabulary from the training data unless a vocabulary file is given;
+            // the tokenizer is saved in the model's .json metadata so Inference and Fine-Tuning reuse it.
+            var tokenizer = await Task.Run(() => TokenizerBuilder.CreateForTraining(
+                modelConfig,
+                () => dataSource.EnumerateTrainingTexts(jsonlOptions),
+                new TokenizerBuildOptions { VocabularySize = config.TokenizerVocabularySize }), _cancellationTokenSource.Token);
+
             // Create model
-            _currentModel = new LanguageModel(modelConfig);
+            _currentModel = new LanguageModel(modelConfig, tokenizer);
             _currentModel.Initialize();
             using var safetyGovernor = AttachSafetyGovernor(_currentModel, config.OutputPath);
-
-            // Create data loader
-            var dataLoader = new TextDataLoader(config.DataPath);
 
             // Track progress
             var stopwatch = Stopwatch.StartNew();
@@ -96,8 +105,10 @@ public class TrainingService : ITrainingService
             // Train with progress callback
             await Task.Run(() =>
             {
-                _currentModel.Train(
-                    dataLoader,
+                TrainOnData(
+                    _currentModel,
+                    dataSource,
+                    jsonlOptions,
                     progressMessage =>
                     {
                         if (_cancellationTokenSource?.Token.IsCancellationRequested == true)
@@ -145,6 +156,9 @@ public class TrainingService : ITrainingService
                     _cancellationTokenSource.Token
                 );
             }, _cancellationTokenSource.Token);
+
+            _cancellationTokenSource.Token.ThrowIfCancellationRequested();
+            EnsureTrainingRan(totalBatches, _currentModel.Configuration.ContextSize);
 
             // Save the model
             var outputDir = Path.GetDirectoryName(config.OutputPath);
@@ -215,6 +229,63 @@ public class TrainingService : ITrainingService
             _currentModel = null;
             _cancellationTokenSource?.Dispose();
             _cancellationTokenSource = null;
+        }
+    }
+
+    /// <summary>
+    /// Finds the training files at a folder or file path, using the same rules as the training engine.
+    /// </summary>
+    private static TrainingDataSource DiscoverTrainingData(string dataPath)
+    {
+        var source = TrainingDataSource.Discover(dataPath);
+        if (source.Kind == TrainingDataKind.None)
+        {
+            throw new InvalidOperationException(source.IsSingleFile
+                ? $"{Path.GetFileName(dataPath)} can't be used for training. Use a .txt, .md or .jsonl file."
+                : $"No .txt, .md or .jsonl files directly inside {dataPath}. Subfolders are not searched.");
+        }
+
+        return source;
+    }
+
+    private static void ValidateTrainingData(TrainingDataSource source, StructuredTrainingOptions jsonlOptions)
+    {
+        if (source.Kind == TrainingDataKind.Jsonl &&
+            source.CreateStructuredLoader().GetRecordCount(jsonlOptions.Split) == 0)
+        {
+            throw new InvalidOperationException(jsonlOptions.Split == null
+                ? "The JSONL files contain no records."
+                : $"No JSONL records have split \"{jsonlOptions.Split}\". Choose another option under JSONL options.");
+        }
+    }
+
+    /// <summary>
+    /// Runs training over text files or JSONL records, whichever the data source holds.
+    /// </summary>
+    private static void TrainOnData(
+        LanguageModel model,
+        TrainingDataSource source,
+        StructuredTrainingOptions jsonlOptions,
+        Action<string> progressCallback,
+        CancellationToken cancellationToken)
+    {
+        if (source.Kind == TrainingDataKind.Jsonl)
+        {
+            model.Train(source.CreateStructuredLoader(), jsonlOptions, progressCallback, cancellationToken);
+        }
+        else
+        {
+            model.Train(source.CreateTextLoader(), progressCallback, cancellationToken);
+        }
+    }
+
+    private static void EnsureTrainingRan(int batchesReported, int contextSize)
+    {
+        if (batchesReported == 0)
+        {
+            throw new InvalidOperationException(
+                $"Nothing was trained: every file or record is shorter than the context length ({contextSize} tokens). " +
+                "Lower the context length, or use longer texts.");
         }
     }
 
@@ -330,6 +401,11 @@ public class TrainingService : ITrainingService
 
         try
         {
+            // Find the fine-tuning files (a folder's .txt/.md/.jsonl files, or a single file)
+            var dataSource = DiscoverTrainingData(config.DataPath);
+            var jsonlOptions = config.JsonlOptions ?? new StructuredTrainingOptions();
+            ValidateTrainingData(dataSource, jsonlOptions);
+
             // Load base model metadata to create matching configuration
             var metadataPath = Path.ChangeExtension(config.BaseModelPath, ".json");
             ModelMetadata? baseMetadata = null;
@@ -337,6 +413,11 @@ public class TrainingService : ITrainingService
             if (File.Exists(metadataPath))
             {
                 baseMetadata = ModelSerializer.LoadMetadata(metadataPath);
+
+                // Respect the device chosen for this run rather than the one the base model was trained on
+                baseMetadata.Configuration.DevicePreference = config.UseGpu
+                    ? DeviceManager.DevicePreference.Auto
+                    : DeviceManager.DevicePreference.Cpu;
             }
 
             // Create model configuration from base model or config
@@ -376,9 +457,6 @@ public class TrainingService : ITrainingService
             _currentModel.Configuration.LearningRate = config.LearningRate;
             _currentModel.Configuration.ModelName = config.ModelName;
 
-            // Create data loader
-            var dataLoader = new TextDataLoader(config.DataPath);
-
             // Track progress
             var stopwatch = Stopwatch.StartNew();
             float currentLoss = 0f;
@@ -391,8 +469,10 @@ public class TrainingService : ITrainingService
             // Train with progress callback
             await Task.Run(() =>
             {
-                _currentModel.Train(
-                    dataLoader,
+                TrainOnData(
+                    _currentModel,
+                    dataSource,
+                    jsonlOptions,
                     progressMessage =>
                     {
                         if (_cancellationTokenSource?.Token.IsCancellationRequested == true)
@@ -438,6 +518,9 @@ public class TrainingService : ITrainingService
                     _cancellationTokenSource.Token
                 );
             }, _cancellationTokenSource.Token);
+
+            _cancellationTokenSource.Token.ThrowIfCancellationRequested();
+            EnsureTrainingRan(totalBatches, _currentModel.Configuration.ContextSize);
 
             // Save the model
             var outputDir = Path.GetDirectoryName(config.OutputPath);

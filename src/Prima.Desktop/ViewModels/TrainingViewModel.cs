@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiveChartsCore;
@@ -46,6 +47,7 @@ public partial class TrainingViewModel : WorkspaceViewModel
     public bool IsFormValid => !HasModelNameError && !HasDataPathError && !HasOutputPathError
                                && !string.IsNullOrWhiteSpace(ModelName)
                                && !string.IsNullOrWhiteSpace(SelectedDataPath)
+                               && Data.HasData
                                && !string.IsNullOrWhiteSpace(OutputPath);
 
     private void ValidateModelName()
@@ -76,12 +78,13 @@ public partial class TrainingViewModel : WorkspaceViewModel
         {
             DataPathError = "Training data is required";
         }
-        else if (!System.IO.Directory.Exists(SelectedDataPath))
+        else if (!System.IO.Directory.Exists(SelectedDataPath) && !System.IO.File.Exists(SelectedDataPath))
         {
-            DataPathError = "Selected folder does not exist";
+            DataPathError = "The selected file or folder does not exist";
         }
         else
         {
+            // Problems found while reading the data (no usable files, bad JSONL) are shown by the data panel.
             DataPathError = null;
         }
         OnPropertyChanged(nameof(HasDataPathError));
@@ -164,22 +167,40 @@ public partial class TrainingViewModel : WorkspaceViewModel
     [ObservableProperty] private float _dropout = 0.1f;
 
     // Tokenization Configuration
-    [ObservableProperty] private string _tokenizerType = "Byte";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWordTokenizer), nameof(IsVocabularySizeEditable), nameof(TokenizerHelpText), nameof(VocabularySizeHelpText))]
+    private string _tokenizerType = "Byte";
+
+    /// <summary>Optional ready-made word list (Word tokenizer only). Empty builds the vocabulary from the training data.</summary>
     [ObservableProperty] private string? _vocabularyPath;
+
+    /// <summary>Shown for tokenizers whose vocabulary size is not chosen (Byte, Character).</summary>
     [ObservableProperty] private string _vocabularySizeDisplay = "259";
 
-    private int _vocabularySize = 259;
-    public int VocabularySize
+    /// <summary>Maximum (Word) or target (BPE) vocabulary size used when building the vocabulary from the data.</summary>
+    [ObservableProperty] private int _vocabularySize = Prima.Core.TokenizerBuildOptions.DefaultBpeVocabularySize;
+
+    public bool IsWordTokenizer => TokenizerType == "Word";
+    public bool IsVocabularySizeEditable => TokenizerType is "Word" or "BPE";
+
+    public string TokenizerHelpText => TokenizerType switch
     {
-        get => _vocabularySize;
-        set
-        {
-            if (SetProperty(ref _vocabularySize, value))
-            {
-                VocabularySizeDisplay = value > 0 ? value.ToString() : "(auto)";
-            }
-        }
-    }
+        "Character" => "Learns its characters from your data.",
+        "Word" => "Learns its words from your data.",
+        "BPE" => "Learns word pieces from your data.",
+        _ => "Byte works for any text.",
+    };
+
+    public string VocabularySizeHelpText => TokenizerType switch
+    {
+        "Word" => "The most frequent words are kept.",
+        "BPE" => "Stops early on small datasets.",
+        "Character" => "Every character in your data.",
+        _ => "Always 259.",
+    };
+
+    /// <summary>The data the model will learn from, and the JSONL options.</summary>
+    public TrainingDataSelectionViewModel Data { get; } = new();
 
     // Device & Safety Configuration
     [ObservableProperty] private string _deviceType = "Auto";
@@ -191,9 +212,6 @@ public partial class TrainingViewModel : WorkspaceViewModel
     [ObservableProperty] private string _currentDeviceMemory = "";
     [ObservableProperty] private string _currentDeviceStatus = "";
     [ObservableProperty] private bool _hasGpuAvailable;
-
-    // Output Options
-    [ObservableProperty] private bool _saveMetadataJson = true;
 
     // Available Options
     public string[] TokenizerTypes { get; } = ["Byte", "Character", "Word", "BPE"];
@@ -248,36 +266,50 @@ public partial class TrainingViewModel : WorkspaceViewModel
 
     partial void OnTokenizerTypeChanged(string value)
     {
-        VocabularySize = value switch
+        VocabularySizeDisplay = value switch
         {
-            "Byte" => 259,
-            "Character" => 0, // Will be determined from data
-            "Word" => 0, // Will be determined from vocabulary file
-            "BPE" => 8000, // Default BPE vocabulary size
-            _ => 259
+            "Character" => "From your data",
+            _ => "259",
         };
+
+        if (value == "Word")
+        {
+            VocabularySize = Prima.Core.TokenizerBuildOptions.DefaultWordVocabularySize;
+        }
+        else if (value == "BPE")
+        {
+            VocabularySize = Prima.Core.TokenizerBuildOptions.DefaultBpeVocabularySize;
+        }
     }
 
     // Data Source
     [ObservableProperty] private string? _selectedDataPath;
 
-    partial void OnSelectedDataPathChanged(string? value) => ValidateDataPath();
+    partial void OnSelectedDataPathChanged(string? value)
+    {
+        ValidateDataPath();
+        _ = AnalyzeSelectedDataAsync(value);
+    }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsJsonlFormat))]
-    private string _dataFormat = "PlainText";
+    private async Task AnalyzeSelectedDataAsync(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            Data.Clear();
+            DataPreviewContent = "";
+            HasDataPreview = false;
+            return;
+        }
 
-    [ObservableProperty] private int _fileCount;
-    [ObservableProperty] private long _totalSize;
+        await Data.AnalyzeAsync(path);
+        if (path != SelectedDataPath)
+        {
+            return;
+        }
 
-    // JSONL-Specific Options
-    public bool IsJsonlFormat => DataFormat == "JSONL";
-
-    [ObservableProperty] private string _jsonlTextField = "text";
-    [ObservableProperty] private bool _jsonlShuffleRecords = true;
-    [ObservableProperty] private bool _jsonlValidateRecords = true;
-
-    public string[] CommonJsonlFields { get; } = ["text", "content", "input", "output", "prompt", "completion", "message"];
+        ValidateDataPath();
+        await LoadDataPreviewAsync(Data.TrainingFiles.ToArray());
+    }
 
     // Data Preview
     [ObservableProperty] private bool _isPreviewExpanded;
@@ -295,9 +327,6 @@ public partial class TrainingViewModel : WorkspaceViewModel
         if (value != null)
         {
             SelectedDataPath = value.Path;
-            DataFormat = value.Format.ToString();
-            FileCount = value.FileCount;
-            TotalSize = value.TotalSize;
         }
     }
 
@@ -591,6 +620,64 @@ public partial class TrainingViewModel : WorkspaceViewModel
         {
             AvailableDatasets.Add(dataset);
         }
+
+        // Keep the picker in step with data chosen elsewhere (for example the Data Library's Train button).
+        if (SelectedDataset == null && !string.IsNullOrWhiteSpace(SelectedDataPath))
+        {
+            var match = AvailableDatasets.FirstOrDefault(d => PathsEqual(d.Path, SelectedDataPath));
+            if (match != null)
+            {
+                SelectedDataset = match;
+            }
+        }
+    }
+
+    private static bool PathsEqual(string? a, string? b)
+    {
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b))
+        {
+            return false;
+        }
+
+        try
+        {
+            return string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Accepts a dataset (or a file/folder path) from another screen, such as the Data Library's Train button.
+    /// </summary>
+    public override void ApplyNavigationParameter(object parameter)
+    {
+        if (IsTraining)
+        {
+            return;
+        }
+
+        if (TrainingComplete)
+        {
+            TrainAnother();
+        }
+
+        switch (parameter)
+        {
+            case DatasetEntry dataset:
+                SelectedDataset = AvailableDatasets.FirstOrDefault(d => d.Id == dataset.Id);
+                SelectedDataPath = dataset.Path;
+                break;
+            case string path:
+                SelectedDataset = null;
+                SelectedDataPath = path;
+                break;
+        }
     }
 
     [RelayCommand]
@@ -599,8 +686,8 @@ public partial class TrainingViewModel : WorkspaceViewModel
         var path = await _dialogService.PickFolderAsync("Select Training Data Folder");
         if (path != null)
         {
+            SelectedDataset = null;
             SelectedDataPath = path;
-            await AnalyzeDataFolder(path);
         }
     }
 
@@ -608,13 +695,19 @@ public partial class TrainingViewModel : WorkspaceViewModel
     private async Task BrowseVocabularyFile()
     {
         var path = await _dialogService.PickOpenFileAsync(
-            "Select Vocabulary File",
-            new[] { "Vocabulary Files|*.txt;*.json", "All Files|*.*" });
+            "Select Word List",
+            new[] { "Text Files|*.txt", "All Files|*.*" });
 
         if (path != null)
         {
             VocabularyPath = path;
         }
+    }
+
+    [RelayCommand]
+    private void ClearVocabularyFile()
+    {
+        VocabularyPath = null;
     }
 
     [RelayCommand]
@@ -641,6 +734,31 @@ public partial class TrainingViewModel : WorkspaceViewModel
             return;
         }
 
+        if (Data.IsAnalyzing || Data.Path != SelectedDataPath)
+        {
+            await Data.AnalyzeAsync(SelectedDataPath);
+        }
+
+        var dataProblem = Data.ValidateForTraining();
+        if (dataProblem != null)
+        {
+            await _dialogService.ShowErrorAsync("Training Data", dataProblem);
+            return;
+        }
+
+        if (Heads <= 0 || EmbeddingDim % Heads != 0)
+        {
+            await _dialogService.ShowErrorAsync("Model Settings",
+                $"The embedding size ({EmbeddingDim}) must divide evenly by the number of attention heads ({Heads}). For example 128 with 4 heads, or 256 with 8.");
+            return;
+        }
+
+        if (IsWordTokenizer && !string.IsNullOrWhiteSpace(VocabularyPath) && !File.Exists(VocabularyPath))
+        {
+            await _dialogService.ShowErrorAsync("Tokenizer", $"The word list file was not found:\n{VocabularyPath}");
+            return;
+        }
+
         IsTraining = true;
         IsPaused = false;
         LossHistory.Clear();
@@ -649,8 +767,14 @@ public partial class TrainingViewModel : WorkspaceViewModel
         IsLogExpanded = true;
 
         AddLogMessage($"Starting training for model: {ModelName}");
-        AddLogMessage($"Data source: {SelectedDataPath} ({FileCount} files, {DataFormat})");
+        AddLogMessage($"Data source: {SelectedDataPath} ({Data.FileCount} files, {Data.FormatLabel})");
+        if (Data.IsJsonl)
+        {
+            AddLogMessage($"JSONL: {Data.SelectedSplit?.Label}; {Data.RecordSummary}");
+        }
+
         AddLogMessage($"Architecture: {Layers} layers, {Heads} heads, {EmbeddingDim} embed dim");
+        AddLogMessage($"Tokenizer: {TokenizerType}" + (IsVocabularySizeEditable ? $" (vocabulary up to {VocabularySize:N0})" : string.Empty));
         AddLogMessage($"Training: {Epochs} epochs, batch size {BatchSize}, LR {LearningRate:F5}");
 
         var config = new TrainingConfiguration(
@@ -666,14 +790,23 @@ public partial class TrainingViewModel : WorkspaceViewModel
             FeedForwardDim: FeedForwardDim,
             ContextLength: ContextLength,
             Dropout: Dropout,
-            TokenizerType: "Byte",
-            VocabularyPath: null,
-            UseGpu: _gpuMonitorService.IsGpuAvailable,
-            AddToLibrary: AddToLibrary
+            TokenizerType: TokenizerType,
+            VocabularyPath: IsWordTokenizer && !string.IsNullOrWhiteSpace(VocabularyPath) ? VocabularyPath : null,
+            UseGpu: DeviceType != "CPU",
+            AddToLibrary: AddToLibrary,
+            TokenizerVocabularySize: IsVocabularySizeEditable ? VocabularySize : 0,
+            JsonlOptions: Data.BuildJsonlOptions()
         );
 
+        _trainingCts?.Dispose();
         _trainingCts = new CancellationTokenSource();
-        await _trainingService.StartTrainingAsync(config, _trainingCts.Token);
+        var result = await _trainingService.StartTrainingAsync(config, _trainingCts.Token);
+
+        // The service reports most outcomes through TrainingCompleted; make sure the form never stays stuck.
+        if (IsTraining)
+        {
+            OnTrainingCompleted(result);
+        }
     }
 
     private bool CanStartTraining() => !IsTraining;
@@ -710,60 +843,6 @@ public partial class TrainingViewModel : WorkspaceViewModel
         if (confirmed)
         {
             _trainingService.CancelTraining();
-        }
-    }
-
-    private async Task AnalyzeDataFolder(string path)
-    {
-        try
-        {
-            var allFiles = System.IO.Directory.GetFiles(path, "*.*", System.IO.SearchOption.AllDirectories);
-
-            // Detect format based on file extensions
-            var jsonlFiles = allFiles.Where(f =>
-                f.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) ||
-                f.EndsWith(".json", StringComparison.OrdinalIgnoreCase)).ToArray();
-
-            var textFiles = allFiles.Where(f =>
-                f.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ||
-                f.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ||
-                f.EndsWith(".text", StringComparison.OrdinalIgnoreCase)).ToArray();
-
-            // Determine format
-            string[] targetFiles;
-            if (jsonlFiles.Length > 0 && jsonlFiles.Length >= textFiles.Length)
-            {
-                DataFormat = "JSONL";
-                FileCount = jsonlFiles.Length;
-                TotalSize = jsonlFiles.Sum(f => new System.IO.FileInfo(f).Length);
-                targetFiles = jsonlFiles;
-            }
-            else if (textFiles.Length > 0)
-            {
-                DataFormat = "PlainText";
-                FileCount = textFiles.Length;
-                TotalSize = textFiles.Sum(f => new System.IO.FileInfo(f).Length);
-                targetFiles = textFiles;
-            }
-            else
-            {
-                // Fallback: count all files
-                DataFormat = "PlainText";
-                FileCount = allFiles.Length;
-                TotalSize = allFiles.Sum(f => new System.IO.FileInfo(f).Length);
-                targetFiles = allFiles;
-            }
-
-            // Load preview from the first file
-            await LoadDataPreviewAsync(targetFiles);
-        }
-        catch
-        {
-            FileCount = 0;
-            TotalSize = 0;
-            DataFormat = "PlainText";
-            DataPreviewContent = "";
-            HasDataPreview = false;
         }
     }
 
@@ -861,6 +940,19 @@ public partial class TrainingViewModel : WorkspaceViewModel
 
     private void OnProgressUpdated(TrainingProgress progress)
     {
+        // Progress arrives on the training thread; update bound state on the UI thread.
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnProgressUpdated(progress));
+            return;
+        }
+
+        // Fine-tuning shares the training service; ignore runs this screen did not start.
+        if (!IsTraining)
+        {
+            return;
+        }
+
         // Log epoch start
         if (progress.CurrentEpoch != _lastLoggedEpoch && progress.CurrentBatch == 1)
         {
@@ -901,6 +993,17 @@ public partial class TrainingViewModel : WorkspaceViewModel
 
     private void OnTrainingCompleted(TrainingResult result)
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnTrainingCompleted(result));
+            return;
+        }
+
+        if (!IsTraining)
+        {
+            return;
+        }
+
         IsTraining = false;
         IsPaused = false;
         _lastLoggedEpoch = 0;
@@ -938,8 +1041,7 @@ public partial class TrainingViewModel : WorkspaceViewModel
     [RelayCommand]
     private void TestWithInference()
     {
-        // TODO: Pass the model path to InferenceViewModel
-        _navigationService.NavigateTo("inference");
+        _navigationService.NavigateTo("inference", CompletedModelPath);
     }
 
     [RelayCommand]

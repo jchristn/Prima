@@ -173,6 +173,15 @@ namespace Prima.Core
         }
 
         /// <summary>
+        /// Gets the character vocabulary as a list of text elements in token order (token IDs start at 4).
+        /// </summary>
+        /// <returns>The vocabulary entries.</returns>
+        public List<string> GetVocabularyList()
+        {
+            return _idToChar.OrderBy(kv => kv.Key).Select(kv => kv.Value).ToList();
+        }
+
+        /// <summary>
         /// Gets the character vocabulary as a string.
         /// </summary>
         public string GetVocabulary()

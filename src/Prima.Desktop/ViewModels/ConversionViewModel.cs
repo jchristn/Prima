@@ -234,12 +234,34 @@ public partial class ConversionViewModel : WorkspaceViewModel
     {
         if (value != null)
         {
-            SourcePath = value.FilePath;
-            var info = new FileInfo(value.FilePath);
-            SourceSize = info.Length;
-            SourceInfo = $"{value.Name} ({FormatSize(info.Length)})";
-            UpdateEstimatedSize();
-            AutoGenerateTargetPath();
+            SelectSourceModel(value);
+        }
+    }
+
+    private void SelectSourceModel(ModelEntry model)
+    {
+        if (string.IsNullOrEmpty(model.FilePath) || !File.Exists(model.FilePath))
+        {
+            return;
+        }
+
+        SourcePath = model.FilePath;
+        var info = new FileInfo(model.FilePath);
+        SourceSize = info.Length;
+        SourceInfo = $"{model.Name} ({FormatSize(info.Length)})";
+        UpdateEstimatedSize();
+        AutoGenerateTargetPath();
+    }
+
+    /// <summary>
+    /// Uses a model handed over by the Model Library's Export / convert action as the source.
+    /// </summary>
+    public override void ApplyNavigationParameter(object parameter)
+    {
+        if (parameter is ModelEntry model && model.Format == ModelFormat.PrimaBinary)
+        {
+            SourceFormat = "PrimaBinary";
+            SelectSourceModel(model);
         }
     }
 

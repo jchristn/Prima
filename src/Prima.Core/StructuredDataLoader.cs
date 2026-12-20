@@ -12,6 +12,7 @@ namespace Prima.Core
     public class StructuredDataLoader
     {
         private readonly string _dataDirectory;
+        private readonly string[]? _files;
         private readonly JsonSerializerOptions _serializerOptions = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true
@@ -34,6 +35,35 @@ namespace Prima.Core
             }
 
             _dataDirectory = dataDirectory;
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the StructuredDataLoader class over an explicit list of JSONL files
+        /// (for example a single <c>.jsonl</c> file).
+        /// </summary>
+        /// <param name="jsonlFilePaths">The JSONL files to read, in training order.</param>
+        public StructuredDataLoader(IEnumerable<string> jsonlFilePaths)
+        {
+            if (jsonlFilePaths == null)
+            {
+                throw new ArgumentNullException(nameof(jsonlFilePaths));
+            }
+
+            _files = jsonlFilePaths.ToArray();
+            if (_files.Length == 0)
+            {
+                throw new ArgumentException("At least one JSONL file is required.", nameof(jsonlFilePaths));
+            }
+
+            foreach (string file in _files)
+            {
+                if (!File.Exists(file))
+                {
+                    throw new FileNotFoundException($"File not found: {file}", file);
+                }
+            }
+
+            _dataDirectory = Path.GetDirectoryName(Path.GetFullPath(_files[0])) ?? string.Empty;
         }
 
         /// <summary>
@@ -174,6 +204,11 @@ namespace Prima.Core
 
         private IEnumerable<string> GetJsonlFiles()
         {
+            if (_files != null)
+            {
+                return _files;
+            }
+
             string[] files = Directory.GetFiles(_dataDirectory, "*.jsonl");
             if (files.Length == 0)
             {

@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Prima.Desktop.ViewModels"
              xmlns:conv="using:Prima.Desktop.Converters"
+             xmlns:ctl="using:Prima.Desktop.Controls"
              xmlns:mi="using:Material.Icons.Avalonia"
              xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -275,27 +276,8 @@
                             </Button>
                         </Grid>
 
-                        <!-- Selected data summary -->
-                        <Border Classes="Inset" IsVisible="{Binding SelectedDataPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="{Binding SelectedDataPath}" Classes="Mono" TextTrimming="CharacterEllipsis"
-                                           ToolTip.Tip="{Binding SelectedDataPath}" />
-                                <WrapPanel ItemSpacing="20">
-                                    <StackPanel Classes="Meta">
-                                        <mi:MaterialIcon Kind="FileMultipleOutline" />
-                                        <TextBlock Text="{Binding FileCount, StringFormat={}{0} files}" />
-                                    </StackPanel>
-                                    <StackPanel Classes="Meta">
-                                        <mi:MaterialIcon Kind="HarddiskPlus" />
-                                        <TextBlock Text="{Binding TotalSize, Converter={StaticResource BytesToHumanReadable}, Mode=OneWay}" />
-                                    </StackPanel>
-                                    <StackPanel Classes="Meta">
-                                        <mi:MaterialIcon Kind="FileDocumentOutline" />
-                                        <TextBlock Text="{Binding DataFormat}" />
-                                    </StackPanel>
-                                </WrapPanel>
-                            </StackPanel>
-                        </Border>
+                        <!-- What will be read, plus JSONL options when the data is JSONL -->
+                        <ctl:TrainingDataPanel DataContext="{Binding Data}" />
 
                         <TextBlock Text="{Binding DataPathError}" Classes="ErrorText" IsVisible="{Binding HasDataPathError}" />
 
@@ -315,34 +297,6 @@
                             </Border>
                         </StackPanel>
 
-                        <!-- JSONL options -->
-                        <Border Classes="Inset" IsVisible="{Binding IsJsonlFormat}">
-                            <StackPanel Spacing="12">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <mi:MaterialIcon Kind="CodeJson" Width="18" Height="18" Foreground="{DynamicResource AccentTextBrush}" />
-                                    <TextBlock Text="JSONL options" Classes="GroupTitle" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="16">
-                                    <StackPanel Classes="Field">
-                                        <TextBlock Text="Text field" Classes="FieldLabel" />
-                                        <ComboBox ItemsSource="{Binding CommonJsonlFields}"
-                                                  SelectedItem="{Binding JsonlTextField}"
-                                                  IsEditable="True" HorizontalAlignment="Stretch" />
-                                        <TextBlock Text="The JSON key that holds the training text." Classes="Helper" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Classes="Field">
-                                        <TextBlock Text="Order" Classes="FieldLabel" />
-                                        <CheckBox IsChecked="{Binding JsonlShuffleRecords}" Content="Shuffle records" />
-                                        <TextBlock Text="Randomizing order usually helps learning." Classes="Helper" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2" Classes="Field">
-                                        <TextBlock Text="Validation" Classes="FieldLabel" />
-                                        <CheckBox IsChecked="{Binding JsonlValidateRecords}" Content="Skip invalid lines" />
-                                        <TextBlock Text="Ignore lines that are not valid JSON." Classes="Helper" />
-                                    </StackPanel>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
                     </StackPanel>
                 </Border>
 
@@ -439,35 +393,42 @@
                                             <StackPanel Classes="Field">
                                                 <StackPanel Classes="LabelRow">
                                                     <TextBlock Text="Tokenizer type" Classes="FieldLabel" />
-                                                    <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="How text is split into tokens. Byte: UTF-8 bytes — tiny vocabulary, handles any text (recommended). Character: one token per character. Word: whole words — large vocabulary, struggles with unseen words. BPE: sub-word pieces — best balance for larger datasets." />
+                                                    <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="How text is split into tokens. Byte: UTF-8 bytes — tiny vocabulary, handles any text (recommended). Character: one token per character. Word: whole words — large vocabulary, struggles with unseen words. BPE: sub-word pieces — best balance for larger datasets. Character, Word and BPE learn their vocabulary from your training data; it is saved with the model." />
                                                 </StackPanel>
                                                 <ComboBox ItemsSource="{Binding TokenizerTypes}" SelectedItem="{Binding TokenizerType}"
                                                           HorizontalAlignment="Stretch" AutomationProperties.Name="Tokenizer type" />
-                                                <TextBlock Text="Byte works for any text." Classes="Helper" />
+                                                <TextBlock Text="{Binding TokenizerHelpText}" Classes="Helper" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Classes="Field">
                                                 <StackPanel Classes="LabelRow">
                                                     <TextBlock Text="Vocabulary size" Classes="FieldLabel" />
-                                                    <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Number of distinct tokens the model knows. Byte tokenizers always have 259. Character, Word and BPE sizes depend on your training data." />
+                                                    <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Number of distinct tokens the model knows. Byte always has 259. Character uses every character in your data. For Word it is the most words kept; for BPE the size to aim for (bigger means shorter sequences but a bigger model)." />
                                                 </StackPanel>
-                                                <Border Classes="Inset" Padding="12,6" MinHeight="32">
+                                                <Border Classes="Inset" Padding="12,6" MinHeight="32" IsVisible="{Binding !IsVocabularySizeEditable}">
                                                     <TextBlock Text="{Binding VocabularySizeDisplay}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 </Border>
-                                                <TextBlock Text="Set automatically." Classes="Helper" />
+                                                <NumericUpDown Value="{Binding VocabularySize}" Minimum="64" Maximum="100000" Increment="500"
+                                                               IsVisible="{Binding IsVocabularySizeEditable}" AutomationProperties.Name="Vocabulary size" />
+                                                <TextBlock Text="{Binding VocabularySizeHelpText}" Classes="Helper" />
                                             </StackPanel>
-                                            <StackPanel Grid.Column="2" Classes="Field">
+                                            <StackPanel Grid.Column="2" Classes="Field" IsVisible="{Binding IsWordTokenizer}">
                                                 <StackPanel Classes="LabelRow">
-                                                    <TextBlock Text="Vocabulary file" Classes="FieldLabel" />
-                                                    <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Optional. A pre-built vocabulary for Word or BPE tokenizers. Leave empty to build the vocabulary from your training data." />
+                                                    <TextBlock Text="Word list" Classes="FieldLabel" />
+                                                    <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Optional. A text file with one word per line to use as the vocabulary. Leave empty to use the most frequent words in your training data." />
                                                 </StackPanel>
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                                                     <TextBox Text="{Binding VocabularyPath}" PlaceholderText="Optional" IsReadOnly="True" />
-                                                    <Button Grid.Column="1" Classes="icon outlined" Command="{Binding BrowseVocabularyFileCommand}"
-                                                            ToolTip.Tip="Browse for a vocabulary file" AutomationProperties.Name="Browse for vocabulary file">
+                                                    <Button Grid.Column="1" Classes="icon outlined" Command="{Binding ClearVocabularyFileCommand}"
+                                                            IsVisible="{Binding VocabularyPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                            ToolTip.Tip="Build the vocabulary from your data instead" AutomationProperties.Name="Clear word list">
+                                                        <mi:MaterialIcon Kind="Close" />
+                                                    </Button>
+                                                    <Button Grid.Column="2" Classes="icon outlined" Command="{Binding BrowseVocabularyFileCommand}"
+                                                            ToolTip.Tip="Browse for a word list" AutomationProperties.Name="Browse for word list">
                                                         <mi:MaterialIcon Kind="FolderOpenOutline" />
                                                     </Button>
                                                 </Grid>
-                                                <TextBlock Text="Leave empty to build from data." Classes="Helper" />
+                                                <TextBlock Text="Leave empty to learn words from your data." Classes="Helper" />
                                             </StackPanel>
                                         </Grid>
                                     </StackPanel>
@@ -546,7 +507,7 @@
                             <Border Classes="StepBadge"><TextBlock Text="4" /></Border>
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="Save location" Classes="CardTitle" />
-                                <TextBlock Classes="CardSubtitle" Text="Where the finished model file is written. A new file is created automatically unless you choose a model to replace." />
+                                <TextBlock Classes="CardSubtitle" Text="Where the finished model file is written, with a .json file beside it holding its settings and tokenizer (keep them together). A new file is created automatically unless you choose a model to replace." />
                             </StackPanel>
                         </Grid>
 
@@ -572,8 +533,6 @@
                             <CheckBox IsChecked="{Binding AutoGenerateOutputPath}" Content="Name the file automatically"
                                       ToolTip.Tip="Build the file name from the model name and the current time" />
                             <CheckBox IsChecked="{Binding AddToLibrary}" Content="Add to Model Library when finished" />
-                            <CheckBox IsChecked="{Binding SaveMetadataJson}" Content="Save settings as a .json file"
-                                      ToolTip.Tip="Writes a .json file next to the model with the training configuration, parameters and final loss" />
                         </WrapPanel>
 
                         <StackPanel Spacing="12">

@@ -1,7 +1,13 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input.Platform;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Material.Icons;
+using Prima.Core;
+using GpuMetrics = Prima.Desktop.Models.GpuMetrics;
 using Prima.Desktop.Data;
 using Prima.Desktop.Models;
 using Prima.Desktop.Services;
@@ -277,6 +283,24 @@ public partial class InferenceViewModel : WorkspaceViewModel
         }
     }
 
+    /// <summary>
+    /// Loads a model handed over by another screen (Model Library's Chat, or "Try it in Inference" after training).
+    /// </summary>
+    public override void ApplyNavigationParameter(object parameter)
+    {
+        string? path = parameter switch
+        {
+            ModelEntry model => model.FilePath,
+            string text => text,
+            _ => null,
+        };
+
+        if (!string.IsNullOrWhiteSpace(path) && !IsGenerating && !IsLoadingModel)
+        {
+            _ = LoadModel(path);
+        }
+    }
+
     [RelayCommand]
     private async Task LoadModel(string path)
     {
@@ -316,43 +340,24 @@ public partial class InferenceViewModel : WorkspaceViewModel
             ModelFileName = fileInfo.Name;
             ModelFileSize = FormatFileSize(fileInfo.Length);
 
-            // Try to load companion .json metadata file
+            // Read the companion .json metadata written by training (Prima.Core's ModelSerializer format)
             var metadataPath = Path.ChangeExtension(modelPath, ".json");
             if (File.Exists(metadataPath))
             {
-                var json = File.ReadAllText(metadataPath);
-                using var doc = JsonDocument.Parse(json);
-                var root = doc.RootElement;
+                var metadata = ModelSerializer.LoadMetadata(metadataPath);
+                var config = metadata.Configuration;
 
-                if (root.TryGetProperty("layers", out var layers) &&
-                    root.TryGetProperty("heads", out var heads) &&
-                    root.TryGetProperty("embeddingDim", out var emb))
-                {
-                    ModelArchitecture = $"{layers.GetInt32()}L / {heads.GetInt32()}H / {emb.GetInt32()}D";
-                }
+                ModelArchitecture = $"{Plural(config.NumberOfLayers, "layer")} · {Plural(config.NumberOfHeads, "head")} · {config.EmbeddingDimension} embedding";
+                ModelTokenizer = $"{FormatTokenizerName(metadata.TokenizerType)} · {config.VocabularySize:N0} tokens";
+                ModelContextSize = $"{config.ContextSize} tokens";
 
-                if (root.TryGetProperty("tokenizerType", out var tokType))
-                {
-                    ModelTokenizer = tokType.GetString() ?? "";
-                }
+                long paramCount = EstimateParameterCount(config);
+                ModelParameters = paramCount >= 1_000_000
+                    ? $"{paramCount / 1_000_000.0:F1}M"
+                    : $"{paramCount / 1_000.0:F1}K";
 
-                if (root.TryGetProperty("contextLength", out var ctx))
-                {
-                    ModelContextSize = $"{ctx.GetInt32()} tokens";
-                }
-
-                if (root.TryGetProperty("parameters", out var parameters))
-                {
-                    var paramCount = parameters.GetInt64();
-                    ModelParameters = paramCount >= 1_000_000
-                        ? $"{paramCount / 1_000_000.0:F1}M"
-                        : $"{paramCount / 1_000.0:F1}K";
-                }
-
-                if (root.TryGetProperty("trainedOn", out var trainedOn))
-                {
-                    ModelTrainedOn = trainedOn.GetString() ?? "";
-                }
+                // The metadata does not record the training data, so the "Trained on" row stays hidden.
+                ModelTrainedOn = "";
             }
         }
         catch
@@ -361,6 +366,26 @@ public partial class InferenceViewModel : WorkspaceViewModel
         }
 
         OnPropertyChanged(nameof(HasModelMetadata));
+    }
+
+    private static string Plural(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+    private static string FormatTokenizerName(TokenizerType type) => type switch
+    {
+        TokenizerType.Bpe => "BPE",
+        _ => type.ToString(),
+    };
+
+    /// <summary>
+    /// Counts the weights in Prima's transformer for a configuration (embeddings, blocks, final norm, output projection).
+    /// </summary>
+    private static long EstimateParameterCount(ModelConfiguration c)
+    {
+        long e = c.EmbeddingDimension, f = c.FeedForwardDimension, v = c.VocabularySize, ctx = c.ContextSize;
+        long perLayer = 4 * (e * e + e)          // query, key, value and output projections
+                        + (e * f + f) + (f * e + e) // feed-forward
+                        + 4 * e;                    // two layer norms
+        return v * e + ctx * e + c.NumberOfLayers * perLayer + 2 * e + e * v;
     }
 
     private void ClearModelDetails()
@@ -430,7 +455,10 @@ public partial class InferenceViewModel : WorkspaceViewModel
             MaxLength: MaxLength,
             Temperature: Temperature,
             Stream: StreamTokens,
-            IncludeSpecialTokens: IncludeSpecialTokens
+            IncludeSpecialTokens: IncludeSpecialTokens,
+            TopK: TopK,
+            TopP: TopP,
+            RepetitionPenalty: RepetitionPenalty
         );
 
         _generationCts = new CancellationTokenSource();
@@ -497,7 +525,20 @@ public partial class InferenceViewModel : WorkspaceViewModel
     [RelayCommand]
     private async Task CopyOutput()
     {
-        // Copy to clipboard would need platform-specific implementation
+        if (string.IsNullOrEmpty(Output))
+        {
+            return;
+        }
+
+        var window = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+        var clipboard = window != null ? TopLevel.GetTopLevel(window)?.Clipboard : null;
+        if (clipboard == null)
+        {
+            await _dialogService.ShowErrorAsync("Copy", "The clipboard is not available.");
+            return;
+        }
+
+        await clipboard.SetTextAsync(Output);
         await _dialogService.ShowInfoAsync("Copied", "Output copied to clipboard.");
     }
 

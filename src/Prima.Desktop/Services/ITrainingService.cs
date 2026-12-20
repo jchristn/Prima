@@ -1,3 +1,4 @@
+using Prima.Core;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,6 +23,12 @@ public record TrainingProgress(
 /// <summary>
 /// Configuration for a training session.
 /// </summary>
+/// <remarks>
+/// <see cref="DataPath"/> may be a folder (its .txt, .md and .jsonl files are used, not subfolders) or a single file.
+/// For Character, Word and BPE the vocabulary is learned from the training data unless a vocabulary file is given
+/// (Word only); <see cref="TokenizerVocabularySize"/> caps (Word) or targets (BPE) its size, 0 meaning the default.
+/// <see cref="JsonlOptions"/> applies when the data is JSONL; null uses the defaults (train split, metadata on).
+/// </remarks>
 public record TrainingConfiguration(
     string ModelName,
     string DataPath,
@@ -39,7 +46,9 @@ public record TrainingConfiguration(
     string? VocabularyPath,
     bool UseGpu,
     bool AddToLibrary,
-    string? BaseModelPath = null // For fine-tuning
+    string? BaseModelPath = null, // For fine-tuning
+    int TokenizerVocabularySize = 0,
+    StructuredTrainingOptions? JsonlOptions = null
 );
 
 /// <summary>

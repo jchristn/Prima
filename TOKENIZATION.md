@@ -44,7 +44,7 @@ Prima.Training MyGPT ./data ./models/mygpt.bin --tokenizer=bpe --vocab=./tok/voc
 ```
 
 > [!NOTE]
-> In the desktop app, the Byte and Character tokenizers work out of the box. Word needs a vocabulary file. BPE also needs a merges file, which the desktop app cannot supply yet, so train BPE models from the CLI. Building vocabularies from your data is done with the API (see [Creating Vocabulary Files](#creating-vocabulary-files)).
+> The desktop app needs no tokenizer files: it builds the vocabulary from your training data. **Character** uses every character in the data plus printable ASCII, newline and tab. **Word** keeps the most frequent words (up to **Vocabulary size**, 20,000 by default, words seen at least twice), or uses a word list you pick. **BPE** learns merges up to **Vocabulary size** (4,000 by default). The result is saved in the model's `.json` metadata like any other tokenizer. The same builder is available from the API (see [Creating Vocabulary Files](#creating-vocabulary-files)).
 
 ### Byte Tokenizer (Default)
 
@@ -117,10 +117,21 @@ Byte Pair Encoding for subword tokenization; balances vocabulary size against co
 
 ### Creating Vocabulary Files
 
-Prima.Core can build vocabularies from your own text:
+Prima.Core can build vocabularies from your own text. `TokenizerBuilder` is what the desktop app uses; it streams the texts (each text is one document, for example one file or one JSONL record):
 
 ```csharp
 using Prima.Core;
+
+// Build Character, Word or BPE from the training data, as the desktop app does
+TrainingDataSource data = TrainingDataSource.Discover("./data");   // .txt/.md/.jsonl directly inside the folder, or one file
+ITokenizer tokenizer = TokenizerBuilder.Build(
+    TokenizerType.Bpe,
+    data.EnumerateTrainingTexts(),
+    new TokenizerBuildOptions { VocabularySize = 4000 });
+using var model = new LanguageModel(config, tokenizer);           // saved into the model's .json metadata
+
+// BPE from many documents (deterministic; stops early if no pair occurs MinPairFrequency times)
+BpeTokenizer bpeFromFiles = BpeTokenizer.Train(Directory.EnumerateFiles("./data", "*.txt").Select(File.ReadAllText), vocabSize: 8000, minPairFrequency: 2);
 
 string corpus = File.ReadAllText("./data/corpus.txt");
 
@@ -136,7 +147,7 @@ bpe.Save("./tok/vocab.txt", "./tok/merges.txt");
 CharacterTokenizer chars = CharacterTokenizer.FromText(corpus);
 ```
 
-Then pass the files with `--vocab` / `--merges`. The interactive test console's `tokenize` and `vocab` commands are handy for checking the result (see [CLI → Interactive Test Console](CLI.md#interactive-test-console)).
+Then pass the files with `--vocab` / `--merges`. A tokenizer built in code needs no files at all: pass it to the `LanguageModel` constructor and it is saved with the model. The interactive test console's `tokenize` and `vocab` commands are handy for checking the result (see [CLI → Interactive Test Console](CLI.md#interactive-test-console)).
 
 ---
 

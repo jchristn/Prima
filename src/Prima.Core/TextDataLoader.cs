@@ -11,6 +11,7 @@ namespace Prima.Core
     public class TextDataLoader
     {
         private readonly string _dataDirectory;
+        private readonly FileInfo[]? _files;
 
         /// <summary>
         /// Initializes a new instance of the TextDataLoader class.
@@ -32,11 +33,45 @@ namespace Prima.Core
         }
 
         /// <summary>
+        /// Initializes a new instance of the TextDataLoader class over an explicit list of text files
+        /// (for example a single file, or a folder's <c>.txt</c> and <c>.md</c> files from <see cref="TrainingDataSource"/>).
+        /// </summary>
+        /// <param name="filePaths">The text files to load, in training order.</param>
+        public TextDataLoader(IEnumerable<string> filePaths)
+        {
+            if (filePaths == null)
+            {
+                throw new ArgumentNullException(nameof(filePaths));
+            }
+
+            _files = filePaths.Select(path => new FileInfo(path)).ToArray();
+            if (_files.Length == 0)
+            {
+                throw new ArgumentException("At least one text file is required.", nameof(filePaths));
+            }
+
+            foreach (FileInfo file in _files)
+            {
+                if (!file.Exists)
+                {
+                    throw new FileNotFoundException($"File not found: {file.FullName}", file.FullName);
+                }
+            }
+
+            _dataDirectory = _files[0].DirectoryName ?? string.Empty;
+        }
+
+        /// <summary>
         /// Gets information about all text files in the data directory.
         /// </summary>
         /// <returns>Array of FileInfo objects for each text file.</returns>
         public FileInfo[] GetTextFiles()
         {
+            if (_files != null)
+            {
+                return (FileInfo[])_files.Clone();
+            }
+
             string[] filePaths = Directory.GetFiles(_dataDirectory, "*.txt");
 
             if (filePaths.Length == 0)
