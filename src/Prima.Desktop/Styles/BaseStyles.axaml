@@ -1,248 +1,733 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mi="using:Material.Icons.Avalonia">
 
-    <!-- Card Style -->
-    <Style Selector="Border.Card">
-        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
-        <Setter Property="Padding" Value="16" />
-        <Setter Property="BoxShadow" Value="0 2 8 0 #20000000" />
+    <!--
+    Prima base styles. Tokens live in Colors.axaml. Patterns:
+      Page        ScrollViewer > StackPanel.Page            (page padding + 16 spacing)
+      PageHeader  Grid.PageHeader: TextBlock.PageTitle + TextBlock.PageSubtitle, actions right
+      Card        Border.Card > StackPanel.CardBody          (card title row + content)
+      CardHeader  Grid.CardHeader: Border.IconBadge, TextBlock.CardTitle / CardSubtitle
+      Field       StackPanel.Field: TextBlock.FieldLabel, control, TextBlock.Helper
+      Banner      Border.Banner.Info|Success|Warning|Error
+      Pill        Border.Pill.Success|Warning|Error|Info|Neutral > TextBlock
+      Stat        StackPanel.Stat: TextBlock.StatLabel + TextBlock.StatValue
+      EmptyState  Border.EmptyState > StackPanel (Border.EmptyIcon, title, text, action)
+      Buttons     accent (primary), default (secondary), subtle, icon, icon.destructive, danger
+    -->
+
+    <!-- ============================== Window ============================== -->
+    <Style Selector="Window">
+        <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}" />
     </Style>
 
-    <!-- Section Header Style -->
-    <Style Selector="TextBlock.SectionHeader">
-        <Setter Property="FontSize" Value="18" />
+    <!-- ============================== Typography ============================== -->
+    <Style Selector="TextBlock.PageTitle">
+        <Setter Property="FontSize" Value="26" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Margin" Value="0,0,0,12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="LetterSpacing" Value="-0.3" />
     </Style>
 
-    <!-- Subsection Header Style -->
-    <Style Selector="TextBlock.SubsectionHeader">
+    <Style Selector="TextBlock.PageSubtitle">
         <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+
+    <Style Selector="TextBlock.CardTitle">
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="TextBlock.CardSubtitle">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,2,0,0" />
+    </Style>
+
+    <Style Selector="TextBlock.GroupTitle">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.Overline">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="LetterSpacing" Value="0.6" />
+        <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.FieldLabel">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="TextBlock.Helper">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="TextBlock.Caption">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.Secondary">
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.ErrorText">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="TextBlock.Mono">
+        <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, SF Mono, monospace" />
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBox.Mono">
+        <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, SF Mono, monospace" />
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <!-- Legacy type classes kept for controls that still use them -->
+    <Style Selector="TextBlock.SectionHeader">
+        <Setter Property="FontSize" Value="26" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Margin" Value="0,0,0,8" />
     </Style>
-
-    <!-- Label Style -->
+    <Style Selector="TextBlock.SubsectionHeader">
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
     <Style Selector="TextBlock.Label">
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Margin" Value="0,0,0,4" />
     </Style>
+    <Style Selector="TextBlock.Monospace">
+        <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, monospace" />
+        <Setter Property="FontSize" Value="12" />
+    </Style>
 
-    <!-- Navigation Rail Button Style -->
+    <!-- ============================== Page layout ============================== -->
+    <Style Selector="StackPanel.Page">
+        <Setter Property="Spacing" Value="16" />
+        <Setter Property="Margin" Value="{StaticResource PagePadding}" />
+        <Setter Property="MaxWidth" Value="1120" />
+    </Style>
+
+    <Style Selector="Grid.PageHeader">
+        <Setter Property="Margin" Value="0,0,0,8" />
+        <Setter Property="ColumnSpacing" Value="16" />
+    </Style>
+
+    <!-- ============================== Cards ============================== -->
+    <Style Selector="Border.Card">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusCard}" />
+        <Setter Property="Padding" Value="{StaticResource CardPadding}" />
+        <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
+    </Style>
+
+    <Style Selector="Border.Card.Compact">
+        <Setter Property="Padding" Value="16,12" />
+    </Style>
+
+    <Style Selector="StackPanel.CardBody">
+        <Setter Property="Spacing" Value="16" />
+    </Style>
+
+    <Style Selector="Grid.CardHeader">
+        <Setter Property="ColumnSpacing" Value="12" />
+    </Style>
+
+    <!-- Rounded tinted square holding a card or list icon -->
+    <Style Selector="Border.IconBadge">
+        <Setter Property="Width" Value="36" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.IconBadge mi|MaterialIcon">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.IconBadge.Large">
+        <Setter Property="Width" Value="48" />
+        <Setter Property="Height" Value="48" />
+        <Setter Property="CornerRadius" Value="12" />
+    </Style>
+    <Style Selector="Border.IconBadge.Large mi|MaterialIcon">
+        <Setter Property="Width" Value="26" />
+        <Setter Property="Height" Value="26" />
+    </Style>
+
+    <!-- Numbered step marker used on guided forms -->
+    <Style Selector="Border.StepBadge">
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.StepBadge > TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Inset panel inside a card (details, previews, summaries) -->
+    <Style Selector="Border.Inset">
+        <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="16,12" />
+    </Style>
+
+    <Style Selector="Border.Divider">
+        <Setter Property="Background" Value="{DynamicResource DividerBrush}" />
+        <Setter Property="Height" Value="1" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Border.VDivider">
+        <Setter Property="Background" Value="{DynamicResource DividerBrush}" />
+        <Setter Property="Width" Value="1" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Margin" Value="4,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- ============================== Form fields ============================== -->
+    <Style Selector="StackPanel.Field">
+        <Setter Property="Spacing" Value="6" />
+    </Style>
+
+    <!-- Label row: label text + optional help icon with tooltip -->
+    <Style Selector="StackPanel.LabelRow">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Spacing" Value="6" />
+    </Style>
+
+    <Style Selector="mi|MaterialIcon.HelpIcon">
+        <Setter Property="Kind" Value="InformationOutline" />
+        <Setter Property="Width" Value="14" />
+        <Setter Property="Height" Value="14" />
+        <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Cursor" Value="Help" />
+        <Setter Property="ToolTip.ShowDelay" Value="150" />
+    </Style>
+    <Style Selector="mi|MaterialIcon.HelpIcon:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
+
+    <Style Selector="NumericUpDown">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="ComboBox.Stretch">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <Style Selector="TextBox.error">
+        <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+    <Style Selector="TextBox.error /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+
+    <!-- ============================== Buttons ============================== -->
+    <!-- Primary = Fluent "accent" class (driven by SystemAccentColor). Secondary = default Button. -->
+    <Style Selector="Button">
+        <Setter Property="Padding" Value="14,7" />
+    </Style>
+
+    <Style Selector="Button.accent">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="Button.Large">
+        <Setter Property="Padding" Value="20,10" />
+        <Setter Property="FontSize" Value="14" />
+    </Style>
+
+    <!-- Subtle: text button with no chrome until hovered -->
+    <Style Selector="Button.subtle, Button.flat, Button.ghost">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Padding" Value="10,6" />
+    </Style>
+    <Style Selector="Button.ghost">
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
+    <Style Selector="Button.subtle:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.flat:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <!-- Icon-only button (always give it ToolTip.Tip + AutomationProperties.Name) -->
+    <Style Selector="Button.icon">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Width" Value="34" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.icon mi|MaterialIcon">
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="18" />
+    </Style>
+    <Style Selector="Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.icon.outlined">
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+    </Style>
+    <Style Selector="Button.icon.destructive:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource ErrorSubtleBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+    </Style>
+
+    <!-- Danger: filled destructive button (confirmations) -->
+    <Style Selector="Button.danger">
+        <Setter Property="Background" Value="{DynamicResource ErrorBrush}" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource ErrorHoverBrush}" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <!-- Outline (kept for compatibility) -->
+    <Style Selector="Button.outline">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
+
+    <Style Selector="Button.Link">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.Link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
+
+    <!-- Button content helper: icon + label -->
+    <Style Selector="StackPanel.BtnContent">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Spacing" Value="8" />
+    </Style>
+    <Style Selector="StackPanel.BtnContent > mi|MaterialIcon">
+        <Setter Property="Width" Value="16" />
+        <Setter Property="Height" Value="16" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.BtnContent > TextBlock">
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Keyboard shortcut hint inside buttons -->
+    <Style Selector="Border.Kbd">
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="5,1" />
+        <Setter Property="Background" Value="#26FFFFFF" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.Kbd > TextBlock">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Opacity" Value="0.9" />
+    </Style>
+
+    <!-- Disclosure toggle for progressive disclosure ("Advanced settings") -->
+    <Style Selector="ToggleButton.Disclosure">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Padding" Value="6,6" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="ToggleButton.Disclosure:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.Disclosure:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.Disclosure:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.Disclosure:checked:not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ToggleButton.Disclosure mi|MaterialIcon.Chevron">
+        <Setter Property="Kind" Value="ChevronRight" />
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="18" />
+    </Style>
+    <Style Selector="ToggleButton.Disclosure:checked mi|MaterialIcon.Chevron">
+        <Setter Property="Kind" Value="ChevronDown" />
+    </Style>
+
+    <!-- Panel revealed by a disclosure toggle -->
+    <Style Selector="Border.DisclosurePanel">
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+        <Setter Property="BorderThickness" Value="2,0,0,0" />
+        <Setter Property="Padding" Value="16,4,0,4" />
+        <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+
+    <!-- Card-shaped button (home shortcuts, choice tiles) -->
+    <Style Selector="Button.CardButton">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusCard}" />
+        <Setter Property="Padding" Value="20" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Top" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.CardButton:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.CardButton:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryLightBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <!-- ============================== Navigation rail ============================== -->
     <Style Selector="Button.NavRailButton">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="Padding" Value="12,9" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
-        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="FontWeight" Value="Medium" />
     </Style>
-
-    <Style Selector="Button.NavRailButton:pointerover">
+    <Style Selector="Button.NavRailButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NavRailHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
-
     <Style Selector="Button.NavRailButton.Selected">
-        <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
-        <Setter Property="Foreground" Value="White" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.NavRailButton.Selected /template/ ContentPresenter#PART_ContentPresenter, Button.NavRailButton.Selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NavRailSelectedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
+    <Style Selector="Button.NavRailButton Border.NavIndicator">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.NavRailButton.Selected Border.NavIndicator">
+        <Setter Property="Background" Value="{DynamicResource AccentTextBrush}" />
     </Style>
 
-    <!-- Status Badge Styles -->
-    <Style Selector="Border.StatusBadge">
-        <Setter Property="CornerRadius" Value="4" />
-        <Setter Property="Padding" Value="8,4" />
+    <!-- ============================== Status ============================== -->
+    <Style Selector="Border.Pill">
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+        <Setter Property="Padding" Value="8,2" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource NeutralSubtleBrush}" />
+    </Style>
+    <Style Selector="Border.Pill > TextBlock, Border.Pill StackPanel > TextBlock">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="Border.Pill.Success"><Setter Property="Background" Value="{DynamicResource SuccessSubtleBrush}" /></Style>
+    <Style Selector="Border.Pill.Success TextBlock"><Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" /></Style>
+    <Style Selector="Border.Pill.Warning"><Setter Property="Background" Value="{DynamicResource WarningSubtleBrush}" /></Style>
+    <Style Selector="Border.Pill.Warning TextBlock"><Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" /></Style>
+    <Style Selector="Border.Pill.Error"><Setter Property="Background" Value="{DynamicResource ErrorSubtleBrush}" /></Style>
+    <Style Selector="Border.Pill.Error TextBlock"><Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" /></Style>
+    <Style Selector="Border.Pill.Info"><Setter Property="Background" Value="{DynamicResource InfoSubtleBrush}" /></Style>
+    <Style Selector="Border.Pill.Info TextBlock"><Setter Property="Foreground" Value="{DynamicResource InfoTextBrush}" /></Style>
+    <Style Selector="Border.Pill mi|MaterialIcon">
+        <Setter Property="Width" Value="12" />
+        <Setter Property="Height" Value="12" />
+        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <Style Selector="Border.StatusBadge.Success">
-        <Setter Property="Background" Value="{DynamicResource SuccessBrush}" />
+    <!-- Banner: inline message with icon -->
+    <Style Selector="Border.Banner">
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="14,12" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource InfoSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.Banner mi|MaterialIcon.BannerIcon">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Foreground" Value="{DynamicResource InfoTextBrush}" />
+        <Setter Property="Kind" Value="InformationOutline" />
+    </Style>
+    <Style Selector="Border.Banner TextBlock.BannerTitle">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="Border.Banner TextBlock.BannerText">
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="Border.Banner.Success"><Setter Property="Background" Value="{DynamicResource SuccessSubtleBrush}" /></Style>
+    <Style Selector="Border.Banner.Success mi|MaterialIcon.BannerIcon">
+        <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+        <Setter Property="Kind" Value="CheckCircleOutline" />
+    </Style>
+    <Style Selector="Border.Banner.Warning"><Setter Property="Background" Value="{DynamicResource WarningSubtleBrush}" /></Style>
+    <Style Selector="Border.Banner.Warning mi|MaterialIcon.BannerIcon">
+        <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+        <Setter Property="Kind" Value="AlertOutline" />
+    </Style>
+    <Style Selector="Border.Banner.Error"><Setter Property="Background" Value="{DynamicResource ErrorSubtleBrush}" /></Style>
+    <Style Selector="Border.Banner.Error mi|MaterialIcon.BannerIcon">
+        <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+        <Setter Property="Kind" Value="AlertCircleOutline" />
     </Style>
 
-    <Style Selector="Border.StatusBadge.Warning">
-        <Setter Property="Background" Value="{DynamicResource WarningBrush}" />
+    <!-- Metric tiles -->
+    <Style Selector="StackPanel.Stat">
+        <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="TextBlock.StatLabel">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.StatValue">
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.StatValue.Accent">
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+    </Style>
+    <Style Selector="Border.StatTile">
+        <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="14,10" />
     </Style>
 
-    <Style Selector="Border.StatusBadge.Error">
-        <Setter Property="Background" Value="{DynamicResource ErrorBrush}" />
+    <!-- Inline meta item (icon + text) used in list rows -->
+    <Style Selector="StackPanel.Meta">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Spacing" Value="5" />
+    </Style>
+    <Style Selector="StackPanel.Meta > mi|MaterialIcon">
+        <Setter Property="Width" Value="14" />
+        <Setter Property="Height" Value="14" />
+        <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.Meta > TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <!-- Progress Indicator Styles -->
+    <!-- Progress -->
+    <Style Selector="ProgressBar">
+        <Setter Property="MinHeight" Value="6" />
+        <Setter Property="CornerRadius" Value="3" />
+    </Style>
     <Style Selector="ProgressBar.Training">
         <Setter Property="Height" Value="8" />
         <Setter Property="CornerRadius" Value="4" />
-        <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
     </Style>
-
-    <!-- Temperature Gauge Styles -->
+    <Style Selector="ProgressBar.Thin">
+        <Setter Property="Height" Value="4" />
+        <Setter Property="MinHeight" Value="4" />
+        <Setter Property="CornerRadius" Value="2" />
+    </Style>
     <Style Selector="ProgressBar.TempGauge">
         <Setter Property="Height" Value="6" />
         <Setter Property="CornerRadius" Value="3" />
     </Style>
 
-    <!-- Validation Error Styles -->
-    <Style Selector="TextBox.error">
-        <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
-        <Setter Property="BorderThickness" Value="2" />
-    </Style>
-
-    <Style Selector="TextBox.error:focus">
-        <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
-    </Style>
-
-    <!-- Accent Button Style -->
-    <Style Selector="Button.accent">
-        <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
-        <Setter Property="Foreground" Value="White" />
-    </Style>
-
-    <Style Selector="Button.accent:pointerover">
-        <Setter Property="Background" Value="{DynamicResource PrimaryDarkBrush}" />
-    </Style>
-
-    <!-- Flat Button Style -->
-    <Style Selector="Button.flat">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-    </Style>
-
-    <!-- Outline Button Style -->
-    <Style Selector="Button.outline">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+    <!-- ============================== Empty / loading ============================== -->
+    <Style Selector="Border.EmptyState">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusTile}" />
+        <Setter Property="Padding" Value="48,40" />
+        <Setter Property="MaxWidth" Value="520" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.EmptyIcon">
+        <Setter Property="Width" Value="64" />
+        <Setter Property="Height" Value="64" />
+        <Setter Property="CornerRadius" Value="32" />
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.EmptyIcon mi|MaterialIcon">
+        <Setter Property="Width" Value="30" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.EmptyTitle">
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.EmptyText">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <Style Selector="Button.outline:pointerover">
-        <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
-        <Setter Property="Foreground" Value="White" />
+    <!-- ============================== Drawer (overlay side panel) ============================== -->
+    <Style Selector="Border.Drawer">
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="Margin" Value="0,-8,-16,-16" />
+        <Setter Property="BoxShadow" Value="{DynamicResource PopupShadow}" />
     </Style>
 
-    <!-- Danger Button Style -->
-    <Style Selector="Button.danger">
-        <Setter Property="Background" Value="{DynamicResource ErrorBrush}" />
-        <Setter Property="Foreground" Value="White" />
+    <!-- ============================== Settings rows ============================== -->
+    <Style Selector="Grid.SettingRow">
+        <Setter Property="ColumnSpacing" Value="24" />
+        <Setter Property="MinHeight" Value="40" />
+    </Style>
+    <Style Selector="Grid.SettingRow > StackPanel.SettingText">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="StackPanel.SettingText > TextBlock.SettingTitle">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="StackPanel.SettingText > TextBlock.SettingDescription">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="StackPanel.SettingRows">
+        <Setter Property="Spacing" Value="14" />
     </Style>
 
-    <Style Selector="Button.danger:pointerover">
-        <Setter Property="Opacity" Value="0.85" />
+    <!-- ============================== Toolbar ============================== -->
+    <Style Selector="Grid.Toolbar">
+        <Setter Property="ColumnSpacing" Value="8" />
+    </Style>
+    <Style Selector="TextBlock.ToolbarLabel">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <!-- Ghost Button Style (minimal, just text) -->
-    <Style Selector="Button.ghost">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
-        <Setter Property="Padding" Value="4" />
+    <!-- ============================== List rows ============================== -->
+    <Style Selector="Border.ListRow">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusCard}" />
+        <Setter Property="Padding" Value="16,14" />
+        <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+            </Transitions>
+        </Setter>
     </Style>
-
-    <Style Selector="Button.ghost:pointerover">
-        <Setter Property="Background" Value="{DynamicResource NavRailHoverBrush}" />
-    </Style>
-
-    <!-- Enhanced Card with Hover -->
-    <Style Selector="Border.Card.Hoverable">
-        <Setter Property="Cursor" Value="Hand" />
-    </Style>
-
-    <Style Selector="Border.Card.Hoverable:pointerover">
+    <Style Selector="Border.ListRow:pointerover">
         <Setter Property="BorderBrush" Value="{DynamicResource PrimaryLightBrush}" />
     </Style>
 
-    <!-- Card Header Style -->
-    <Style Selector="Border.CardHeader">
-        <Setter Property="Background" Value="{DynamicResource NavRailBackgroundBrush}" />
-        <Setter Property="Padding" Value="16,12" />
-        <Setter Property="CornerRadius" Value="8,8,0,0" />
+    <!-- ============================== Legacy aliases ============================== -->
+    <Style Selector="Border.StatusBadge">
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+        <Setter Property="Padding" Value="8,2" />
     </Style>
+    <Style Selector="Border.StatusBadge.Success"><Setter Property="Background" Value="{DynamicResource SuccessSubtleBrush}" /></Style>
+    <Style Selector="Border.StatusBadge.Warning"><Setter Property="Background" Value="{DynamicResource WarningSubtleBrush}" /></Style>
+    <Style Selector="Border.StatusBadge.Error"><Setter Property="Background" Value="{DynamicResource ErrorSubtleBrush}" /></Style>
 
-    <!-- Divider Style -->
-    <Style Selector="Border.Divider">
-        <Setter Property="Background" Value="{DynamicResource CardBorderBrush}" />
-        <Setter Property="Height" Value="1" />
-        <Setter Property="HorizontalAlignment" Value="Stretch" />
-        <Setter Property="Margin" Value="0,8" />
-    </Style>
-
-    <!-- Input Field Focus States -->
-    <Style Selector="TextBox:focus">
-        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
-    </Style>
-
-    <Style Selector="ComboBox:focus">
-        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
-    </Style>
-
-    <Style Selector="NumericUpDown:focus">
-        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
-    </Style>
-
-    <!-- Chip/Tag Style -->
     <Style Selector="Border.Chip">
-        <Setter Property="Background" Value="{DynamicResource NavRailBackgroundBrush}" />
-        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Background" Value="{DynamicResource NeutralSubtleBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
         <Setter Property="Padding" Value="10,4" />
     </Style>
+    <Style Selector="Border.Chip TextBlock"><Setter Property="FontSize" Value="12" /></Style>
+    <Style Selector="Border.Chip.Primary"><Setter Property="Background" Value="{DynamicResource PrimaryBrush}" /></Style>
+    <Style Selector="Border.Chip.Primary TextBlock"><Setter Property="Foreground" Value="White" /></Style>
 
-    <Style Selector="Border.Chip TextBlock">
-        <Setter Property="FontSize" Value="12" />
-    </Style>
-
-    <Style Selector="Border.Chip.Primary">
-        <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
-    </Style>
-
-    <Style Selector="Border.Chip.Primary TextBlock">
-        <Setter Property="Foreground" Value="White" />
-    </Style>
-
-    <!-- Toolbar Style -->
     <Style Selector="Border.Toolbar">
-        <Setter Property="Background" Value="{DynamicResource NavRailBackgroundBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
         <Setter Property="Padding" Value="8" />
-        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusControl}" />
     </Style>
 
-    <!-- Empty State Style -->
+    <Style Selector="Border.CardHeader">
+        <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+        <Setter Property="Padding" Value="16,12" />
+        <Setter Property="CornerRadius" Value="10,10,0,0" />
+    </Style>
+
     <Style Selector="StackPanel.EmptyState">
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Opacity" Value="0.7" />
     </Style>
 
-    <!-- Helper text style -->
-    <Style Selector="TextBlock.Helper">
-        <Setter Property="FontSize" Value="11" />
-        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="Margin" Value="0,4,0,0" />
-    </Style>
-
-    <!-- Monospace text style (for code/paths) -->
-    <Style Selector="TextBlock.Monospace">
-        <Setter Property="FontFamily" Value="Consolas, monospace" />
-        <Setter Property="FontSize" Value="12" />
-    </Style>
-
-    <!-- Link button style -->
-    <Style Selector="Button.Link">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="0" />
-        <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
-        <Setter Property="Cursor" Value="Hand" />
-    </Style>
-
-    <Style Selector="Button.Link:pointerover TextBlock">
-        <Setter Property="TextDecorations" Value="Underline" />
-    </Style>
-
-    <!-- Loading overlay style -->
     <Style Selector="Border.LoadingOverlay">
         <Setter Property="Background" Value="#80000000" />
         <Setter Property="IsHitTestVisible" Value="True" />
+    </Style>
+
+    <!-- Modal scrim + dialog surface for in-page overlays -->
+    <Style Selector="Border.Scrim">
+        <Setter Property="Background" Value="#66000000" />
+    </Style>
+    <Style Selector="Border.DialogSurface">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Padding" Value="24" />
+        <Setter Property="BoxShadow" Value="{DynamicResource PopupShadow}" />
     </Style>
 
 </Styles>

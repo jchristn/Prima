@@ -57,8 +57,8 @@ public partial class ConfirmationDialogViewModel : ObservableObject
     public bool HasDetail => !string.IsNullOrEmpty(Detail);
 
     public IBrush IconBrush => IsDestructive
-        ? new SolidColorBrush(Color.Parse("#D13438"))
-        : new SolidColorBrush(Color.Parse("#0078D4"));
+        ? new SolidColorBrush(Color.Parse("#C42B1C"))
+        : new SolidColorBrush(Color.Parse("#0F6CBD"));
 
     public static ConfirmationDialogViewModel CreateInfo(string title, string message, string? detail = null)
     {

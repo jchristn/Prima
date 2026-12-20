@@ -4,29 +4,26 @@
         x:Class="Prima.Desktop.Views.InputDialog"
         x:DataType="views:InputDialogViewModel"
         Title="{Binding Title}"
-        Width="400"
+        Width="440"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         CanResize="False"
         ShowInTaskbar="False">
 
-    <StackPanel Margin="20">
-        <TextBlock Text="{Binding Message}"
-                   TextWrapping="Wrap"
-                   Margin="0,0,0,12"/>
+    <Border Padding="24" Background="{DynamicResource CardBackgroundBrush}">
+        <StackPanel Spacing="16">
+            <StackPanel Spacing="6">
+                <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
 
-        <TextBox Text="{Binding InputText}"
-                 PlaceholderText="Enter value..."
-                 Margin="0,0,0,16"/>
+            <TextBox x:Name="InputBox" Text="{Binding InputText}" PlaceholderText="Enter a value"
+                     AutomationProperties.Name="{Binding Message}" />
 
-        <StackPanel Orientation="Horizontal"
-                    HorizontalAlignment="Right"
-                    Spacing="8">
-            <Button Content="Cancel"
-                    Command="{Binding CancelCommand}"/>
-            <Button Content="OK"
-                    Classes="accent"
-                    Command="{Binding ConfirmCommand}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Content="Cancel" MinWidth="88" IsCancel="True" Command="{Binding CancelCommand}"/>
+                <Button Content="OK" MinWidth="88" Classes="accent" IsDefault="True" Command="{Binding ConfirmCommand}"/>
+            </StackPanel>
         </StackPanel>
-    </StackPanel>
+    </Border>
 </Window>

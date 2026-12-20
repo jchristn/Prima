@@ -197,7 +197,7 @@ public partial class TrainingViewModel : WorkspaceViewModel
 
     // Available Options
     public string[] TokenizerTypes { get; } = ["Byte", "Character", "Word", "BPE"];
-    public string[] DeviceTypes { get; } = ["Auto", "CUDA", "CPU"];
+    public string[] DeviceTypes { get; } = ["Auto", "GPU", "CPU"];
     public string[] SafetyModes { get; } = ["Conservative", "Balanced", "Performance", "Unrestricted"];
 
     // Preset Configurations
@@ -235,7 +235,7 @@ public partial class TrainingViewModel : WorkspaceViewModel
                 break;
             case "Large (Quality)":
                 Layers = 12;
-                Heads = 12;
+                Heads = 8;
                 EmbeddingDim = 512;
                 FeedForwardDim = 2048;
                 ContextLength = 1024;
@@ -535,7 +535,7 @@ public partial class TrainingViewModel : WorkspaceViewModel
         if (HasGpuAvailable)
         {
             var metrics = _gpuMonitorService.GetCurrentMetrics();
-            CurrentDeviceName = $"CUDA ({metrics.DeviceName})";
+            CurrentDeviceName = metrics.DeviceName;
             CurrentDeviceMemory = FormatBytes(metrics.MemoryTotalBytes);
             CurrentDeviceStatus = metrics.Status == GpuStatus.Normal ? "Ready" : metrics.Status.ToString();
         }
@@ -543,7 +543,7 @@ public partial class TrainingViewModel : WorkspaceViewModel
         {
             CurrentDeviceName = "CPU Only";
             CurrentDeviceMemory = "";
-            CurrentDeviceStatus = "No GPU detected";
+            CurrentDeviceStatus = "No compatible GPU detected — training will use the CPU";
         }
     }
 

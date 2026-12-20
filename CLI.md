@@ -1,0 +1,431 @@
+# Command-Line Reference
+
+**What this covers:** every option, default, exit code and environment variable of `Prima.Training`, `Prima.FineTuning` and `Prima.Inference`, plus the interactive test console, with copy-paste examples.
+**Who it's for:** anyone using Prima from a terminal or a script. For a guided first run, start with the [Quick Start](README.md#quick-start) instead.
+
+> [!TIP]
+> Every tool prints this information too: run it with `--help` (or `-h`, `-?`). The tables below match the option definitions in `src/Shared/CliArgs.cs` and `src/Shared/PrimaCli.cs`.
+
+## Contents
+
+- [Running the Tools](#running-the-tools)
+- [How Options Work](#how-options-work)
+- [Output, Errors and Exit Codes](#output-errors-and-exit-codes)
+- [Prima.Training](#primatraining)
+- [Prima.FineTuning](#primafinetuning)
+- [Prima.Inference](#primainference)
+- [Shared Option Groups](#shared-option-groups)
+  - [Training Loop Options](#training-loop-options)
+  - [JSONL Data Options](#jsonl-data-options)
+  - [Hardware Options](#hardware-options)
+  - [Safety Options](#safety-options)
+  - [General Options](#general-options)
+- [JSONL Data Format](#jsonl-data-format)
+- [Scripting Recipes](#scripting-recipes)
+- [Environment Variables](#environment-variables)
+- [Interactive Test Console](#interactive-test-console)
+
+## Running the Tools
+
+The tools are .NET console apps in `src/`. Each project targets both `net8.0` and `net10.0`, so `dotnet run` needs `-f` to pick one. Everything after `--` is passed to the tool.
+
+```bash
+# From the repository root
+dotnet run --project src/Prima.Training  -f net10.0 -- --help
+dotnet run --project src/Prima.FineTuning -f net10.0 -- --help
+dotnet run --project src/Prima.Inference -f net10.0 -- --help
+```
+
+For repeated use, build once and run the output directly:
+
+```bash
+dotnet build src/Prima.sln -c Release
+# macOS / Linux
+src/Prima.Training/bin/Release/net10.0/Prima.Training --version
+# Windows
+src\Prima.Training\bin\Release\net10.0\Prima.Training.exe --version
+# Any OS
+dotnet src/Prima.Training/bin/Release/net10.0/Prima.Training.dll --version
+```
+
+The rest of this page writes commands as `Prima.Training …`; substitute whichever form you use.
+
+Running a tool with no arguments prints a short usage summary and exits with code 2.
+
+## How Options Work
+
+- **Two spellings for values:** `--epochs=20` and `--epochs 20` are equivalent.
+- **Aliases:** many options have a shorter or more familiar alias (for example `--lr` for `--learning-rate`). Aliases are listed next to each option; all older spellings still work.
+- **Case-insensitive:** option names and choice values ignore case (`--Device=CPU` works).
+- **Numbers use `.` as the decimal separator**, whatever your system locale.
+- **Switches take no value:** `--jsonl`, not `--jsonl=true`.
+- **`--` ends option parsing:** everything after it is treated as a positional argument.
+- **Prompts that start with `-`** are fine in the `<prompt>` position, as long as they are not a known option. To be safe, put them after `--`: `Prima.Inference model.bin -- "-- a list item"`.
+- **Strict validation:** unknown options, missing values, out-of-range numbers and invalid choices stop the tool with exit code **2** and a suggestion:
+
+  ```text
+  $ Prima.Training --epoch=3 MyGPT ./data ./m.bin
+  error: Unknown option '--epoch'.
+    hint: Did you mean '--epochs'? Run 'Prima.Training --help' for all options.
+  ```
+
+## Output, Errors and Exit Codes
+
+- **stdout** carries normal output: the banner, the run summary, progress and results.
+- **stderr** carries problems, always in the same shape, and is shown even with `--quiet`:
+
+  ```text
+  error: Data directory not found: ./nope
+    hint: Pass a folder containing *.txt files as <input-dir>.
+  ```
+
+  Warnings use `warning: …` with an optional `hint: …`.
+- **`-q` / `--quiet`** prints only results and errors. `Prima.Training` and `Prima.FineTuning` print the output model path; `Prima.Inference` prints just the generated text.
+- **Color** is used on interactive terminals. It is turned off by `--no-color`, by the `NO_COLOR` environment variable (any value), by `TERM=dumb`, and when output is redirected. `FORCE_COLOR=1` forces it on.
+
+| Exit code | Meaning | Typical cause |
+|---|---|---|
+| `0` | Success | |
+| `1` | Run failed | Training, loading or generation error |
+| `2` | Usage error | Unknown option, missing argument, bad value, `--embedding` not divisible by `--heads` |
+| `3` | Input not found | Model file, its `.json` metadata, or the data directory (or no `*.txt` / `*.jsonl` files in it) |
+| `4` | Device unavailable | `--device=gpu` with no usable GPU |
+| `5` | Refused by a safety check | `--safety-mode=unrestricted` without `--i-accept-the-risk`; batch, context or memory limits (see [Hardware Safety](GPU_DETECTION.md#what-is-enforced-today)) |
+| `130` | Cancelled with Ctrl-C | Training and fine-tuning save the partial model first |
+
+## Prima.Training
+
+Train a new model from a folder of text files.
+
+```text
+Prima.Training <model-name> <input-dir> <output-path> [options]
+Prima.Training --device-info [--device=<type>]
+```
+
+| Argument | Description |
+|---|---|
+| `<model-name>` | Name stored with the model, e.g. `MyGPT` |
+| `<input-dir>` | Folder of `*.txt` files to learn from (or `*.jsonl` with `--jsonl`). Only files directly in the folder are read, not subfolders. |
+| `<output-path>` | Where to write the model, e.g. `./models/mygpt.bin`. The metadata is written beside it as `mygpt.json`. Missing folders are created. |
+
+**Model options** (the architecture; see [Model Concepts](REFERENCE.md) for what each one means):
+
+| Option | Alias | Default | Description |
+|---|---|---|---|
+| `--context=<n>` | `--context-size` | `128` | Tokens the model sees at once |
+| `--embedding=<n>` | `--embedding-dim` | `128` | Embedding width; must be divisible by `--heads` |
+| `--heads=<n>` | | `4` | Attention heads per layer |
+| `--layers=<n>` | | `4` | Transformer layers |
+| `--ff-dim=<n>` | | `512` | Feed-forward width |
+| `--dropout=<f>` | | `0.1` | Dropout rate, 0 to 1 |
+
+**Tokenizer options** (see [Tokenization](TOKENIZATION.md#tokenizers-in-prima)):
+
+| Option | Default | Description |
+|---|---|---|
+| `--tokenizer=<type>` | `byte` | `byte`, `character` (alias `char`), `word` or `bpe` |
+| `--vocab=<path>` | | Vocabulary file, one entry per line (required for `word` and `bpe`) |
+| `--merges=<path>` | | Merges file, one `left right` pair per line (required for `bpe`) |
+| `--charset=<set>` | `ascii` | Character tokenizer set: `ascii`, `extended`, or a literal list of characters |
+
+**Also accepts:** [Training loop options](#training-loop-options) (defaults: 10 epochs, batch 32, learning rate 0.001), [JSONL data options](#jsonl-data-options), [Hardware options](#hardware-options), [Safety options](#safety-options) and [General options](#general-options).
+
+**Examples:**
+
+```bash
+# Train a small model for 20 epochs
+Prima.Training MyGPT ./data ./models/mygpt.bin --epochs=20 --layers=6
+
+# Quick test run on the CPU with a tiny model (about a minute on 100 KB of text)
+Prima.Training Tiny ./data ./models/tiny.bin --epochs=1 --layers=2 --embedding=64 --context=64 --device=cpu
+
+# Bigger model, familiar aliases, space-separated values
+Prima.Training MyGPT ./data ./models/mygpt.bin --layers 6 --embedding-dim 256 --heads 8 --context-size 256 --ff-dim 1024 --batch-size 16 --lr 0.0005
+
+# Gentle on a consumer GPU
+Prima.Training MyGPT ./data ./models/mygpt.bin --safety-mode=conservative --eco-mode
+
+# Train on JSONL records, including feature tags
+Prima.Training MyGPT ./sample/JSONL ./models/mygpt.bin --jsonl --jsonl-features
+```
+
+When training finishes, the tool prints the model size, the loss per epoch, a short sample of generated text, and ready-to-run `Prima.Inference` / `Prima.FineTuning` commands for the new model.
+
+## Prima.FineTuning
+
+Continue training an existing model on new text. The base model is not modified unless you point `<output-path>` at the same file (the tool warns you if you do).
+
+```text
+Prima.FineTuning <model-path> <input-dir> <output-path> [options]
+Prima.FineTuning --device-info [--device=<type>]
+```
+
+| Argument | Description |
+|---|---|
+| `<model-path>` | Base model `.bin`, with its `.json` metadata beside it |
+| `<input-dir>` | Folder of `*.txt` files to fine-tune on (or `*.jsonl` with `--jsonl`) |
+| `<output-path>` | Where to write the fine-tuned model `.bin` (metadata goes beside it) |
+
+**Accepts:** [Training loop options](#training-loop-options) (defaults: **5** epochs, batch **16**, learning rate **0.0001**), [JSONL data options](#jsonl-data-options), [Hardware options](#hardware-options), [Safety options](#safety-options) and [General options](#general-options).
+
+- The model shape and tokenizer always come from the base model's metadata. Model and tokenizer options such as `--layers` are not accepted.
+- Epochs, batch size, learning rate and streaming settings always come from this command line (or its defaults), not from the base model.
+- The safety switches `--eco-mode`, `--power-limit-watts`, `--allow-memory-overflow`, `--allow-large-context`, `--no-gc-between-epochs` and `--disable-thermal-protection` start from their defaults rather than being inherited from the base model.
+
+**Examples:**
+
+```bash
+# Fine-tune with the defaults (5 epochs, learning rate 0.0001)
+Prima.FineTuning ./models/base.bin ./finetune-data ./models/finetuned.bin
+
+# One quick epoch on the CPU
+Prima.FineTuning ./models/base.bin ./finetune-data ./models/ft.bin --epochs=1 --device=cpu
+
+# Very small dataset: gentler settings
+Prima.FineTuning ./models/base.bin ./shakespeare ./models/shakespeare.bin --epochs=3 --lr=0.00005 --batch-size=8
+```
+
+See the [Fine-Tuning Guide](FINE_TUNING.md) for choosing these values.
+
+## Prima.Inference
+
+Generate text from a trained model.
+
+```text
+Prima.Inference <model-path> <prompt> [options]
+Prima.Inference --device-info [--device=<type>]
+```
+
+| Argument | Description |
+|---|---|
+| `<model-path>` | Trained model `.bin`, with its `.json` metadata beside it |
+| `<prompt>` | Text to continue. Quote it if it contains spaces. Must not be empty. |
+
+**Generation options:**
+
+| Option | Alias | Default | Description |
+|---|---|---|---|
+| `--length=<n>` | `--max-tokens` | `100` | Maximum number of tokens to generate |
+| `--temperature=<f>` | `--temp` | `1.0` | Randomness: 0.7–0.9 is creative; below 0.5 is focused but repetitive. Must be above 0. |
+
+**Safety options (inference):**
+
+| Option | Default | Description |
+|---|---|---|
+| `--max-tokens-per-second=<n>` | `0` | Rate-limit generation; 0 is unlimited |
+| `--generation-timeout=<s>` | `300` | Stop generating after this many seconds |
+| `--thermal-check-interval=<n>` | `100` | Tokens between GPU temperature checks |
+| `--disable-thermal-protection` | | Turn off GPU temperature monitoring |
+
+> [!NOTE]
+> The four inference safety options are accepted and stored, but generation does not enforce them yet. See [Not Yet Enforced](GPU_DETECTION.md#not-yet-enforced).
+
+**Also accepts:** [Hardware options](#hardware-options) and [General options](#general-options).
+
+**Examples:**
+
+```bash
+# Continue a prompt
+Prima.Inference ./models/mygpt.bin "Once upon a time" --length=200
+
+# More focused output, using the aliases
+Prima.Inference ./models/mygpt.bin "The weather today" --max-tokens 150 --temp 0.6
+
+# Only the generated text, for scripts
+Prima.Inference ./models/mygpt.bin "Hello" --quiet > out.txt
+
+# Steer a model trained on JSONL metadata (see the JSONL format below)
+Prima.Inference ./models/mygpt.bin "<META:author=Mark Twain>
+Write a paragraph about a river town."
+```
+
+The output shows your prompt dimmed, followed by the continuation, then the number of tokens generated and the speed.
+
+## Shared Option Groups
+
+### Training Loop Options
+
+Accepted by `Prima.Training` and `Prima.FineTuning`.
+
+| Option | Alias | Default (Training / Fine-tuning) | Description |
+|---|---|---|---|
+| `--epochs=<n>` | | `10` / `5` | Passes over the training data |
+| `--batch=<n>` | `--batch-size` | `32` / `16` | Sequences per optimizer step. Lower it if memory runs out. |
+| `--learning-rate=<f>` | `--lr` | `0.001` / `0.0001` | Optimizer step size (must be above 0) |
+| `--streaming` | | off | Stream batches through a sliding window instead of building every sequence up front |
+| `--overlap=<n>` | | `0` | Tokens shared between consecutive windows (with `--streaming`) |
+| `--progress-interval-ms=<ms>` | `--progress-ms` | `1000` | How often the progress line refreshes |
+
+### JSONL Data Options
+
+Accepted by `Prima.Training` and `Prima.FineTuning`. See [JSONL Data Format](#jsonl-data-format).
+
+| Option | Default | Description |
+|---|---|---|
+| `--jsonl` | off | Read `*.jsonl` records from `<input-dir>` instead of `*.txt` files |
+| `--jsonl-split=<name>` | `train` | Only use records with this `split`; pass an empty value (`--jsonl-split=`) for all records |
+| `--jsonl-no-metadata` | | Do not inject `<META:…>` lines (metadata is injected by default) |
+| `--jsonl-features` | | Inject `<FEAT:…>` lines |
+| `--jsonl-annotations` | | Inject `<ANN:…>` lines |
+
+### Hardware Options
+
+Accepted by all three tools. See [GPUs and Hardware Safety](GPU_DETECTION.md#choosing-a-device).
+
+| Option | Default | Description |
+|---|---|---|
+| `--device=<type>` | `auto` | `auto` uses a GPU when one is usable, else the CPU; `gpu` (alias `cuda`) requires a GPU and exits with code 4 if there isn't one; `cpu` |
+| `--device-info` | | Show detected hardware and the device the tool would use, then exit |
+
+### Safety Options
+
+Accepted by `Prima.Training` and `Prima.FineTuning`. Temperatures are in °C; defaults shown are for the `balanced` mode. What each mode sets, and which of these are enforced today, is explained in [Hardware Safety](GPU_DETECTION.md#hardware-safety).
+
+| Option | Default | Description |
+|---|---|---|
+| `--safety-mode=<mode>` | `balanced` | `conservative` (consumer GPUs), `balanced`, `performance` (datacenter), `unrestricted` (needs `--i-accept-the-risk`) |
+| `--gpu-warning-temp=<°C>` | `75` | Warn at this GPU temperature |
+| `--gpu-throttle-temp=<°C>` | `80` | Slow down at this GPU temperature |
+| `--gpu-critical-temp=<°C>` | `85` | Pause training at this GPU temperature |
+| `--gpu-shutdown-temp=<°C>` | `90` | Save and stop at this GPU temperature |
+| `--throttle-delay-ms=<ms>` | `100` | Pause between batches while throttling |
+| `--epoch-cooldown-seconds=<s>` | `30` | Cool-down between epochs |
+| `--checkpoint-interval-minutes=<min>` | `15` | Automatic checkpoint interval; 0 disables |
+| `--checkpoint-dir=<path>` | | Directory for automatic checkpoints |
+| `--eco-mode` | | Lower temperature limits by 10 °C (and a ~70% power target) |
+| `--power-limit-watts=<w>` | `0` | GPU power limit; 0 keeps the GPU default |
+| `--allow-memory-overflow` | | Skip the batch-size and GPU memory (VRAM) checks |
+| `--allow-large-context` | | Allow `--context` above 1024 |
+| `--no-gc-between-epochs` | | Skip garbage collection between epochs |
+| `--disable-thermal-protection` | | Turn off GPU temperature monitoring |
+| `--thermal-log=<path>` | | Write thermal events to this file |
+| `--i-accept-the-risk` | | Required with `--safety-mode=unrestricted` |
+
+### General Options
+
+Accepted by all three tools.
+
+| Option | Description |
+|---|---|
+| `-h`, `--help`, `-?` | Show help and exit (code 0) |
+| `-V`, `--version` | Show version information and exit. With `--quiet`, prints only the tool version. |
+| `-q`, `--quiet` | Print only results and errors (for scripts) |
+| `-y`, `--yes` | Assume yes for confirmation prompts (no tool currently asks; accepted so scripts can pass it) |
+| `--no-color` | Disable color (the `NO_COLOR` variable is also honored) |
+
+```text
+$ Prima.Training --version
+Prima.Training 1.0.0
+  Prima.Core  1.0.0
+  TorchSharp  0.107.0
+  Runtime     .NET 10.0.14
+```
+
+## JSONL Data Format
+
+With `--jsonl`, each line of each `*.jsonl` file in `<input-dir>` is one JSON object with a `text` field and optional `id`, `split`, `metadata`, `features` and `annotations`:
+
+```json
+{"id":"doc-001","split":"train","text":"The river was quiet at dusk.","metadata":{"author":"Mark Twain"},"features":{"language":"en"}}
+```
+
+Prima turns the extra fields into tag lines in front of the text, so the model learns to associate them with what follows:
+
+```text
+<META:author=Mark Twain>
+<FEAT:language=en>
+The river was quiet at dusk.
+```
+
+Metadata is included by default; features and annotations are opt-in (`--jsonl-features`, `--jsonl-annotations`). To steer generation later, start your prompt with the same tags. Examples are in [`sample/JSONL`](sample/JSONL). More detail: [How Training Works → JSONL](TRAINING.md#jsonl-with-metadata-and-features).
+
+## Scripting Recipes
+
+**Bash: stop on failure and branch on the exit code**
+
+```bash
+set -euo pipefail
+model=$(Prima.Training MyGPT ./data ./models/mygpt.bin --quiet --device=cpu)
+Prima.Inference "$model" "Once upon a time" --quiet --temp 0.8 > sample.txt
+```
+
+```bash
+Prima.Training MyGPT ./data ./models/mygpt.bin --device=gpu
+case $? in
+  0)   echo "trained" ;;
+  4)   echo "no GPU; retrying on CPU"; Prima.Training MyGPT ./data ./models/mygpt.bin --device=cpu ;;
+  130) echo "cancelled; partial model saved" ;;
+  *)   echo "failed" >&2; exit 1 ;;
+esac
+```
+
+**PowerShell**
+
+```powershell
+$model = & Prima.Training MyGPT .\data .\models\mygpt.bin --quiet
+if ($LASTEXITCODE -ne 0) { throw "training failed ($LASTEXITCODE)" }
+& Prima.Inference $model "Once upon a time" --quiet | Set-Content sample.txt
+```
+
+**Check hardware in CI**
+
+```bash
+Prima.Training --device-info --device=gpu || echo "GPU not usable (exit $?)"
+```
+
+## Environment Variables
+
+| Variable | Effect |
+|---|---|
+| `NO_COLOR` | Any value disables color ([no-color.org](https://no-color.org)) |
+| `FORCE_COLOR` | `1` forces color even when output is redirected (ignored if `NO_COLOR` or `--no-color` is set) |
+| `TERM=dumb` | Disables color and live progress redraws |
+| `PRIMA_DEBUG=1` | Print the full stack trace after an unexpected error |
+| `FORCE_CPU=1` (or `true`) | Always use the CPU, whatever `--device` says |
+
+## Interactive Test Console
+
+`src/Test` is a REPL for experimenting: generate sample data, train, load, prompt and inspect tokenization without retyping long commands.
+
+```bash
+dotnet run --project src/Test -f net10.0
+```
+
+```text
+prima> gendata
+Output directory for training data: ./training-data
+prima> train
+Training data directory: ./training-data
+Output model path [./models/PrimaGPT.bin]:
+prima> prompt Once upon a time
+```
+
+| Command | Description |
+|---|---|
+| `?` (also `help`, `h`) | Show the help menu |
+| `q` (also `quit`, `exit`, Ctrl-C) | Quit |
+| `cls` (also `clear`) | Clear the screen |
+| `debug` | Toggle stack traces on errors |
+| `config` | Show the model configuration used by `train` |
+| `config <key>=<value>` | Set a value, e.g. `config epochs=5` |
+| `status` | Show what is loaded |
+| `train` | Train a new model from a folder of text files |
+| `finetune` | Fine-tune the loaded model on more data |
+| `load` | Load a saved model (`.bin` + `.json`) |
+| `save` | Save the current model |
+| `reset` | Unload the model and restore the default configuration |
+| `prompt` | Enter a prompt and stream the continuation |
+| `prompt <text>` | Stream a continuation of `<text>` |
+| `generate` | Generate with custom length, temperature and streaming |
+| `gendata` | Write sample training text files to a folder |
+| `genfinetune` | Write sample fine-tuning text files to a folder |
+| `tokenize` | Show how text is split into tokens |
+| `vocab` | Show tokenizer vocabulary details |
+| `device` | Choose auto, GPU or CPU |
+| `deviceinfo` | Show hardware detection details |
+
+Configuration keys for `config <key>=<value>`: `name`, `epochs`, `context`, `embedding`, `heads`, `layers`, `ff-dim`, `batch`, `learning-rate`, `dropout`, `tokenizer` (`byte`, `character`, `word`, `bpe`), `device` (`auto`, `gpu` or `cuda`, `cpu`).
+
+---
+
+**Next:** [How Training Works](TRAINING.md) · **See also:** [GPUs and Hardware Safety](GPU_DETECTION.md) · [Troubleshooting](TROUBLESHOOTING.md)

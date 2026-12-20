@@ -1,10 +1,13 @@
 namespace Test
 {
     using System;
+    using System.Collections.Generic;
     using System.IO;
+    using System.Linq;
     using System.Threading;
     using System.Threading.Tasks;
     using GetSomeInput;
+    using Prima.Cli;
     using Prima.Core;
 
     class Program
@@ -15,6 +18,38 @@ namespace Test
     static string? _modelPath = null;
     static ModelConfiguration _configuration = new ModelConfiguration();
 
+    // Command name, aliases, usage, description, grouped for the help menu.
+    static readonly (string Group, string Usage, string Description)[] Commands =
+    {
+        ("General", "?", "Show this help (also: help, h)"),
+        ("General", "q", "Quit (also: quit, exit)"),
+        ("General", "cls", "Clear the screen (also: clear)"),
+        ("General", "debug", "Toggle stack traces on errors"),
+        ("Configuration", "config", "Show the model configuration used by 'train'"),
+        ("Configuration", "config <key>=<value>", "Set a value, e.g. config epochs=5\nkeys: name, epochs, context, embedding, heads, layers, ff-dim, batch,\nlearning-rate, dropout, tokenizer, device"),
+        ("Model", "status", "Show what is loaded"),
+        ("Model", "train", "Train a new model from a folder of text files"),
+        ("Model", "finetune", "Fine-tune the loaded model on more data"),
+        ("Model", "load", "Load a saved model (.bin + .json)"),
+        ("Model", "save", "Save the current model"),
+        ("Model", "reset", "Unload the model and restore default configuration"),
+        ("Generation", "prompt", "Enter a prompt and stream the continuation"),
+        ("Generation", "prompt <text>", "Stream a continuation of <text>"),
+        ("Generation", "generate", "Generate with custom length, temperature and streaming"),
+        ("Sample data", "gendata", "Write sample training text files to a folder"),
+        ("Sample data", "genfinetune", "Write sample fine-tuning text files to a folder"),
+        ("Tokenizer", "tokenize", "Show how text is split into tokens"),
+        ("Tokenizer", "vocab", "Show tokenizer vocabulary details"),
+        ("Hardware", "device", "Choose auto, GPU or CPU"),
+        ("Hardware", "deviceinfo", "Show hardware detection details"),
+    };
+
+    static readonly string[] CommandWords =
+    {
+        "?", "help", "h", "q", "quit", "exit", "cls", "clear", "debug", "config", "status", "train", "finetune",
+        "load", "save", "reset", "prompt", "generate", "gendata", "genfinetune", "tokenize", "vocab", "device", "deviceinfo",
+    };
+
     static Task Main(string[] args)
     {
         return MainAsync(args, CancellationToken.None);
@@ -22,44 +57,44 @@ namespace Test
 
     static async Task MainAsync(string[] args, CancellationToken token = default)
     {
+        Ui.Initialize(args);
+
         Console.CancelKeyPress += (sender, e) =>
         {
             // Don't cancel - let the process terminate
+            Ui.ClearLive();
             Console.WriteLine();
             Cleanup();
             Environment.Exit(0);
         };
 
-        Console.WriteLine("Prima Interactive Test Console");
-        Console.WriteLine("==============================");
-        Console.WriteLine();
+        Ui.Banner("Interactive Console", "train, fine-tune and prompt models step by step");
 
         // Initialize and display device information
         DeviceManager.Initialize(_configuration.DevicePreference);
-        Console.WriteLine("Hardware Configuration:");
-        Console.WriteLine($"  Device: {DeviceManager.DeviceDescription}");
-        Console.WriteLine($"  CUDA Available: {DeviceManager.IsCudaAvailable}");
-        if (DeviceManager.IsCudaAvailable)
+        using (GpuMonitor monitor = new GpuMonitor())
         {
-            Console.WriteLine($"  CUDA Devices: {TorchSharp.torch.cuda.device_count()}");
+            PrimaCli.PrintHardware(monitor);
         }
-        Console.WriteLine();
-        Console.WriteLine("Type '?' for help, 'q' to quit.");
-        Console.WriteLine();
+
+        Ui.Line($"Type {Ui.Green("?")} for commands, {Ui.Green("q")} to quit.");
+        Ui.Line();
 
         while (_runForever)
         {
-            Console.Write("Command [? for help]: ");
+            Console.Write($"{Ui.Accent("prima")}{Ui.Dim(">")} ");
             string? userInput = Console.ReadLine();
 
+            if (userInput == null) break; // End of input (Ctrl-D / closed stdin)
             if (!_runForever) break;
+            userInput = userInput.Trim();
             if (string.IsNullOrWhiteSpace(userInput)) continue;
 
             try
             {
-                if (userInput.Equals("?")) Menu();
-                else if (userInput.Equals("q")) _runForever = false;
-                else if (userInput.Equals("cls")) Console.Clear();
+                if (userInput.Equals("?") || userInput.Equals("help") || userInput.Equals("h")) Menu();
+                else if (userInput.Equals("q") || userInput.Equals("quit") || userInput.Equals("exit")) _runForever = false;
+                else if (userInput.Equals("cls") || userInput.Equals("clear")) Console.Clear();
                 else if (userInput.Equals("debug")) ToggleDebug();
                 else if (userInput.Equals("config")) ShowConfiguration();
                 else if (userInput.StartsWith("config ")) SetConfiguration(userInput.Substring(7));
@@ -78,14 +113,15 @@ namespace Test
                 else if (userInput.Equals("vocab")) ShowVocabulary();
                 else if (userInput.Equals("device")) SelectDevice();
                 else if (userInput.Equals("deviceinfo")) ShowDeviceInfo();
-                else Console.WriteLine("Unknown command. Type '?' for help.");
+                else UnknownCommand(userInput);
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error: {ex.Message}");
+                Ui.ClearLive();
+                Ui.Error(ex.Message, _debug ? null : "Type 'debug' to show stack traces.");
                 if (_debug)
                 {
-                    Console.WriteLine(ex.StackTrace);
+                    Console.Error.WriteLine(ex.StackTrace);
                 }
             }
         }
@@ -94,80 +130,96 @@ namespace Test
         Cleanup();
     }
 
+    static void UnknownCommand(string input)
+    {
+        string word = input.Split(' ')[0];
+        string? suggestion = CommandWords
+            .Select(c => (Command: c, Score: Distance(word, c)))
+            .Where(x => x.Score <= 2)
+            .OrderBy(x => x.Score)
+            .Select(x => x.Command)
+            .FirstOrDefault();
+        Ui.Error(
+            $"Unknown command '{word}'.",
+            suggestion != null ? $"Did you mean '{suggestion}'? Type ? for all commands." : "Type ? for all commands.");
+    }
+
+    static int Distance(string a, string b)
+    {
+        int[,] d = new int[a.Length + 1, b.Length + 1];
+        for (int i = 0; i <= a.Length; i++) d[i, 0] = i;
+        for (int j = 0; j <= b.Length; j++) d[0, j] = j;
+        for (int i = 1; i <= a.Length; i++)
+            for (int j = 1; j <= b.Length; j++)
+                d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+        return d[a.Length, b.Length];
+    }
+
     static void Menu()
     {
-        Console.WriteLine();
-        Console.WriteLine("Available commands:");
-        Console.WriteLine("  ?                    Help, this menu");
-        Console.WriteLine("  q                    Quit");
-        Console.WriteLine("  cls                  Clear the screen");
-        Console.WriteLine("  debug                Toggle debug mode (current: " + _debug + ")");
-        Console.WriteLine();
-        Console.WriteLine("Configuration:");
-        Console.WriteLine("  config               Show current model configuration");
-        Console.WriteLine("  config <key>=<value> Set a configuration value");
-        Console.WriteLine("                       Keys: name, epochs, context, embedding, heads,");
-        Console.WriteLine("                             layers, ff-dim, batch, learning-rate, dropout,");
-        Console.WriteLine("                             tokenizer");
-        Console.WriteLine();
-        Console.WriteLine("Model Operations:");
-        Console.WriteLine("  status               Show model status");
-        Console.WriteLine("  train                Train a new model from text files");
-        Console.WriteLine("  finetune             Fine-tune the loaded model with additional data");
-        Console.WriteLine("  load                 Load a saved model from disk");
-        Console.WriteLine("  save                 Save the current model to disk");
-        Console.WriteLine("  reset                Reset/dispose the current model");
-        Console.WriteLine();
-        Console.WriteLine("Inference:");
-        Console.WriteLine("  prompt               Enter a prompt interactively");
-        Console.WriteLine("  prompt <text>        Send a prompt directly");
-        Console.WriteLine("  generate             Generate text with options (length, temperature)");
-        Console.WriteLine();
-        Console.WriteLine("Test Data Generation:");
-        Console.WriteLine("  gendata              Generate sample training data to a directory");
-        Console.WriteLine("  genfinetune          Generate sample fine-tuning data to a directory");
-        Console.WriteLine();
-        Console.WriteLine("Tokenization:");
-        Console.WriteLine("  tokenize             Test tokenization with current tokenizer");
-        Console.WriteLine("  vocab                Show tokenizer vocabulary info");
-        Console.WriteLine();
-        Console.WriteLine("Device Management:");
-        Console.WriteLine("  device               Select device (CPU/GPU)");
-        Console.WriteLine("  deviceinfo           Show current device information");
-        Console.WriteLine();
+        int width = Commands.Max(c => c.Usage.Length);
+        Ui.Line();
+        foreach (IGrouping<string, (string Group, string Usage, string Description)> group in Commands.GroupBy(c => c.Group))
+        {
+            Ui.Section(group.Key);
+            foreach ((string _, string usage, string description) in group)
+            {
+                string extra = usage == "debug" ? Ui.Dim($" [currently {(_debug ? "on" : "off")}]") : string.Empty;
+                string[] lines = description.Split('\n');
+                Ui.Line($"  {Ui.Green(usage.PadRight(width))}  {lines[0]}{extra}");
+                foreach (string more in lines.Skip(1))
+                {
+                    Ui.Line($"  {new string(' ', width)}  {Ui.Dim(more)}");
+                }
+            }
+
+            Ui.Line();
+        }
     }
 
     static void ToggleDebug()
     {
         _debug = !_debug;
-        Console.WriteLine($"Debug mode: {_debug}");
+        Ui.Success($"Debug mode {(_debug ? "on" : "off")}");
     }
 
     static void ShowConfiguration()
     {
-        Console.WriteLine();
-        Console.WriteLine("Current Model Configuration:");
-        Console.WriteLine($"  Name:              {_configuration.ModelName}");
-        Console.WriteLine($"  Epochs:            {_configuration.Epochs}");
-        Console.WriteLine($"  Context Size:      {_configuration.ContextSize}");
-        Console.WriteLine($"  Embedding Dim:     {_configuration.EmbeddingDimension}");
-        Console.WriteLine($"  Number of Heads:   {_configuration.NumberOfHeads}");
-        Console.WriteLine($"  Number of Layers:  {_configuration.NumberOfLayers}");
-        Console.WriteLine($"  Feed-Forward Dim:  {_configuration.FeedForwardDimension}");
-        Console.WriteLine($"  Batch Size:        {_configuration.BatchSize}");
-        Console.WriteLine($"  Learning Rate:     {_configuration.LearningRate}");
-        Console.WriteLine($"  Dropout Rate:      {_configuration.DropoutRate}");
-        Console.WriteLine($"  Tokenizer:         {_configuration.TokenizerType}");
-        Console.WriteLine($"  Device Preference: {_configuration.DevicePreference}");
-        Console.WriteLine();
+        Ui.Line();
+        Ui.Block("Model configuration", new List<(string, string)>
+        {
+            ("Name", _configuration.ModelName),
+            ("Epochs", _configuration.Epochs.ToString()),
+            ("Context size", _configuration.ContextSize.ToString()),
+            ("Embedding dim", _configuration.EmbeddingDimension.ToString()),
+            ("Heads", _configuration.NumberOfHeads.ToString()),
+            ("Layers", _configuration.NumberOfLayers.ToString()),
+            ("Feed-forward dim", _configuration.FeedForwardDimension.ToString()),
+            ("Batch size", _configuration.BatchSize.ToString()),
+            ("Learning rate", _configuration.LearningRate.ToString()),
+            ("Dropout rate", _configuration.DropoutRate.ToString()),
+            ("Tokenizer", _configuration.TokenizerType.ToString()),
+            ("Device", DevicePreferenceLabel(_configuration.DevicePreference)),
+        });
     }
+
+    static string DevicePreferenceLabel(DeviceManager.DevicePreference preference) => preference switch
+    {
+        DeviceManager.DevicePreference.Cuda => "GPU (required)",
+        DeviceManager.DevicePreference.Cpu => "CPU",
+        _ => "Auto (GPU when available)",
+    };
+
+    static void Set(string label, object value) => Ui.Success($"{label} set to {value}");
+
+    static void Invalid(string key, string expected) => Ui.Error($"Invalid value for {key}.", $"Expected {expected}.");
 
     static void SetConfiguration(string input)
     {
         string[] parts = input.Split('=', 2);
         if (parts.Length != 2)
         {
-            Console.WriteLine("Usage: config <key>=<value>");
+            Ui.Error("Missing '='.", "Usage: config <key>=<value>, e.g. config epochs=5");
             return;
         }
 
@@ -178,122 +230,121 @@ namespace Test
         {
             case "name":
                 _configuration.ModelName = value;
-                Console.WriteLine($"Model name set to: {value}");
+                Set("Model name", value);
                 break;
             case "epochs":
-                if (int.TryParse(value, out int epochs))
-                {
-                    _configuration.Epochs = epochs;
-                    Console.WriteLine($"Epochs set to: {epochs}");
-                }
-                else Console.WriteLine("Invalid integer value for epochs.");
+                if (int.TryParse(value, out int epochs)) { _configuration.Epochs = epochs; Set("Epochs", epochs); }
+                else Invalid("epochs", "a whole number");
                 break;
             case "context":
-                if (int.TryParse(value, out int context))
-                {
-                    _configuration.ContextSize = context;
-                    Console.WriteLine($"Context size set to: {context}");
-                }
-                else Console.WriteLine("Invalid integer value for context.");
+                if (int.TryParse(value, out int context)) { _configuration.ContextSize = context; Set("Context size", context); }
+                else Invalid("context", "a whole number");
                 break;
             case "embedding":
-                if (int.TryParse(value, out int embedding))
-                {
-                    _configuration.EmbeddingDimension = embedding;
-                    Console.WriteLine($"Embedding dimension set to: {embedding}");
-                }
-                else Console.WriteLine("Invalid integer value for embedding.");
+                if (int.TryParse(value, out int embedding)) { _configuration.EmbeddingDimension = embedding; Set("Embedding dimension", embedding); }
+                else Invalid("embedding", "a whole number");
                 break;
             case "heads":
-                if (int.TryParse(value, out int heads))
-                {
-                    _configuration.NumberOfHeads = heads;
-                    Console.WriteLine($"Number of heads set to: {heads}");
-                }
-                else Console.WriteLine("Invalid integer value for heads.");
+                if (int.TryParse(value, out int heads)) { _configuration.NumberOfHeads = heads; Set("Number of heads", heads); }
+                else Invalid("heads", "a whole number");
                 break;
             case "layers":
-                if (int.TryParse(value, out int layers))
-                {
-                    _configuration.NumberOfLayers = layers;
-                    Console.WriteLine($"Number of layers set to: {layers}");
-                }
-                else Console.WriteLine("Invalid integer value for layers.");
+                if (int.TryParse(value, out int layers)) { _configuration.NumberOfLayers = layers; Set("Number of layers", layers); }
+                else Invalid("layers", "a whole number");
                 break;
             case "ff-dim":
-                if (int.TryParse(value, out int ffDim))
-                {
-                    _configuration.FeedForwardDimension = ffDim;
-                    Console.WriteLine($"Feed-forward dimension set to: {ffDim}");
-                }
-                else Console.WriteLine("Invalid integer value for ff-dim.");
+                if (int.TryParse(value, out int ffDim)) { _configuration.FeedForwardDimension = ffDim; Set("Feed-forward dimension", ffDim); }
+                else Invalid("ff-dim", "a whole number");
                 break;
             case "batch":
-                if (int.TryParse(value, out int batch))
-                {
-                    _configuration.BatchSize = batch;
-                    Console.WriteLine($"Batch size set to: {batch}");
-                }
-                else Console.WriteLine("Invalid integer value for batch.");
+                if (int.TryParse(value, out int batch)) { _configuration.BatchSize = batch; Set("Batch size", batch); }
+                else Invalid("batch", "a whole number");
                 break;
             case "learning-rate":
-                if (float.TryParse(value, out float lr))
-                {
-                    _configuration.LearningRate = lr;
-                    Console.WriteLine($"Learning rate set to: {lr}");
-                }
-                else Console.WriteLine("Invalid float value for learning-rate.");
+                if (float.TryParse(value, out float lr)) { _configuration.LearningRate = lr; Set("Learning rate", lr); }
+                else Invalid("learning-rate", "a number such as 0.001");
                 break;
             case "dropout":
-                if (float.TryParse(value, out float dropout))
-                {
-                    _configuration.DropoutRate = dropout;
-                    Console.WriteLine($"Dropout rate set to: {dropout}");
-                }
-                else Console.WriteLine("Invalid float value for dropout.");
+                if (float.TryParse(value, out float dropout)) { _configuration.DropoutRate = dropout; Set("Dropout rate", dropout); }
+                else Invalid("dropout", "a number between 0 and 1");
                 break;
             case "tokenizer":
-                if (Enum.TryParse<TokenizerType>(value, true, out var tokType))
-                {
-                    _configuration.TokenizerType = tokType;
-                    Console.WriteLine($"Tokenizer type set to: {tokType}");
-                }
-                else
-                {
-                    Console.WriteLine("Invalid tokenizer type. Options: Byte, Character, Word, Bpe");
-                }
+                if (Enum.TryParse<TokenizerType>(value, true, out var tokType)) { _configuration.TokenizerType = tokType; Set("Tokenizer", tokType); }
+                else Invalid("tokenizer", "one of Byte, Character, Word, Bpe");
                 break;
             case "device":
+                if (value.Equals("gpu", StringComparison.OrdinalIgnoreCase)) value = "Cuda";
                 if (Enum.TryParse<DeviceManager.DevicePreference>(value, true, out var devPref))
                 {
                     _configuration.DevicePreference = devPref;
-                    Console.WriteLine($"Device preference set to: {devPref}");
+                    Set("Device preference", DevicePreferenceLabel(devPref));
                 }
-                else
-                {
-                    Console.WriteLine("Invalid device preference. Options: Auto, Cuda, Cpu");
-                }
+                else Invalid("device", "one of Auto, GPU (or Cuda), Cpu");
                 break;
             default:
-                Console.WriteLine($"Unknown configuration key: {key}");
-                Console.WriteLine("Valid keys: name, epochs, context, embedding, heads, layers, ff-dim, batch, learning-rate, dropout, tokenizer, device");
+                Ui.Error(
+                    $"Unknown configuration key '{key}'.",
+                    "Valid keys: name, epochs, context, embedding, heads, layers, ff-dim, batch, learning-rate, dropout, tokenizer, device");
                 break;
         }
     }
 
     static void ShowStatus()
     {
-        Console.WriteLine();
-        Console.WriteLine("Model Status:");
-        Console.WriteLine($"  Model Loaded:      {(_model != null ? "Yes" : "No")}");
-        Console.WriteLine($"  Model Initialized: {(_model?.IsInitialized ?? false ? "Yes" : "No")}");
-        Console.WriteLine($"  Model Path:        {(_modelPath ?? "(none)")}");
+        Ui.Line();
+        List<(string, string)> rows = new List<(string, string)>
+        {
+            ("Model loaded", _model != null ? Ui.Green("yes") : Ui.Dim("no")),
+            ("Initialized", _model?.IsInitialized ?? false ? Ui.Green("yes") : Ui.Dim("no")),
+            ("Model path", _modelPath ?? Ui.Dim("(none)")),
+        };
         if (_model != null)
         {
-            Console.WriteLine($"  Model Name:        {_model.Configuration.ModelName}");
-            Console.WriteLine($"  Vocabulary Size:   {_model.Configuration.VocabularySize}");
+            rows.Add(("Model name", _model.Configuration.ModelName));
+            rows.Add(("Vocabulary size", _model.Configuration.VocabularySize.ToString("N0")));
         }
-        Console.WriteLine();
+
+        (string deviceName, string? reason) = PrimaCli.SplitDeviceDescription();
+        rows.Add(("Device", deviceName + (reason != null ? Ui.Dim($"  ({reason})") : string.Empty)));
+        Ui.Block("Status", rows);
+    }
+
+    static void RequireModel()
+    {
+        if (_model == null || !_model.IsInitialized)
+        {
+            throw new InvalidOperationException("No model loaded. Use 'load' or 'train' first.");
+        }
+    }
+
+    /// <summary>Float to double without binary noise (0.001f shows as 0.001, not 0.0010000000474974513).</summary>
+    static double Tidy(float value) => double.Parse(value.ToString("R", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture);
+
+    static void Cancelled() => Ui.Line(Ui.Dim("Cancelled."));
+
+    static TrainingProgress RunTraining(LanguageModel model, string dataDirectory, StructuredTrainingOptions? structuredOptions)
+    {
+        TrainingProgress progress = new TrainingProgress(model.Configuration.BatchSize, model.Configuration.ContextSize, model.Configuration.Epochs, null, null);
+        try
+        {
+            if (structuredOptions != null)
+            {
+                model.Train(new StructuredDataLoader(dataDirectory), structuredOptions, progress.Handle);
+            }
+            else
+            {
+                progress.ExpectedBatches = PrimaCli.CountTextBatches(dataDirectory, model.Tokenizer, model.Configuration);
+                model.Train(new TextDataLoader(dataDirectory), progress.Handle);
+            }
+        }
+        finally
+        {
+            progress.Finish();
+        }
+
+        Ui.Line();
+        Ui.Success($"Done in {Ui.Duration(progress.Elapsed)}");
+        return progress;
     }
 
     static async Task TrainModel(CancellationToken token)
@@ -301,13 +352,13 @@ namespace Test
         string? dataDirectory = Inputty.GetString("Training data directory:", null, true);
         if (string.IsNullOrWhiteSpace(dataDirectory))
         {
-            Console.WriteLine("Operation cancelled.");
+            Cancelled();
             return;
         }
 
         if (!Directory.Exists(dataDirectory))
         {
-            Console.WriteLine($"Directory not found: {dataDirectory}");
+            Ui.Error($"Directory not found: {dataDirectory}", "Use 'gendata' to create sample training data.");
             return;
         }
 
@@ -331,7 +382,7 @@ namespace Test
         string? outputDir = Path.GetDirectoryName(outputPath);
         if (!string.IsNullOrEmpty(outputDir) && !Directory.Exists(outputDir))
         {
-            Console.WriteLine($"Creating directory: {outputDir}");
+            Ui.Step($"Creating directory {outputDir}");
             Directory.CreateDirectory(outputDir);
         }
 
@@ -339,7 +390,7 @@ namespace Test
         int epochs = Inputty.GetInteger("Number of epochs:", _configuration.Epochs, true, true);
         _configuration.Epochs = epochs;
 
-        float learningRate = (float)Inputty.GetDouble("Learning rate:", _configuration.LearningRate, true, true);
+        float learningRate = (float)Inputty.GetDouble("Learning rate:", Tidy(_configuration.LearningRate), true, true);
         _configuration.LearningRate = learningRate;
 
         // Dispose existing model if any
@@ -347,34 +398,29 @@ namespace Test
         _model = null;
         _modelPath = null;
 
-        Console.WriteLine();
-        Console.WriteLine($"Starting training with {epochs} epochs at learning rate {learningRate}...");
-        Console.WriteLine();
+        Ui.Line();
+        Ui.Section($"Training {_configuration.ModelName}");
+        Ui.KeyValues(new List<(string, string)>
+        {
+            ("Shape", PrimaCli.ModelShape(_configuration)),
+            ("Training", $"{epochs} epoch{(epochs == 1 ? string.Empty : "s")} {Ui.Dot} learning rate {learningRate:G} {Ui.Dot} batch {_configuration.BatchSize}"),
+        });
 
         _model = new LanguageModel(_configuration);
-        if (useJsonl)
-        {
-            StructuredDataLoader dataLoader = new StructuredDataLoader(dataDirectory);
-            _model.Train(dataLoader, structuredOptions!, message => Console.WriteLine(message));
-        }
-        else
-        {
-            TextDataLoader dataLoader = new TextDataLoader(dataDirectory);
-            _model.Train(dataLoader, message => Console.WriteLine(message));
-        }
+        TrainingProgress progress = RunTraining(_model, dataDirectory, structuredOptions);
 
-        Console.WriteLine();
-        Console.WriteLine("Saving model...");
         _model.Save(outputPath);
-        Console.WriteLine($"Model saved to: {outputPath}");
-
         string metadataPath = Path.ChangeExtension(outputPath, ".json");
         ModelSerializer.SaveMetadata(_model, metadataPath);
-        Console.WriteLine($"Metadata saved to: {metadataPath}");
-
         _modelPath = outputPath;
-        Console.WriteLine();
-        Console.WriteLine("Training complete.");
+
+        Ui.KeyValues(new List<(string, string)>
+        {
+            ("Loss", PrimaCli.LossSummary(progress.EpochLosses)),
+            ("Model", PrimaCli.FileWithSize(outputPath)),
+            ("Metadata", metadataPath),
+        });
+        Ui.Line();
 
         await Task.CompletedTask;
     }
@@ -383,20 +429,20 @@ namespace Test
     {
         if (_model == null)
         {
-            Console.WriteLine("No model loaded. Use 'load' or 'train' first.");
+            Ui.Error("No model loaded.", "Use 'load' or 'train' first.");
             return;
         }
 
         string? dataDirectory = Inputty.GetString("Fine-tuning data directory:", null, true);
         if (string.IsNullOrWhiteSpace(dataDirectory))
         {
-            Console.WriteLine("Operation cancelled.");
+            Cancelled();
             return;
         }
 
         if (!Directory.Exists(dataDirectory))
         {
-            Console.WriteLine($"Directory not found: {dataDirectory}");
+            Ui.Error($"Directory not found: {dataDirectory}", "Use 'genfinetune' to create sample fine-tuning data.");
             return;
         }
 
@@ -412,29 +458,23 @@ namespace Test
         int epochs = Inputty.GetInteger("Number of epochs:", defaultEpochs, true, true);
 
         float defaultLearningRate = _model.Configuration.LearningRate * 0.1f; // Default to 10x lower learning rate
-        float learningRate = (float)Inputty.GetDouble("Learning rate:", defaultLearningRate, true, true);
+        float learningRate = (float)Inputty.GetDouble("Learning rate:", Tidy(defaultLearningRate), true, true);
 
         // Update configuration for fine-tuning
         _model.Configuration.Epochs = epochs;
         _model.Configuration.LearningRate = learningRate;
 
-        Console.WriteLine();
-        Console.WriteLine($"Starting fine-tuning with {epochs} epochs at learning rate {learningRate}...");
-        Console.WriteLine();
-
-        if (useJsonl)
+        Ui.Line();
+        Ui.Section($"Fine-tuning {_model.Configuration.ModelName}");
+        Ui.KeyValues(new List<(string, string)>
         {
-            StructuredDataLoader dataLoader = new StructuredDataLoader(dataDirectory);
-            _model.Train(dataLoader, structuredOptions!, message => Console.WriteLine(message));
-        }
-        else
-        {
-            TextDataLoader dataLoader = new TextDataLoader(dataDirectory);
-            _model.Train(dataLoader, message => Console.WriteLine(message));
-        }
+            ("Training", $"{epochs} epoch{(epochs == 1 ? string.Empty : "s")} {Ui.Dot} learning rate {learningRate:G}"),
+        });
 
-        Console.WriteLine();
-        Console.WriteLine("Fine-tuning complete. Use 'save' to save the model.");
+        TrainingProgress progress = RunTraining(_model, dataDirectory, structuredOptions);
+        Ui.KeyValues(new List<(string, string)> { ("Loss", PrimaCli.LossSummary(progress.EpochLosses)) });
+        Ui.Line(Ui.Dim("Use 'save' to write the fine-tuned model to disk."));
+        Ui.Line();
 
         await Task.CompletedTask;
     }
@@ -444,20 +484,20 @@ namespace Test
         string? modelPath = Inputty.GetString("Model file path (.bin):", null, true);
         if (string.IsNullOrWhiteSpace(modelPath))
         {
-            Console.WriteLine("Operation cancelled.");
+            Cancelled();
             return;
         }
 
         if (!File.Exists(modelPath))
         {
-            Console.WriteLine($"Model file not found: {modelPath}");
+            Ui.Error($"Model file not found: {modelPath}", "Use 'train' to create one, or check the path.");
             return;
         }
 
         string metadataPath = Path.ChangeExtension(modelPath, ".json");
         if (!File.Exists(metadataPath))
         {
-            Console.WriteLine($"Metadata file not found: {metadataPath}");
+            Ui.Error($"Model metadata not found: {metadataPath}", "Prima saves <name>.json next to <name>.bin; both are needed.");
             return;
         }
 
@@ -465,29 +505,28 @@ namespace Test
         _model?.Dispose();
         _model = null;
 
-        Console.WriteLine("Loading model metadata...");
         ModelMetadata metadata = ModelSerializer.LoadMetadata(metadataPath);
-
-        Console.WriteLine($"  Model Name: {metadata.Configuration.ModelName}");
-        Console.WriteLine($"  Architecture: {metadata.Architecture}");
-        Console.WriteLine($"  Layers: {metadata.Configuration.NumberOfLayers}");
-        Console.WriteLine($"  Heads: {metadata.Configuration.NumberOfHeads}");
 
         _model = ModelSerializer.CreateModelFromMetadata(metadata);
         _configuration = metadata.Configuration;
-
-        Console.WriteLine("Loading model weights...");
         _model.Load(modelPath);
-
         _modelPath = modelPath;
-        Console.WriteLine("Model loaded successfully.");
+
+        Ui.Success("Model loaded");
+        Ui.KeyValues(new List<(string, string)>
+        {
+            ("Name", $"{metadata.Configuration.ModelName} {Ui.Dim("(" + metadata.Architecture + ")")}"),
+            ("Shape", PrimaCli.ModelShape(metadata.Configuration)),
+            ("File", PrimaCli.FileWithSize(modelPath)),
+        });
+        Ui.Line();
     }
 
     static void SaveModel()
     {
         if (_model == null)
         {
-            Console.WriteLine("No model to save. Train or load a model first.");
+            Ui.Error("No model to save.", "Use 'train' or 'load' first.");
             return;
         }
 
@@ -498,29 +537,28 @@ namespace Test
             savePath = defaultPath;
         }
 
-        Console.WriteLine("Saving model...");
         _model.Save(savePath);
-        Console.WriteLine($"Model saved to: {savePath}");
-
         string metadataPath = Path.ChangeExtension(savePath, ".json");
         ModelSerializer.SaveMetadata(_model, metadataPath);
-        Console.WriteLine($"Metadata saved to: {metadataPath}");
-
         _modelPath = savePath;
+
+        Ui.Success("Model saved");
+        Ui.KeyValues(new List<(string, string)>
+        {
+            ("Model", PrimaCli.FileWithSize(savePath)),
+            ("Metadata", metadataPath),
+        });
+        Ui.Line();
     }
 
     static async Task SendPrompt(CancellationToken token)
     {
-        if (_model == null || !_model.IsInitialized)
-        {
-            Console.WriteLine("No model loaded or model not initialized. Use 'load' or 'train' first.");
-            return;
-        }
+        RequireModel();
 
         string? prompt = Inputty.GetString("Enter prompt:", null, true);
         if (string.IsNullOrWhiteSpace(prompt))
         {
-            Console.WriteLine("Operation cancelled.");
+            Cancelled();
             return;
         }
 
@@ -529,17 +567,13 @@ namespace Test
 
     static async Task SendPromptDirect(string prompt, CancellationToken token)
     {
-        if (_model == null || !_model.IsInitialized)
-        {
-            Console.WriteLine("No model loaded or model not initialized. Use 'load' or 'train' first.");
-            return;
-        }
+        RequireModel();
 
         Console.WriteLine();
-        Console.Write(prompt);
+        Console.Write(Ui.Dim(prompt));
 
         // Use streaming generation
-        _model.GenerateWithCallback(prompt, s => Console.Write(s), maxLength: 1024, temperature: 0.8f);
+        _model!.GenerateWithCallback(prompt, s => Console.Write(s), maxLength: 1024, temperature: 0.8f);
 
         Console.WriteLine();
         Console.WriteLine();
@@ -549,16 +583,12 @@ namespace Test
 
     static async Task GenerateText(CancellationToken token)
     {
-        if (_model == null || !_model.IsInitialized)
-        {
-            Console.WriteLine("No model loaded or model not initialized. Use 'load' or 'train' first.");
-            return;
-        }
+        RequireModel();
 
         string? prompt = Inputty.GetString("Enter prompt:", null, true);
         if (string.IsNullOrWhiteSpace(prompt))
         {
-            Console.WriteLine("Operation cancelled.");
+            Cancelled();
             return;
         }
 
@@ -570,19 +600,17 @@ namespace Test
 
         if (streaming)
         {
-            Console.Write(prompt);
-            _model.GenerateWithCallback(prompt, s => Console.Write(s), maxLength, temperature);
+            Console.Write(Ui.Dim(prompt));
+            _model!.GenerateWithCallback(prompt, s => Console.Write(s), maxLength, temperature);
             Console.WriteLine();
         }
         else
         {
-            Console.WriteLine($"Generating up to {maxLength} tokens at temperature {temperature}...");
-            string result = _model.Generate(prompt, maxLength, temperature);
-            Console.WriteLine();
-            Console.WriteLine("Response:");
-            Console.WriteLine("=========");
-            Console.WriteLine(result);
-            Console.WriteLine("=========");
+            Ui.Live($"{Ui.Dim(Ui.Arrow)} Generating up to {maxLength} tokens at temperature {temperature}");
+            string result = _model!.Generate(prompt, maxLength, temperature);
+            Ui.ClearLive();
+            Ui.Section("Response");
+            Ui.Line(result.StartsWith(prompt, StringComparison.Ordinal) ? Ui.Dim(prompt) + result.Substring(prompt.Length) : result);
         }
 
         Console.WriteLine();
@@ -594,7 +622,7 @@ namespace Test
     {
         if (_model == null)
         {
-            Console.WriteLine("No model loaded.");
+            Ui.Line(Ui.Dim("No model loaded; nothing to reset."));
             return;
         }
 
@@ -602,89 +630,65 @@ namespace Test
         _model = null;
         _modelPath = null;
         _configuration = new ModelConfiguration();
-        Console.WriteLine("Model reset. Configuration returned to defaults.");
+        Ui.Success("Model unloaded; configuration restored to defaults");
     }
 
     static void Cleanup()
     {
-        Console.WriteLine();
-        Console.WriteLine("Cleaning up...");
         _model?.Dispose();
-        Console.WriteLine("Goodbye!");
+        Ui.Line(Ui.Dim("Goodbye!"));
+    }
+
+    static void WriteSampleFiles(string prompt, (string filename, string content)[] files, string nextCommand)
+    {
+        string? directory = Inputty.GetString(prompt, null, true);
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            Cancelled();
+            return;
+        }
+
+        if (!Directory.Exists(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        foreach (var (filename, content) in files)
+        {
+            string filePath = Path.Combine(directory, filename);
+            File.WriteAllText(filePath, content);
+            Ui.Line($"  {Ui.Green(Ui.Check)} {filePath} {Ui.Dim($"({content.Length:N0} characters)")}");
+        }
+
+        Ui.Line();
+        Ui.Line($"Next: run {Ui.Green(nextCommand)} and enter {Ui.Bold(directory)} as the data directory.");
+        Ui.Line();
     }
 
     static void GenerateTrainingData()
     {
-        string? directory = Inputty.GetString("Output directory for training data:", null, true);
-        if (string.IsNullOrWhiteSpace(directory))
-        {
-            Console.WriteLine("Operation cancelled.");
-            return;
-        }
-
-        if (!Directory.Exists(directory))
-        {
-            Console.WriteLine($"Creating directory: {directory}");
-            Directory.CreateDirectory(directory);
-        }
-
-        Console.WriteLine("Generating sample training data...");
-
-        // Generate multiple text files with varied content for training
-        (string filename, string content)[] trainingFiles = new[]
-        {
-            ("stories.txt", GenerateStoryContent()),
-            ("facts.txt", GenerateFactsContent()),
-            ("dialogues.txt", GenerateDialogueContent()),
-            ("descriptions.txt", GenerateDescriptionContent())
-        };
-
-        foreach (var (filename, content) in trainingFiles)
-        {
-            string filePath = Path.Combine(directory, filename);
-            File.WriteAllText(filePath, content);
-            Console.WriteLine($"  Created: {filePath} ({content.Length:N0} characters)");
-        }
-
-        Console.WriteLine();
-        Console.WriteLine($"Training data generated in: {directory}");
-        Console.WriteLine("Use 'train' command and specify this directory to train a model.");
+        WriteSampleFiles(
+            "Output directory for training data:",
+            new[]
+            {
+                ("stories.txt", GenerateStoryContent()),
+                ("facts.txt", GenerateFactsContent()),
+                ("dialogues.txt", GenerateDialogueContent()),
+                ("descriptions.txt", GenerateDescriptionContent())
+            },
+            "train");
     }
 
     static void GenerateFineTuningData()
     {
-        string? directory = Inputty.GetString("Output directory for fine-tuning data:", null, true);
-        if (string.IsNullOrWhiteSpace(directory))
-        {
-            Console.WriteLine("Operation cancelled.");
-            return;
-        }
-
-        if (!Directory.Exists(directory))
-        {
-            Console.WriteLine($"Creating directory: {directory}");
-            Directory.CreateDirectory(directory);
-        }
-
-        Console.WriteLine("Generating sample fine-tuning data...");
-
-        // Generate fine-tuning data (typically more focused/specialized content)
-        (string filename, string content)[] fineTuneFiles = new[]
-        {
-            ("technical.txt", GenerateTechnicalContent()),
-            ("qa_pairs.txt", GenerateQAContent())
-        };
-
-        foreach (var (filename, content) in fineTuneFiles)
-        {
-            string filePath = Path.Combine(directory, filename);
-            File.WriteAllText(filePath, content);
-            Console.WriteLine($"  Created: {filePath} ({content.Length:N0} characters)");
-        }
-
-        Console.WriteLine();
-        Console.WriteLine($"Fine-tuning data generated in: {directory}");
-        Console.WriteLine("Use 'finetune' command and specify this directory to fine-tune a model.");
+        WriteSampleFiles(
+            "Output directory for fine-tuning data:",
+            new[]
+            {
+                ("technical.txt", GenerateTechnicalContent()),
+                ("qa_pairs.txt", GenerateQAContent())
+            },
+            "finetune");
     }
 
     static string GenerateStoryContent()
@@ -951,95 +955,98 @@ Answer: Fine-tuning is the process of taking a pre-trained model and training it
         string? text = Inputty.GetString("Enter text to tokenize:", null, true);
         if (string.IsNullOrWhiteSpace(text))
         {
-            Console.WriteLine("Operation cancelled.");
+            Cancelled();
             return;
         }
 
         ITokenizer tokenizer = _model?.Tokenizer ?? TokenizerFactory.Create(_configuration);
-
-        Console.WriteLine();
-        Console.WriteLine($"Tokenizer: {tokenizer.Type}");
-        Console.WriteLine($"Vocabulary size: {tokenizer.VocabularySize}");
-        Console.WriteLine();
-
         long[] tokens = tokenizer.Encode(text);
-        Console.WriteLine($"Input: \"{text}\"");
-        Console.WriteLine($"Token count: {tokens.Length}");
-        Console.WriteLine();
+        string reconstructed = tokenizer.Decode(tokens);
 
-        Console.WriteLine("Tokens:");
+        Ui.Line();
+        Ui.KeyValues(new List<(string, string)>
+        {
+            ("Tokenizer", $"{tokenizer.Type} {Ui.Dot} {tokenizer.VocabularySize:N0} tokens"),
+            ("Input", $"\"{text}\""),
+            ("Token count", tokens.Length.ToString("N0")),
+        });
+        Ui.Line();
+
+        Ui.Section("Tokens");
+        int indexWidth = (tokens.Length - 1).ToString().Length;
+        int idWidth = tokens.Length == 0 ? 1 : tokens.Max(t => t.ToString().Length);
         for (int i = 0; i < tokens.Length; i++)
         {
-            string decoded = tokenizer.DecodeToken(tokens[i]);
-            Console.WriteLine($"  [{i}] ID={tokens[i],-5} -> \"{decoded}\"");
+            string decoded = tokenizer.DecodeToken(tokens[i]).Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t");
+            Ui.Line($"  {Ui.Dim("[" + i.ToString().PadLeft(indexWidth) + "]")} {tokens[i].ToString().PadLeft(idWidth)} {Ui.Dim(Ui.Arrow)} \"{decoded}\"");
         }
-        Console.WriteLine();
 
-        string reconstructed = tokenizer.Decode(tokens);
-        Console.WriteLine($"Reconstructed: \"{reconstructed}\"");
-        Console.WriteLine($"Match: {text == reconstructed}");
-        Console.WriteLine();
+        Ui.Line();
+        bool match = text == reconstructed;
+        Ui.KeyValues(new List<(string, string)>
+        {
+            ("Reconstructed", $"\"{reconstructed}\""),
+            ("Round trip", match ? Ui.Green(Ui.Check + " exact match") : Ui.Yellow("differs from input")),
+        });
+        Ui.Line();
     }
 
     static void ShowVocabulary()
     {
         ITokenizer tokenizer = _model?.Tokenizer ?? TokenizerFactory.Create(_configuration);
 
-        Console.WriteLine();
-        Console.WriteLine($"Tokenizer: {tokenizer.Type}");
-        Console.WriteLine($"Vocabulary size: {tokenizer.VocabularySize}");
-        Console.WriteLine();
-
-        Console.WriteLine("Special tokens:");
-        Console.WriteLine($"  PAD: {tokenizer.PadToken}");
-        Console.WriteLine($"  BOS: {tokenizer.BosToken}");
-        Console.WriteLine($"  EOS: {tokenizer.EosToken}");
-        Console.WriteLine();
+        Ui.Line();
+        Ui.Block("Tokenizer", new List<(string, string)>
+        {
+            ("Type", tokenizer.Type.ToString()),
+            ("Vocabulary size", tokenizer.VocabularySize.ToString("N0")),
+            ("Special tokens", $"PAD {tokenizer.PadToken} {Ui.Dot} BOS {tokenizer.BosToken} {Ui.Dot} EOS {tokenizer.EosToken}"),
+        });
 
         if (tokenizer is CharacterTokenizer charTok)
         {
             string vocab = charTok.GetVocabulary();
-            Console.WriteLine($"Character vocabulary ({vocab.Length} chars):");
-            Console.WriteLine($"  {vocab}");
+            Ui.Section($"Character vocabulary ({vocab.Length} chars)");
+            Ui.Line($"  {vocab}");
         }
         else if (tokenizer is WordTokenizer wordTok)
         {
             var vocab = wordTok.GetVocabularyList();
-            Console.WriteLine($"Word vocabulary (first 50 of {vocab.Count}):");
+            Ui.Section($"Word vocabulary (first {Math.Min(50, vocab.Count)} of {vocab.Count:N0})");
             for (int i = 0; i < Math.Min(50, vocab.Count); i++)
             {
-                Console.WriteLine($"  [{i + 4}] {vocab[i]}");
+                Ui.Line($"  {Ui.Dim($"[{i + 4}]")} {vocab[i]}");
             }
         }
         else if (tokenizer is BpeTokenizer bpeTok)
         {
             var vocab = bpeTok.GetVocabularyList();
-            Console.WriteLine($"BPE vocabulary (first 50 of {vocab.Count}):");
+            Ui.Section($"BPE vocabulary (first {Math.Min(50, vocab.Count)} of {vocab.Count:N0})");
             for (int i = 0; i < Math.Min(50, vocab.Count); i++)
             {
-                Console.WriteLine($"  [{i}] {vocab[i]}");
+                Ui.Line($"  {Ui.Dim($"[{i}]")} {vocab[i]}");
             }
         }
         else
         {
-            Console.WriteLine("Byte tokenizer: 256 byte values + 3 special tokens");
+            Ui.Line(Ui.Dim("  Byte tokenizer: 256 byte values + 3 special tokens"));
         }
 
-        Console.WriteLine();
+        Ui.Line();
     }
 
     static void SelectDevice()
     {
-        Console.WriteLine();
-        Console.WriteLine("Select device:");
-        Console.WriteLine("  1. Auto (GPU if available, fallback to CPU)");
-        Console.WriteLine("  2. CUDA (GPU required)");
-        Console.WriteLine("  3. CPU");
-        Console.WriteLine();
-        Console.Write("Choice [1]: ");
+        Ui.Line();
+        Ui.Section("Select device");
+        Ui.Line($"  {Ui.Green("1")}  Auto {Ui.Dim("(use a GPU when available, otherwise the CPU)")}");
+        Ui.Line($"  {Ui.Green("2")}  GPU {Ui.Dim("(fail if no supported GPU is found)")}");
+        Ui.Line($"  {Ui.Green("3")}  CPU");
+        Ui.Line();
+        Console.Write($"Choice {Ui.Dim("[1]")}: ");
 
         string? choice = Console.ReadLine();
-        var pref = choice switch
+        var pref = choice?.Trim() switch
         {
             "2" => DeviceManager.DevicePreference.Cuda,
             "3" => DeviceManager.DevicePreference.Cpu,
@@ -1053,25 +1060,25 @@ Answer: Fine-tuning is the process of taking a pre-trained model and training it
         try
         {
             DeviceManager.Initialize(pref);
-            Console.WriteLine();
-            Console.WriteLine($"Device set to: {DeviceManager.DeviceDescription}");
+            Ui.Success($"Device set to {PrimaCli.SplitDeviceDescription().Name}");
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error initializing device: {ex.Message}");
-            Console.WriteLine("Falling back to CPU...");
+            Ui.Warning($"Could not initialize the GPU: {ex.Message}", "Falling back to the CPU.");
             DeviceManager.Reset();
             DeviceManager.Initialize(DeviceManager.DevicePreference.Cpu);
-            Console.WriteLine($"Device set to: {DeviceManager.DeviceDescription}");
+            Ui.Success($"Device set to {DeviceManager.DeviceDescription}");
         }
-        Console.WriteLine();
+        Ui.Line();
     }
 
     static void ShowDeviceInfo()
     {
-        Console.WriteLine();
-        DeviceManager.PrintDeviceInfo();
-        Console.WriteLine();
+        Ui.Line();
+        using (GpuMonitor monitor = new GpuMonitor())
+        {
+            PrimaCli.PrintHardware(monitor, detailed: true);
+        }
     }
 
     static StructuredTrainingOptions GetStructuredTrainingOptions()

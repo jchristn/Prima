@@ -9,6 +9,14 @@ public partial class InputDialog : Window
     public InputDialog()
     {
         InitializeComponent();
+
+        // Put the caret in the text box so the user can type straight away.
+        Opened += (_, _) =>
+        {
+            var box = this.FindControl<TextBox>("InputBox");
+            box?.Focus();
+            box?.SelectAll();
+        };
     }
 }
 

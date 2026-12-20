@@ -9,14 +9,6 @@
         <local:ViewLocator/>
     </Application.DataTemplates>
 
-    <Application.Styles>
-        <FluentTheme />
-        <materialIcons:MaterialIconStyles />
-        <StyleInclude Source="avares://Prima.Desktop/Styles/BaseStyles.axaml" />
-        <StyleInclude Source="avares://Prima.Desktop/Styles/Animations.axaml" />
-        <StyleInclude Source="avares://Prima.Desktop/Styles/Accessibility.axaml" />
-    </Application.Styles>
-
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -24,4 +16,12 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>
+
+    <Application.Styles>
+        <FluentTheme />
+        <materialIcons:MaterialIconStyles />
+        <StyleInclude Source="avares://Prima.Desktop/Styles/BaseStyles.axaml" />
+        <StyleInclude Source="avares://Prima.Desktop/Styles/Animations.axaml" />
+        <StyleInclude Source="avares://Prima.Desktop/Styles/Accessibility.axaml" />
+    </Application.Styles>
 </Application>

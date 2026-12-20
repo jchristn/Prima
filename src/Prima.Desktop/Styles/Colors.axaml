@@ -1,31 +1,75 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="using:System">
 
-    <!-- Primary Brand Colors (Shared) -->
-    <Color x:Key="PrimaryColor">#0078D4</Color>
-    <Color x:Key="PrimaryColorLight">#3399E0</Color>
-    <Color x:Key="PrimaryColorDark">#005A9E</Color>
+    <!--
+    ============================================================================
+    Prima design tokens
+    ============================================================================
+    Spacing scale : 4 / 8 / 12 / 16 / 24 / 32 (use Grid Row/ColumnSpacing and
+                    StackPanel Spacing with these values only)
+    Radii         : 6 controls, 10 cards, 14 hero/empty-state tiles, 999 pills
+    Type scale    : 26 page title / 18 hero sub / 16 card title / 14 body /
+                    13 field label / 12 helper & caption / 11 overline
+    Colors        : every surface/text color below exists for Light and Dark.
+    ============================================================================
+    -->
 
-    <!-- Status Colors (Shared) -->
+    <!-- Corner radii -->
+    <CornerRadius x:Key="RadiusControl">6</CornerRadius>
+    <CornerRadius x:Key="RadiusCard">10</CornerRadius>
+    <CornerRadius x:Key="RadiusTile">14</CornerRadius>
+    <CornerRadius x:Key="RadiusPill">999</CornerRadius>
+
+    <!-- Fluent overrides: softer control corners everywhere -->
+    <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+    <CornerRadius x:Key="OverlayCornerRadius">10</CornerRadius>
+
+    <!-- Spacing tokens (for places where a resource is clearer than a literal) -->
+    <sys:Double x:Key="SpaceXs">4</sys:Double>
+    <sys:Double x:Key="SpaceSm">8</sys:Double>
+    <sys:Double x:Key="SpaceMd">12</sys:Double>
+    <sys:Double x:Key="SpaceLg">16</sys:Double>
+    <sys:Double x:Key="SpaceXl">24</sys:Double>
+    <sys:Double x:Key="SpaceXxl">32</sys:Double>
+    <Thickness x:Key="PagePadding">32,24,32,32</Thickness>
+    <Thickness x:Key="CardPadding">20</Thickness>
+
+    <!-- Brand / accent (shared). Fluent controls pick these up through SystemAccentColor. -->
+    <Color x:Key="PrimaryColor">#0F6CBD</Color>
+    <Color x:Key="PrimaryColorLight">#2B88D8</Color>
+    <Color x:Key="PrimaryColorDark">#0C5BA0</Color>
+
+    <Color x:Key="SystemAccentColor">#0F6CBD</Color>
+    <Color x:Key="SystemAccentColorDark1">#0C5BA0</Color>
+    <Color x:Key="SystemAccentColorDark2">#0A4A83</Color>
+    <Color x:Key="SystemAccentColorDark3">#073866</Color>
+    <Color x:Key="SystemAccentColorLight1">#2B88D8</Color>
+    <Color x:Key="SystemAccentColorLight2">#62ABF5</Color>
+    <Color x:Key="SystemAccentColorLight3">#96C6FA</Color>
+
+    <!-- Status colors (shared, used for fills/indicators) -->
     <Color x:Key="SuccessColor">#107C10</Color>
-    <Color x:Key="WarningColor">#FF8C00</Color>
-    <Color x:Key="ErrorColor">#D13438</Color>
-    <Color x:Key="InfoColor">#0078D4</Color>
+    <Color x:Key="WarningColor">#D97706</Color>
+    <Color x:Key="ErrorColor">#C42B1C</Color>
+    <Color x:Key="InfoColor">#0F6CBD</Color>
 
-    <!-- Temperature Colors for GPU Monitor (Shared) -->
+    <!-- Temperature colors for GPU monitor (shared) -->
     <Color x:Key="TempNormalColor">#107C10</Color>
-    <Color x:Key="TempWarningColor">#FF8C00</Color>
-    <Color x:Key="TempCriticalColor">#D13438</Color>
+    <Color x:Key="TempWarningColor">#D97706</Color>
+    <Color x:Key="TempCriticalColor">#C42B1C</Color>
     <Color x:Key="TempShutdownColor">#8B0000</Color>
 
-    <!-- Shared Brushes -->
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource PrimaryColor}" />
     <SolidColorBrush x:Key="PrimaryLightBrush" Color="{StaticResource PrimaryColorLight}" />
     <SolidColorBrush x:Key="PrimaryDarkBrush" Color="{StaticResource PrimaryColorDark}" />
+    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource PrimaryColor}" />
+    <SolidColorBrush x:Key="OnAccentBrush" Color="White" />
 
     <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
     <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}" />
     <SolidColorBrush x:Key="ErrorBrush" Color="{StaticResource ErrorColor}" />
+    <SolidColorBrush x:Key="ErrorHoverBrush" Color="#A42216" />
     <SolidColorBrush x:Key="InfoBrush" Color="{StaticResource InfoColor}" />
 
     <SolidColorBrush x:Key="TempNormalBrush" Color="{StaticResource TempNormalColor}" />
@@ -33,70 +77,136 @@
     <SolidColorBrush x:Key="TempCriticalBrush" Color="{StaticResource TempCriticalColor}" />
     <SolidColorBrush x:Key="TempShutdownBrush" Color="{StaticResource TempShutdownColor}" />
 
-    <!-- Theme-Aware Resources -->
     <ResourceDictionary.ThemeDictionaries>
-        <!-- Light Theme -->
+        <!-- ===================== Light ===================== -->
         <ResourceDictionary x:Key="Light">
-            <!-- Background Colors -->
-            <Color x:Key="BackgroundPrimary">#FFFFFF</Color>
-            <Color x:Key="BackgroundSecondary">#F3F2F1</Color>
-            <Color x:Key="BackgroundTertiary">#EDEBE9</Color>
+            <Color x:Key="BackgroundPrimary">#F6F7F9</Color>
+            <Color x:Key="BackgroundSecondary">#EEF0F3</Color>
+            <Color x:Key="BackgroundTertiary">#E4E7EB</Color>
 
-            <!-- Surface Colors for Cards -->
             <Color x:Key="CardBackground">#FFFFFF</Color>
-            <Color x:Key="CardBorder">#E1DFDD</Color>
+            <Color x:Key="CardBorder">#E3E6EA</Color>
 
-            <!-- Navigation Rail -->
-            <Color x:Key="NavRailBackground">#F3F2F1</Color>
-            <Color x:Key="NavRailHover">#E1DFDD</Color>
-            <Color x:Key="NavRailSelected">#0078D4</Color>
+            <Color x:Key="NavRailBackground">#FFFFFF</Color>
+            <Color x:Key="NavRailHover">#F0F2F5</Color>
+            <Color x:Key="NavRailSelected">#0F6CBD</Color>
 
-            <!-- Text Colors -->
-            <Color x:Key="TextPrimary">#1B1A19</Color>
-            <Color x:Key="TextSecondary">#605E5C</Color>
-            <Color x:Key="TextDisabled">#A19F9D</Color>
+            <Color x:Key="TextPrimary">#1A1C1F</Color>
+            <Color x:Key="TextSecondary">#5B616B</Color>
+            <Color x:Key="TextTertiary">#7D838C</Color>
+            <Color x:Key="TextDisabled">#A3A8AF</Color>
 
-            <!-- Brushes -->
+            <SolidColorBrush x:Key="PageBackgroundBrush" Color="{StaticResource BackgroundPrimary}" />
+            <SolidColorBrush x:Key="WindowBackgroundBrush" Color="{StaticResource BackgroundPrimary}" />
             <SolidColorBrush x:Key="CardBackgroundBrush" Color="{StaticResource CardBackground}" />
             <SolidColorBrush x:Key="CardBorderBrush" Color="{StaticResource CardBorder}" />
+            <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource CardBorder}" />
+            <SolidColorBrush x:Key="DividerBrush" Color="#ECEEF1" />
+            <SolidColorBrush x:Key="SurfaceSubtleBrush" Color="#F6F7F9" />
+            <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#F0F2F5" />
             <SolidColorBrush x:Key="NavRailBackgroundBrush" Color="{StaticResource NavRailBackground}" />
             <SolidColorBrush x:Key="NavRailHoverBrush" Color="{StaticResource NavRailHover}" />
-            <SolidColorBrush x:Key="NavRailSelectedBrush" Color="{StaticResource NavRailSelected}" />
+            <SolidColorBrush x:Key="NavRailSelectedBrush" Color="#E8F1FB" />
+            <SolidColorBrush x:Key="ChromeBorderBrush" Color="#E3E6EA" />
+
             <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimary}" />
             <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondary}" />
+            <SolidColorBrush x:Key="TextTertiaryBrush" Color="{StaticResource TextTertiary}" />
             <SolidColorBrush x:Key="TextDisabledBrush" Color="{StaticResource TextDisabled}" />
+
+            <SolidColorBrush x:Key="AccentTextBrush" Color="#0F6CBD" />
+            <SolidColorBrush x:Key="AccentSubtleBrush" Color="#E8F1FB" />
+
+            <SolidColorBrush x:Key="SuccessSubtleBrush" Color="#E7F4E7" />
+            <SolidColorBrush x:Key="SuccessTextBrush" Color="#0E6B0E" />
+            <SolidColorBrush x:Key="WarningSubtleBrush" Color="#FDF3E1" />
+            <SolidColorBrush x:Key="WarningTextBrush" Color="#8A4B00" />
+            <SolidColorBrush x:Key="ErrorSubtleBrush" Color="#FBEAE8" />
+            <SolidColorBrush x:Key="ErrorTextBrush" Color="#B3261E" />
+            <SolidColorBrush x:Key="InfoSubtleBrush" Color="#E8F1FB" />
+            <SolidColorBrush x:Key="InfoTextBrush" Color="#0C5BA0" />
+            <SolidColorBrush x:Key="NeutralSubtleBrush" Color="#EEF0F3" />
+
+            <!-- Fluent secondary button: white surface with a hairline border -->
+            <SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#F5F6F8" />
+            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#ECEEF1" />
+            <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#F3F4F6" />
+            <SolidColorBrush x:Key="ButtonBorderBrush" Color="#D3D7DC" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#BFC5CC" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#BFC5CC" />
+            <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#E3E6EA" />
+            <SolidColorBrush x:Key="ButtonForeground" Color="#1A1C1F" />
+            <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#1A1C1F" />
+            <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#1A1C1F" />
+
+            <BoxShadows x:Key="CardShadow">0 1 2 0 #0F000000</BoxShadows>
+            <BoxShadows x:Key="PopupShadow">0 8 24 0 #26000000</BoxShadows>
         </ResourceDictionary>
 
-        <!-- Dark Theme -->
+        <!-- ===================== Dark ===================== -->
         <ResourceDictionary x:Key="Dark">
-            <!-- Background Colors -->
-            <Color x:Key="BackgroundPrimary">#1F1F1F</Color>
-            <Color x:Key="BackgroundSecondary">#2D2D2D</Color>
-            <Color x:Key="BackgroundTertiary">#3D3D3D</Color>
+            <Color x:Key="BackgroundPrimary">#18191C</Color>
+            <Color x:Key="BackgroundSecondary">#1F2024</Color>
+            <Color x:Key="BackgroundTertiary">#2A2C31</Color>
 
-            <!-- Surface Colors for Cards -->
-            <Color x:Key="CardBackground">#2D2D2D</Color>
-            <Color x:Key="CardBorder">#444444</Color>
+            <Color x:Key="CardBackground">#232529</Color>
+            <Color x:Key="CardBorder">#33363C</Color>
 
-            <!-- Navigation Rail -->
-            <Color x:Key="NavRailBackground">#252525</Color>
-            <Color x:Key="NavRailHover">#3D3D3D</Color>
-            <Color x:Key="NavRailSelected">#0078D4</Color>
+            <Color x:Key="NavRailBackground">#1F2024</Color>
+            <Color x:Key="NavRailHover">#2A2C31</Color>
+            <Color x:Key="NavRailSelected">#4CA0EC</Color>
 
-            <!-- Text Colors -->
-            <Color x:Key="TextPrimary">#FFFFFF</Color>
-            <Color x:Key="TextSecondary">#B3B3B3</Color>
-            <Color x:Key="TextDisabled">#666666</Color>
+            <Color x:Key="TextPrimary">#ECEDEF</Color>
+            <Color x:Key="TextSecondary">#A9AEB6</Color>
+            <Color x:Key="TextTertiary">#878C94</Color>
+            <Color x:Key="TextDisabled">#5E636B</Color>
 
-            <!-- Brushes -->
+            <SolidColorBrush x:Key="PageBackgroundBrush" Color="{StaticResource BackgroundPrimary}" />
+            <SolidColorBrush x:Key="WindowBackgroundBrush" Color="{StaticResource BackgroundPrimary}" />
             <SolidColorBrush x:Key="CardBackgroundBrush" Color="{StaticResource CardBackground}" />
             <SolidColorBrush x:Key="CardBorderBrush" Color="{StaticResource CardBorder}" />
+            <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource CardBorder}" />
+            <SolidColorBrush x:Key="DividerBrush" Color="#2E3035" />
+            <SolidColorBrush x:Key="SurfaceSubtleBrush" Color="#1C1D21" />
+            <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#2A2C31" />
             <SolidColorBrush x:Key="NavRailBackgroundBrush" Color="{StaticResource NavRailBackground}" />
             <SolidColorBrush x:Key="NavRailHoverBrush" Color="{StaticResource NavRailHover}" />
-            <SolidColorBrush x:Key="NavRailSelectedBrush" Color="{StaticResource NavRailSelected}" />
+            <SolidColorBrush x:Key="NavRailSelectedBrush" Color="#1E3448" />
+            <SolidColorBrush x:Key="ChromeBorderBrush" Color="#2C2E33" />
+
             <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimary}" />
             <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondary}" />
+            <SolidColorBrush x:Key="TextTertiaryBrush" Color="{StaticResource TextTertiary}" />
             <SolidColorBrush x:Key="TextDisabledBrush" Color="{StaticResource TextDisabled}" />
+
+            <SolidColorBrush x:Key="AccentTextBrush" Color="#6CB4F2" />
+            <SolidColorBrush x:Key="AccentSubtleBrush" Color="#1E3448" />
+
+            <SolidColorBrush x:Key="SuccessSubtleBrush" Color="#1B3020" />
+            <SolidColorBrush x:Key="SuccessTextBrush" Color="#7DD87D" />
+            <SolidColorBrush x:Key="WarningSubtleBrush" Color="#3A2C14" />
+            <SolidColorBrush x:Key="WarningTextBrush" Color="#F5C26B" />
+            <SolidColorBrush x:Key="ErrorSubtleBrush" Color="#3D1F1D" />
+            <SolidColorBrush x:Key="ErrorTextBrush" Color="#FF9A8F" />
+            <SolidColorBrush x:Key="InfoSubtleBrush" Color="#1E3448" />
+            <SolidColorBrush x:Key="InfoTextBrush" Color="#8CC4F5" />
+            <SolidColorBrush x:Key="NeutralSubtleBrush" Color="#2A2C31" />
+
+            <SolidColorBrush x:Key="ButtonBackground" Color="#2C2E33" />
+            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#35383E" />
+            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#27292D" />
+            <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#25272B" />
+            <SolidColorBrush x:Key="ButtonBorderBrush" Color="#3D4046" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#4A4E55" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#4A4E55" />
+            <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#2E3035" />
+            <SolidColorBrush x:Key="ButtonForeground" Color="#ECEDEF" />
+            <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#ECEDEF" />
+            <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#ECEDEF" />
+
+            <BoxShadows x:Key="CardShadow">0 1 2 0 #33000000</BoxShadows>
+            <BoxShadows x:Key="PopupShadow">0 12 32 0 #66000000</BoxShadows>
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 

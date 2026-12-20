@@ -1,231 +1,289 @@
 # Prima Desktop
 
-A cross-platform desktop application for training, fine-tuning, and running inference with Prima language models.
+**What this covers:** a tour of the Prima desktop app (Home, Training, Fine-Tuning, Inference, the Model and Data libraries, Convert and Settings), its keyboard shortcuts, and how to build it.
+**Who it's for:** anyone who prefers buttons to command lines. Nothing here requires machine-learning experience; every setting has a short hint beneath it and a ⓘ tooltip with more detail.
 
-## Quick Start
+<img src="../../assets/screenshots/home-light.png" alt="Prima's Home screen with four numbered Get started cards" width="820">
 
-### 1. Launch the Application
-Run Prima.Desktop to open the main window. The application starts on the Training workspace by default.
+## Contents
 
-### 2. Train Your First Model
-1. **Enter a Model Name**: Give your model a unique name (letters, numbers, underscores, hyphens only)
-2. **Select Training Data**: Click "Browse" to select a folder containing text files or JSONL data
-3. **Configure Architecture**: Adjust layers, heads, and embedding dimensions (defaults work well for small models)
-4. **Click "Start Training"**: Watch the loss curve as your model learns!
+- [Getting Started](#getting-started)
+- [Home](#home)
+- [Training](#training)
+- [Fine-Tuning](#fine-tuning)
+- [Inference](#inference)
+- [Model Library](#model-library)
+- [Data Library](#data-library)
+- [Convert](#convert)
+- [Settings](#settings)
+- [Device Status and Hardware Safety](#device-status-and-hardware-safety)
+- [Keyboard Shortcuts](#keyboard-shortcuts)
+- [Current Limitations](#current-limitations)
+- [Troubleshooting](#troubleshooting)
+- [Building from Source](#building-from-source)
 
-### 3. Test Your Model
-1. Navigate to **Inference** using the sidebar
-2. Click **Load Model** and select your trained `.bin` file
-3. Enter a prompt and click **Generate**
+## Getting Started
 
-## Workspaces
+From the repository root, with the [.NET 10 SDK](https://dotnet.microsoft.com/download) installed:
 
-### Training
-Train new language models from scratch using your text data.
+```bash
+dotnet run --project src/Prima.Desktop -f net10.0
+```
 
-**Key Features:**
-- Architecture configuration (layers, heads, embedding dimensions)
-- Training hyperparameters (epochs, batch size, learning rate)
-- Real-time loss visualization with charts
-- GPU thermal safety (auto-pause on high temperature)
-- Progress tracking with ETA
+The first time, a short **Welcome to Prima** wizard explains what the app does and how its hardware safety works (tick **Don't show this again** to skip it next time). The app then opens on **Home**.
 
-**Settings:**
-- **Epochs**: Number of complete passes through the training data
-- **Batch Size**: Number of samples processed before updating weights (higher = faster but needs more VRAM)
-- **Learning Rate**: Step size for weight updates (0.001 is a good starting point)
-- **Context Length**: Maximum sequence length the model can process
+A first model in four steps:
 
-### Fine-Tuning
-Adapt existing models to new data or domains.
+1. **Data → Add folder…** and choose a folder of `.txt` files (try `sample/Text/Childrens Books` from this repository).
+2. **Training**: pick that dataset, choose the **Small (Fast)** size preset, and press **Start training**.
+3. Watch the loss go down; when it finishes, click **Try it in Inference**.
+4. Type the start of a sentence and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>.
 
-**Key Features:**
-- Load a base model from the Model Library
-- Apply smaller learning rates for preservation
-- Create lineage-tracked derived models
+> [!NOTE]
+> On a Mac, or any machine without a supported NVIDIA GPU, everything runs on the CPU. That works fine for small models; it is just slower. See [GPUs and Hardware Safety](../../GPU_DETECTION.md).
 
-### Inference
-Test trained models by generating text.
+## Home
 
-**Key Features:**
-- Streaming token generation with cursor animation
-- Temperature control (Creative/Balanced/Precise presets)
-- Conversation history with save/load
-- Token rate and timeout monitoring
+The sidebar groups the app into **Workspaces** (Training, Fine-Tuning, Inference) and **Library** (Models, Data, Convert), with **Settings** at the bottom and the [device status](#device-status-and-hardware-safety) in the footer.
 
-**Settings:**
-- **Max Length**: Maximum tokens to generate (50-2000)
-- **Temperature**: Randomness control (0.1=deterministic, 2.0=very random)
-- **Top-K/Top-P**: Sampling parameters for diversity control
-- **Repetition Penalty**: Reduces repeated phrases
+Home's **Get started** cards follow the usual order. Click any card to jump there:
 
-## Libraries
+1. **Add training data**: point Prima at a folder of text.
+2. **Train a new model**: pick a size preset and start.
+3. **Fine-tune (optional)**: teach an existing model a new style or task.
+4. **Chat and test**: load a model, type a prompt, export it when you're happy.
 
-### Model Library
-Manage your trained models in one place.
+## Training
 
-**Features:**
-- View model metadata (architecture, size, loss)
-- Tags and labels for organization
-- Model lineage visualization (see derived models)
-- Quick actions: Load for Inference, Fine-Tune, Export
+Create a brand-new model from your own text. The page is a numbered form; the defaults work, so in most cases you only pick data and press **Start training** (top right, or <kbd>Ctrl</kbd>+<kbd>Enter</kbd>).
 
-**Actions:**
-- **Import**: Add external model files to the library
-- **Export**: Convert to GGUF or ONNX formats
-- **Delete**: Remove from library (file remains on disk)
+<img src="../../assets/screenshots/training-light.png" alt="The Training screen: numbered steps for training data, model, training settings and save location" width="820">
 
-### Data Library
-Organize training data sources.
+| Step | What you choose |
+|---|---|
+| **1 · Training data** | A dataset from your Data Library, or **Browse folder…**. **Preview the data** shows what will be read. |
+| **2 · Model** | A **Model name** and a **Size preset**: Small (Fast), Medium (Balanced), Large (Quality) or Custom. *Not sure? Start with Small.* |
+| **3 · Training settings** | **Epochs** (full passes over your data). |
+| **4 · Save location** | The output file (named automatically from the model name and time by default), **Add to Model Library when finished**, **Save settings as a .json file**, or **Replace an existing model instead**. |
+| **5 · Device and safety** | **Device** (Auto, GPU, CPU), **Safety mode**, **Pause if the GPU overheats**, and **Temperature limits…** |
 
-**Features:**
-- Support for folders and single files
-- Format detection (PlainText, JSONL)
-- Statistics (file count, size, estimated tokens)
-- JSONL split info (train/val/test record counts)
-- Usage tracking (see which models used this data)
+Expert settings are tucked into collapsed **Advanced** sections, so the page stays short:
 
-**Supported Formats:**
-- **Plain Text**: `.txt`, `.md` files
-- **JSONL**: JSON Lines format with `text` or `input`/`output` fields
+- **Customize architecture and tokenizer** (step 2): layers, attention heads, embedding size, feed-forward size, context length, tokenizer type, vocabulary size and vocabulary file. Choosing a preset fills these in.
+- **Batch size, learning rate and dropout** (step 3).
 
-## Model Conversion
+The size presets set:
 
-Convert between Prima (.bin), GGUF, and ONNX formats.
+| Preset | Layers | Heads | Embedding | Feed-forward | Context | Epochs | Batch | Learning rate |
+|---|---|---|---|---|---|---|---|---|
+| Small (Fast) | 4 | 4 | 128 | 512 | 256 | 5 | 64 | 0.001 |
+| Medium (Balanced) | 6 | 8 | 256 | 1024 | 512 | 10 | 32 | 0.001 |
+| Large (Quality) | 12 | 8 | 512 | 2048 | 1024 | 20 | 16 | 0.0005 |
 
-**Supported Conversions:**
-| From | To | Status |
-|------|-----|--------|
-| Prima | GGUF | Supported |
-| Prima | ONNX | Supported |
-| GGUF | Prima | Coming Soon |
-| ONNX | Prima | Coming Soon |
+**While training**, the form is replaced by a progress card: epoch and batch progress bars, **Current loss**, **Average loss**, **Tokens / sec**, **Elapsed** and **Time remaining**, a live loss chart, and an expandable **Training log**. **Pause**, **Resume** and **Stop** (<kbd>Esc</kbd>) are always available.
 
-**GGUF Options:**
-- F32: Full precision (largest file)
-- F16: Half precision (good balance)
-- Q8_0: 8-bit quantization (smaller, slight quality loss)
-- Q4_0: 4-bit quantization (smallest, more quality loss)
+<img src="../../assets/screenshots/training-dark-progress.png" alt="Training in progress in the dark theme, showing epoch 3 of 10, loss and speed" width="820">
+
+**When it finishes**, you see the final loss, duration and file path, with **Try it in Inference**, **Open in Model Library** and **Train another model**.
+
+What the settings mean: [Model Concepts](../../REFERENCE.md). What happens during training: [How Training Works](../../TRAINING.md).
+
+## Fine-Tuning
+
+Teach an existing model a new style or task with a smaller, focused dataset. It's much faster than training from scratch, and the base model is never changed.
+
+| Step | What you choose |
+|---|---|
+| **1 · Base model** | From your Model Library, or **Browse file…**. Its name, size, tokenizer, context length and architecture are shown. |
+| **2 · Fine-tuning data** | A dataset or folder. *A few hundred good examples go a long way.* |
+| **3 · Training settings** | **Use recommended settings** (on by default: lower learning rate, fewer epochs). Turn it off to edit **Epochs** (1–5 is usually best), **Learning rate** (0.00001–0.0001) and **Batch size** (4–16). |
+| **4 · Save location** | The output file (a new file, `<base>_finetuned.bin` by default) and **Add to Model Library when finished**. |
+
+Press **Start fine-tuning** (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). Progress and completion look the same as Training. More guidance: [Fine-Tuning Guide](../../FINE_TUNING.md).
+
+## Inference
+
+Load a model, give it a prompt, and see what it writes.
+
+- **Model**: **Load model…** opens a `.bin` file (or use **Chat** from the Model Library). The card shows the file, architecture, tokenizer, context length, parameter count and training data. **Unload** frees memory.
+- **Prompt**: type the start of some text. **Insert a template…** offers starting points, and the ▲/▼ buttons step through earlier prompts. **Generate** (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>); **Stop** (<kbd>Esc</kbd>).
+- **Output**: the generated text with a token count, plus **Copy**, **Save…** and **Clear**.
+- **Generation settings**: **Style** (Creative = 1.0, Balanced = 0.7, Precise = 0.3 temperature), **Temperature**, **Max length**, **Show text as it is generated** and **Show special tokens**. **Advanced sampling** has Top-K, Top-P and Repetition penalty.
+- **History**: past prompts and results. Start a new session, save or open a history file, and **Reuse selected prompt**.
+
+## Model Library
+
+Every model you've trained, fine-tuned or imported, with **search**, **Format** / **Status** filters and **Sort**.
+
+<img src="../../assets/screenshots/models-light-details.png" alt="The Model Library listing four models, with the details panel open" width="820">
+
+Each row shows the format, file size, architecture, tokenizer, final loss and badges (**Ready**, **Fine-tuned**, **File missing**). Row actions:
+
+| Action | What it does |
+|---|---|
+| **Chat** | Open the model in Inference |
+| **Fine-tune** | Open it as the base model in Fine-Tuning |
+| **Export / convert** | Open it in [Convert](#convert) |
+| **Details** | Side panel with metadata, lineage and training summary |
+| **Rename** | Change the name shown in Prima (the file on disk is not renamed) |
+| **Show in folder** | Reveal the file in Explorer / Finder |
+| **Locate file…** | Re-link a model whose file has moved (shown when the file is missing) |
+| **Delete** | Remove from the library (the file stays on disk) |
+
+**Import model…** adds an existing `.bin`, `.gguf` or `.onnx` file. Only Prima `.bin` models can be used for Inference, Fine-Tuning and Convert.
+
+## Data Library
+
+Folders and files of text to train or fine-tune on. Prima reads them in place; nothing is copied.
+
+- **Add folder…** for a folder of plain-text files (`.txt`, `.md`), or **Add file…** for a single file such as a JSONL file (`.jsonl`, `.json`).
+- Each dataset shows its format, file count, size and record count, plus a status: **Ready**, **Check warnings** or **Problem found**.
+- Expand a dataset to see its files and a preview. **Train** opens it in Training.
+
+> [!IMPORTANT]
+> Training and fine-tuning currently read only the **`.txt` files directly inside the chosen folder**. `.md` files, JSONL datasets and single-file datasets are listed here but are not used for training yet (the JSONL options on the Training screen have no effect). To train on JSONL, use the CLI with `--jsonl` ([reference](../../CLI.md#jsonl-data-options)).
+
+## Convert
+
+Export a Prima model to **GGUF** (with F32, F16, Q8_0 or Q4_0 quantization) or Prima's **ONNX** container.
+
+<img src="../../assets/screenshots/conversion-light.png" alt="The Convert screen with GGUF output and Q4_0 quantization" width="820">
+
+1. **Source model**: format **PrimaBinary** and the `.bin` file.
+2. **Output**: the target format, **Save as** location, and **Quantization** (GGUF) or **ONNX opset**.
+3. **Convert now**, or **Add to queue** and **Run queue** for several jobs.
+
+> [!WARNING]
+> Exported files have not been verified in llama.cpp or ONNX Runtime yet, and the ONNX output is Prima-specific. Converting GGUF or ONNX back into Prima isn't implemented yet. Read [Exporting Models](../../MODEL_EXPORT.md) first.
 
 ## Settings
 
-### Appearance
-- **Theme**: Default, Light, Dark
-- **Accent Color**: Blue, Green, Purple, Orange, Red
-- **Font Size**: Small, Medium, Large
+| Section | Settings |
+|---|---|
+| **Appearance** | **Theme** (Default follows your OS, Light, Dark), **Accent color** (Blue, Green, Purple, Orange, Red), **Text size** (Small, Medium, Large) |
+| **Storage** | Model library folder, data library folder; under **Advanced**, the export folder (or **Ask each time**) and checkpoint folder |
+| **Compute device** | Detected device, memory and GPU availability; **Run test**; **Preferred device** (Auto, GPU, CPU); **Minimum free GPU memory (MB)**; **Always use the CPU** |
+| **Hardware safety** | **Default safety mode**, **Eco mode**, **Log thermal events**; under **Advanced**, the four **Temperature limits** (warn, slow down, pause, stop) with **Check limits** |
+| **Training and inference** | Checkpoint interval, **Checkpoint when paused for heat**, **Resume from checkpoints**; under **Generation limits**, a tokens-per-second limit and a generation timeout |
+| **Backup and transfer** | **Export settings…**, **Import settings…**, **Open settings folder** |
+| **About** | App version, runtime, operating system and the settings file location |
 
-### Device Settings
-- **Default Device**: Auto, CUDA, CPU
-- **Minimum GPU Memory**: Required VRAM threshold
-- **Force CPU**: Override GPU detection
+Click **Save settings** to apply changes, or **Reset to defaults**. Prima keeps its library database, default `Models` and `Data` folders and `settings.json` in a `Prima` folder inside your user application-data directory; **About** shows the exact path.
 
-### GPU Safety
-Thermal protection to prevent hardware damage.
+## Device Status and Hardware Safety
 
-**Safety Modes:**
-- **Conservative**: Strict limits, prioritize hardware safety
-- **Balanced**: Good performance with reasonable safety (recommended)
-- **Performance**: Higher limits for maximum speed
-- **Unrestricted**: No automatic intervention (use at own risk)
+The sidebar footer always shows where work runs: the GPU name with its temperature and utilization, or **Running on CPU**. A colored dot reflects the thermal status. Click it to open the **device monitor**.
 
-**Temperature Thresholds:**
-- **Warning**: Show caution indicator
-- **Throttle**: Reduce performance automatically
-- **Critical**: Pause training/inference
-- **Shutdown**: Emergency stop (very high temps only)
-
-### Inference Safety
-- **Max Tokens/Second**: Rate limit for generation
-- **Generation Timeout**: Auto-stop after N seconds
-
-### Training Safety
-- **Checkpoint Interval**: Save progress every N minutes
-- **Auto-Checkpoint on Thermal Pause**: Save when paused due to temperature
-- **Resume from Checkpoint**: Continue training after restart
+During training on an NVIDIA GPU, the app shows a banner when the GPU runs hot and **pauses training automatically at the critical temperature**, resuming when it has cooled down. Safety modes and thresholds are explained in [GPUs and Hardware Safety](../../GPU_DETECTION.md#hardware-safety).
 
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
-|----------|--------|
-| `Ctrl+Return` | Start Training/Generate |
-| `Escape` | Stop Training/Cancel Generation |
-| `Ctrl+S` | Save (in applicable contexts) |
+|---|---|
+| <kbd>Ctrl</kbd>+<kbd>H</kbd> | Home |
+| <kbd>Ctrl</kbd>+<kbd>1</kbd> | Training |
+| <kbd>Ctrl</kbd>+<kbd>2</kbd> | Fine-Tuning |
+| <kbd>Ctrl</kbd>+<kbd>3</kbd> | Inference |
+| <kbd>Ctrl</kbd>+<kbd>4</kbd> | Models |
+| <kbd>Ctrl</kbd>+<kbd>5</kbd> | Data |
+| <kbd>Ctrl</kbd>+<kbd>6</kbd> | Convert |
+| <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
+| <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Start training / start fine-tuning / generate (on that screen) |
+| <kbd>Esc</kbd> | Stop training / stop fine-tuning / stop generating |
+
+Shortcuts use <kbd>Ctrl</kbd> on every platform, including macOS. Hover over a sidebar item to see its shortcut.
+
+## Current Limitations
+
+The desktop UI is ahead of the engine in a few places. These controls are present but don't have an effect yet:
+
+- **Advanced sampling** (Top-K, Top-P, Repetition penalty): generation currently uses only temperature and max length.
+- **Generation limits** (tokens per second, timeout): shown in Inference, but not enforced.
+- **Checkpoint** settings and **Log thermal events**: stored, but checkpoints and thermal logs are not written yet ([details](../../GPU_DETECTION.md#not-yet-enforced)).
+- **JSONL, `.md` and single-file datasets** are not used for training (see [Data Library](#data-library)).
+- **Word and BPE tokenizers**: Word needs a vocabulary file; BPE also needs a merges file, which the app can't supply, so train BPE from the CLI. Leaving the vocabulary file empty does not build one from your data.
+- **ONNX optimization level** in Convert is not applied.
 
 ## Troubleshooting
 
-### "No GPU detected"
-- Ensure NVIDIA drivers are installed
-- Check that CUDA is properly configured
-- Try setting "Force CPU" in Settings if GPU detection fails
+**"No GPU detected"**
+- On a Mac this is expected: GPU acceleration is not yet supported on macOS.
+- Ensure NVIDIA drivers are installed and `nvidia-smi` works, then use **Settings → Compute device → Run test**.
+- Make sure **Always use the CPU** is off.
 
-### Training is very slow
-- Reduce batch size (uses less VRAM, allows GPU use)
-- Close other GPU-intensive applications
-- Enable GPU if currently using CPU mode
+**Training is very slow**
+- Check the sidebar: if it says **Running on CPU**, see above.
+- Use the **Small (Fast)** preset or reduce context length.
+- Close other GPU-intensive applications.
 
-### Model generation is repetitive
-- Increase Temperature (try 0.9-1.2)
-- Increase Repetition Penalty (try 1.2-1.5)
-- Reduce Top-K or Top-P sampling
+**Model output is repetitive**
+- Raise **Temperature** slightly (0.8–1.0), or train on more varied data.
 
-### "Out of memory" errors
-- Reduce batch size
-- Reduce context length
-- Use a smaller model architecture (fewer layers/heads)
-- Close other applications using GPU memory
+**"Out of memory" errors**
+- Reduce batch size (under **Advanced** in step 3).
+- Reduce context length, or use a smaller preset (fewer layers/heads).
+- Close other applications using GPU memory.
 
-### Thermal warnings appearing
-- Ensure proper ventilation
-- Consider enabling Eco Mode in Settings
-- Lower the thermal thresholds if hardware runs hot
+**Thermal warnings appear**
+- Ensure proper ventilation.
+- Turn on **Eco mode**, or choose the **Conservative** safety mode.
+- Lower the temperature limits if your hardware runs hot.
+
+More fixes: [Troubleshooting](../../TROUBLESHOOTING.md).
 
 ## Building from Source
 
-### Prerequisites
-- .NET 8.0 SDK
-- Visual Studio 2022 or VS Code with C# extension
+**Prerequisites:** the .NET 10 SDK (the project targets `net8.0` and `net10.0`); optionally Visual Studio 2022+, Rider, or VS Code with the C# extension.
 
-### Build
 ```bash
-cd src/Prima.Desktop
-dotnet build
+# Build (from the repository root)
+dotnet build src/Prima.Desktop
+
+# Run
+dotnet run --project src/Prima.Desktop -f net10.0
+
+# Publish a self-contained app (pick the runtime for your OS: win-x64, linux-x64, osx-arm64)
+dotnet publish src/Prima.Desktop -c Release -f net10.0 -r win-x64 --self-contained
 ```
 
-### Run
-```bash
-dotnet run
-```
+Build on the OS you will run on: the TorchSharp CUDA/CPU package is chosen by the build machine's OS (see [GPUs and Hardware Safety](../../GPU_DETECTION.md#getting-nvidia-cuda-working)).
 
-### Publish
-```bash
-dotnet publish -c Release -r win-x64 --self-contained
-```
+### Project Structure
 
-## Project Structure
-
-```
+```text
 Prima.Desktop/
-├── App.axaml(.cs)           # Application entry point
-├── Views/                   # XAML views
-│   ├── ShellView.axaml     # Main window shell
-│   ├── TrainingView.axaml  # Training workspace
-│   ├── InferenceView.axaml # Inference workspace
-│   └── ...
-├── ViewModels/              # MVVM view models
-├── Services/                # Business logic services
-├── Data/                    # Data access and repositories
-├── Controls/                # Reusable UI controls
-├── Converters/              # Value converters
-└── Styles/                  # Global styles and themes
+├── App.axaml(.cs)      # Application entry, theme and services
+├── Program.cs          # Process entry point
+├── Assets/             # Icons and logo
+├── Views/              # XAML views: ShellView (sidebar + workspace), HomeView, TrainingView,
+│                       #   FineTuningView, InferenceView, ModelLibraryView, DataLibraryView,
+│                       #   ConversionView, SettingsView, GpuMonitorView, WelcomeWizard, dialogs
+├── ViewModels/         # MVVM view models (one per view)
+├── Services/           # Training, inference, conversion, GPU monitor, navigation, dialogs, shortcuts
+├── Data/               # Library database and repositories (models, datasets, runs, settings, thermal events)
+├── Models/             # Settings and option types
+├── Controls/           # Reusable controls (loss chart, toasts, tooltips, lineage view)
+├── Behaviors/          # File drop and list reordering
+├── Converters/         # Value converters
+├── Utilities/          # Chart optimization, debouncing, virtualization
+└── Styles/             # Colors, base styles, animations, accessibility
 ```
 
-## Dependencies
+### Dependencies
 
-- **Avalonia 11.x**: Cross-platform UI framework
+- **Avalonia 12.1** (+ Fluent theme, Inter font): cross-platform UI
 - **CommunityToolkit.Mvvm**: MVVM infrastructure
-- **LiveChartsCore**: Loss visualization charts
-- **Material.Icons.Avalonia**: Icon library
+- **LiveChartsCore (SkiaSharp)**: loss charts
+- **Material.Icons.Avalonia**: icons
+- **MessageBox.Avalonia**: message dialogs
+- **Xaml.Behaviors.Interactivity**: XAML behaviors
+- **Microsoft.Extensions.DependencyInjection**: service wiring
+- **Prima.Core**: the model, training and export engine
 
 ## License
 
-See the main Prima repository for license information.
+MIT. See [LICENSE.md](../../LICENSE.md).
+
+---
+
+**Next:** [Command-Line Reference](../../CLI.md) · **See also:** [Prima README](../../README.md) · [Troubleshooting](../../TROUBLESHOOTING.md)

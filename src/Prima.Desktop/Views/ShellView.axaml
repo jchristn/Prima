@@ -28,123 +28,132 @@
         <conv:StatusToColorConverter x:Key="StatusToColor" />
     </UserControl.Resources>
 
-    <Grid RowDefinitions="Auto,*,Auto">
-        <!-- Title Bar -->
-        <Border Grid.Row="0" Background="{DynamicResource NavRailBackgroundBrush}" Padding="16,8">
-            <Grid ColumnDefinitions="*,Auto">
-                <!-- App Title -->
-                <StackPanel Orientation="Horizontal" Spacing="12">
-                    <Image Source="avares://Prima.Desktop/Assets/favicon.png" Width="24" Height="24" VerticalAlignment="Center"
+    <Grid ColumnDefinitions="232,*" Background="{DynamicResource PageBackgroundBrush}">
+
+        <!-- ============================ Sidebar ============================ -->
+        <Border Grid.Column="0"
+                Background="{DynamicResource NavRailBackgroundBrush}"
+                BorderBrush="{DynamicResource ChromeBorderBrush}"
+                BorderThickness="0,0,1,0">
+            <Grid RowDefinitions="Auto,*,Auto">
+
+                <!-- Brand -->
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="20,20,20,16">
+                    <Image Source="avares://Prima.Desktop/Assets/favicon.png" Width="28" Height="28"
+                           VerticalAlignment="Center"
                            RenderOptions.BitmapInterpolationMode="HighQuality" />
-                    <TextBlock Text="Prima" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
-                    <TextBlock Text="-" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondary}" />
-                    <TextBlock Text="{Binding CurrentTitle}" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondary}" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Prima" FontSize="18" FontWeight="Bold" />
+                        <TextBlock Text="Language model studio" Classes="Caption" FontSize="11" />
+                    </StackPanel>
                 </StackPanel>
 
-                <!-- GPU Status Mini Display (Clickable) -->
-                <Button Grid.Column="1"
-                        Classes="flat"
-                        Command="{Binding GpuMonitor.ToggleExpandedCommand}"
-                        IsVisible="{Binding GpuMonitor.IsGpuAvailable}"
-                        Padding="0">
-                    <Border Background="{DynamicResource CardBackgroundBrush}"
-                            CornerRadius="4" Padding="8,4">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <!-- Status indicator -->
-                            <Ellipse Width="8" Height="8"
-                                     Fill="{Binding GpuMonitor.Status, Converter={StaticResource StatusToColor}}"
-                                     VerticalAlignment="Center" />
-                            <!-- GPU Icon -->
-                            <mi:MaterialIcon Kind="Memory" Width="16" Height="16" />
-                            <!-- Temperature with color coding -->
-                            <TextBlock VerticalAlignment="Center"
-                                       Foreground="{Binding GpuMonitor.Temperature, Converter={StaticResource TempToColor}}"
-                                       FontWeight="SemiBold">
-                                <Run Text="{Binding GpuMonitor.Temperature}" />
-                                <Run Text="C" />
-                            </TextBlock>
-                            <!-- Utilization -->
-                            <TextBlock VerticalAlignment="Center">
-                                <Run Text="{Binding GpuMonitor.Utilization}" />
-                                <Run Text="%" />
-                            </TextBlock>
-                            <!-- Expand/collapse chevron -->
-                            <mi:MaterialIcon Kind="ChevronDown" Width="14" Height="14"
-                                             IsVisible="{Binding !GpuMonitor.IsExpanded}" />
-                            <mi:MaterialIcon Kind="ChevronUp" Width="14" Height="14"
-                                             IsVisible="{Binding GpuMonitor.IsExpanded}" />
-                        </StackPanel>
-                    </Border>
-                </Button>
+                <!-- Navigation -->
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="12,0">
+                    <ItemsControl ItemsSource="{Binding NavigationItems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NavigationItem">
+                                <Panel>
+                                    <!-- Section label / divider -->
+                                    <StackPanel IsVisible="{Binding IsSeparator}" Margin="12,16,12,6">
+                                        <TextBlock Text="{Binding Label}" Classes="Overline"
+                                                   IsVisible="{Binding Label, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                        <Border Classes="Divider" Margin="0,0,0,4"
+                                                IsVisible="{Binding Label, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+                                    </StackPanel>
+
+                                    <!-- Nav item -->
+                                    <Button Classes="NavRailButton"
+                                            Classes.Selected="{Binding IsSelected}"
+                                            Margin="0,1"
+                                            Command="{Binding $parent[ItemsControl].((vm:ShellViewModel)DataContext).NavigateToCommand}"
+                                            CommandParameter="{Binding}"
+                                            IsVisible="{Binding !IsSeparator}"
+                                            AutomationProperties.Name="{Binding Label}"
+                                            ToolTip.Tip="{Binding ToolTipText}"
+                                            ToolTip.Placement="Right">
+                                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12">
+                                            <Border Classes="NavIndicator" Width="3" Height="16" CornerRadius="2"
+                                                    Margin="-8,0,-7,0" VerticalAlignment="Center" />
+                                            <mi:MaterialIcon Grid.Column="1" Kind="{Binding Icon}" Width="20" Height="20" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Label}" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                </Panel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- Device status (opens the device monitor) -->
+                <Border Grid.Row="2" BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,1,0,0" Padding="12">
+                    <Button Classes="subtle"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
+                            Padding="10,8"
+                            Command="{Binding GpuMonitor.ToggleExpandedCommand}"
+                            AutomationProperties.Name="Device monitor"
+                            ToolTip.Tip="Show compute device details and temperature">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                            <Panel VerticalAlignment="Center">
+                                <mi:MaterialIcon Kind="ExpansionCard" Width="20" Height="20"
+                                                 Foreground="{DynamicResource TextSecondaryBrush}"
+                                                 IsVisible="{Binding GpuMonitor.IsGpuAvailable}" />
+                                <mi:MaterialIcon Kind="Cpu64Bit" Width="20" Height="20"
+                                                 Foreground="{DynamicResource TextSecondaryBrush}"
+                                                 IsVisible="{Binding !GpuMonitor.IsGpuAvailable}" />
+                                <Ellipse Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                         Margin="0,0,-3,-2"
+                                         Stroke="{DynamicResource NavRailBackgroundBrush}" StrokeThickness="1.5"
+                                         Fill="{Binding GpuMonitor.Status, Converter={StaticResource StatusToColor}}" />
+                            </Panel>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding GpuMonitor.DeviceName}" FontSize="13" FontWeight="Medium"
+                                           TextTrimming="CharacterEllipsis" />
+                                <StackPanel Orientation="Horizontal" IsVisible="{Binding GpuMonitor.IsGpuAvailable}">
+                                    <TextBlock Classes="Caption" FontSize="11" FontWeight="SemiBold"
+                                               Text="{Binding GpuMonitor.Temperature, StringFormat={}{0}°C}"
+                                               Foreground="{Binding GpuMonitor.Temperature, Converter={StaticResource TempToColor}}" />
+                                    <TextBlock Classes="Caption" FontSize="11"
+                                               Text="{Binding GpuMonitor.Utilization, StringFormat={}  ·  {0}% busy}" />
+                                </StackPanel>
+                                <TextBlock Classes="Caption" FontSize="11" Text="Running on CPU"
+                                           IsVisible="{Binding !GpuMonitor.IsGpuAvailable}" />
+                            </StackPanel>
+                            <mi:MaterialIcon Grid.Column="2" Width="16" Height="16" VerticalAlignment="Center"
+                                             Foreground="{DynamicResource TextTertiaryBrush}"
+                                             Kind="ChevronUp" IsVisible="{Binding !GpuMonitor.IsExpanded}" />
+                            <mi:MaterialIcon Grid.Column="2" Width="16" Height="16" VerticalAlignment="Center"
+                                             Foreground="{DynamicResource TextTertiaryBrush}"
+                                             Kind="ChevronDown" IsVisible="{Binding GpuMonitor.IsExpanded}" />
+                        </Grid>
+                    </Button>
+                </Border>
             </Grid>
         </Border>
 
-        <!-- GPU Monitor Expanded Panel (Popup style overlay) -->
-        <Border Grid.Row="1" Grid.RowSpan="2"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Top"
-                Margin="0,0,16,0"
-                MaxWidth="380"
+        <!-- ============================ Workspace ============================ -->
+        <controls:TransitioningContentControl Grid.Column="1"
+                                               Content="{Binding CurrentWorkspace}"
+                                               Transition="Fade"
+                                               TransitionDuration="0:0:0.15" />
+
+        <!-- Device monitor flyout (anchored next to the device button) -->
+        <Border Grid.Column="1"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                Margin="12,0,0,12"
+                Width="360"
                 ZIndex="100"
                 IsVisible="{Binding GpuMonitor.IsExpanded}">
             <views:GpuMonitorView DataContext="{Binding GpuMonitor}" />
         </Border>
 
-        <!-- Toast Notification Host -->
-        <controls:ToastNotificationHost Grid.Row="1" Grid.RowSpan="2"
+        <!-- Toast notifications -->
+        <controls:ToastNotificationHost Grid.Column="1"
                                         HorizontalAlignment="Right"
                                         VerticalAlignment="Top"
                                         ZIndex="200" />
-
-        <!-- Main Content Area -->
-        <Grid Grid.Row="1" ColumnDefinitions="200,*">
-            <!-- Navigation Rail -->
-            <Border Grid.Column="0" Background="{DynamicResource NavRailBackgroundBrush}" Padding="8">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding NavigationItems}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:NavigationItem">
-                                <Button Classes="NavRailButton"
-                                        Classes.Selected="{Binding IsSelected}"
-                                        Command="{Binding $parent[ItemsControl].((vm:ShellViewModel)DataContext).NavigateToCommand}"
-                                        CommandParameter="{Binding}"
-                                        IsVisible="{Binding !IsSeparator}">
-                                    <StackPanel Orientation="Horizontal" Spacing="12">
-                                        <mi:MaterialIcon Kind="{Binding Icon}" Width="20" Height="20" />
-                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
-            </Border>
-
-            <!-- Workspace Content with Transition -->
-            <Border Grid.Column="1" Padding="16">
-                <controls:TransitioningContentControl Content="{Binding CurrentWorkspace}"
-                                                       Transition="Fade"
-                                                       TransitionDuration="0:0:0.15" />
-            </Border>
-        </Grid>
-
-        <!-- Status Bar -->
-        <Border Grid.Row="2" Background="{DynamicResource NavRailBackgroundBrush}" Padding="16,8">
-            <Grid ColumnDefinitions="*,Auto,Auto">
-                <TextBlock Text="Ready" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondary}" />
-
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="16,0">
-                    <TextBlock Text="Device:" Foreground="{DynamicResource TextFillColorSecondary}" />
-                    <TextBlock Text="{Binding GpuMonitor.DeviceName}" />
-                </StackPanel>
-
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
-                            IsVisible="{Binding GpuMonitor.IsGpuAvailable}">
-                    <TextBlock Text="Status:" Foreground="{DynamicResource TextFillColorSecondary}" />
-                    <TextBlock Text="{Binding GpuMonitor.Status}" />
-                </StackPanel>
-            </Grid>
-        </Border>
     </Grid>
 
 </UserControl>

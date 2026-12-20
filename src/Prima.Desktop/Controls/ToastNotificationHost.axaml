@@ -20,10 +20,11 @@
         <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="controls:ToastNotificationItem">
                 <Border Background="{DynamicResource CardBackgroundBrush}"
-                        BorderBrush="{DynamicResource DividerStrokeColorDefault}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
                         BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="12"
+                        CornerRadius="{StaticResource RadiusCard}"
+                        BoxShadow="{DynamicResource PopupShadow}"
+                        Padding="14,12"
                         MinWidth="300"
                         MaxWidth="400"
                         Classes="ToastNotification"
@@ -36,20 +37,20 @@
                         <mi:MaterialIcon Width="20" Height="20" Margin="0,0,12,0" VerticalAlignment="Top">
                             <mi:MaterialIcon.Styles>
                                 <Style Selector="mi|MaterialIcon">
-                                    <Setter Property="Kind" Value="Information" />
-                                    <Setter Property="Foreground" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                    <Setter Property="Kind" Value="InformationOutline" />
+                                    <Setter Property="Foreground" Value="{DynamicResource InfoTextBrush}" />
                                 </Style>
                                 <Style Selector="Border.Success mi|MaterialIcon">
-                                    <Setter Property="Kind" Value="CheckCircle" />
-                                    <Setter Property="Foreground" Value="Green" />
+                                    <Setter Property="Kind" Value="CheckCircleOutline" />
+                                    <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
                                 </Style>
                                 <Style Selector="Border.Warning mi|MaterialIcon">
-                                    <Setter Property="Kind" Value="Alert" />
-                                    <Setter Property="Foreground" Value="Orange" />
+                                    <Setter Property="Kind" Value="AlertOutline" />
+                                    <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
                                 </Style>
                                 <Style Selector="Border.Error mi|MaterialIcon">
-                                    <Setter Property="Kind" Value="AlertCircle" />
-                                    <Setter Property="Foreground" Value="Red" />
+                                    <Setter Property="Kind" Value="AlertCircleOutline" />
+                                    <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
                                 </Style>
                             </mi:MaterialIcon.Styles>
                         </mi:MaterialIcon>
@@ -58,19 +59,20 @@
                         <StackPanel Grid.Column="1" Spacing="4">
                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding Message}"
-                                       Foreground="{DynamicResource TextFillColorSecondary}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
                                        TextWrapping="Wrap"
                                        FontSize="12" />
                         </StackPanel>
 
                         <!-- Close Button -->
                         <Button Grid.Column="2"
-                                Classes="ghost"
-                                Padding="4"
-                                Margin="8,0,0,0"
+                                Classes="icon"
+                                Width="26" Height="26"
+                                Margin="8,-4,-6,0"
                                 VerticalAlignment="Top"
                                 Command="{Binding CloseCommand}"
-                                ToolTip.Tip="Dismiss">
+                                ToolTip.Tip="Dismiss"
+                                AutomationProperties.Name="Dismiss notification">
                             <mi:MaterialIcon Kind="Close" Width="14" Height="14" />
                         </Button>
                     </Grid>

@@ -1,10 +1,13 @@
-# Prima Training Process: A Deep Dive
+# How Training Works
 
-This document explains exactly what happens when you train a Prima transformer model, step by step, with concrete examples and tensor shapes.
+**What this covers:** exactly what happens when Prima trains a model, step by step (data loading, tokenization, sequences, batches, the forward pass, loss, backpropagation and the weight update), with concrete examples, tensor shapes and parameter counts.
+**Who it's for:** anyone who wants to understand why training takes as long as it does and what the numbers on the progress line mean. To simply run training, see the [Quick Start](README.md#quick-start), the [`Prima.Training` reference](CLI.md#primatraining) or the [desktop app](src/Prima.Desktop/README.md#training).
+
+The examples use the default configuration: byte tokenizer, 4 layers, 4 heads, 128 embedding, 512 feed-forward, 128 context and batch size 32.
 
 ---
 
-## Table of Contents
+## Contents
 
 1. [Overview](#overview)
 2. [Why Training Is Slow](#why-training-is-slow)
@@ -26,7 +29,7 @@ This document explains exactly what happens when you train a Prima transformer m
 
 Training teaches the model to predict "what byte comes next?" given a sequence of bytes. The model sees millions of examples and gradually adjusts its weights to make better predictions.
 
-```
+```text
 Input:  "The cat sa"  →  Model  →  Prediction: "t" (hopefully!)
 Target: "he cat sat"
 ```
@@ -72,7 +75,7 @@ Without a GPU, all these operations run on your CPU, which is orders of magnitud
 
 **Code**: `TextDataLoader.cs`
 
-```
+```text
 Directory: ./data/
 ├── story1.txt  (1,000 bytes)
 ├── story2.txt  (2,500 bytes)
@@ -80,25 +83,29 @@ Directory: ./data/
 ```
 
 **What happens**:
-1. Find all `.txt` files in the directory
-2. Process each file one at a time (sequential, not all loaded into memory)
+1. Find all `.txt` files directly inside the directory (subfolders are not searched)
+2. Process each file one at a time (sequentially, so only one file is in memory at once)
 3. Read file contents as a string
 
 ```csharp
-// TextDataLoader.cs:61-68
+// TextDataLoader.cs
 public string LoadFile(string filePath)
 {
     return File.ReadAllText(filePath);
 }
 ```
 
-### JSONL with Metadata/Features (Optional)
+### JSONL with Metadata and Features
 
-If you train from JSONL, each record has `text` plus optional `metadata`, `features`,
+**Code**: `StructuredDataLoader.cs`
+
+If you train from JSONL (`--jsonl`), each record has `text` plus optional `metadata`, `features`,
 and `annotations`. Prima converts these fields into lines that are prepended to the
-record text before tokenization. The lines look like this:
+record text before tokenization. Metadata is included by default; features and annotations
+are added with `--jsonl-features` and `--jsonl-annotations` (see the [JSONL options](CLI.md#jsonl-data-options)).
+The lines look like this:
 
-```
+```text
 <META:author=Mark Twain>
 <META:source=book>
 <FEAT:language=en>
@@ -113,7 +120,7 @@ associations between those tags and the following text.
 
 To condition generation, include the same tags in your prompt:
 
-```
+```text
 <META:author=Mark Twain>
 <FEAT:language=en>
 Write a paragraph about the Mississippi River.
@@ -125,13 +132,13 @@ If you omit tags at inference time, the model behaves like a plain language mode
 
 ## Phase 2: Tokenization
 
-**Code**: `Tokenizer.cs`
+**Code**: `ByteTokenizer.cs` (default; see [Tokenization](TOKENIZATION.md#tokenizers-in-prima) for the character, word and BPE tokenizers)
 
-Each character in the text is converted to UTF-8 bytes, then each byte becomes a token.
+Each character in the text is converted to UTF-8 bytes, then each byte becomes a token. During training, each file's tokens are also wrapped in BOS (1) and EOS (2).
 
 ### Example
 
-```
+```text
 Input text: "Hello"
 
 Step 1 - UTF-8 encoding:
@@ -162,7 +169,7 @@ Final tokens: [75, 104, 111, 111, 114]
 
 ### Unicode Example
 
-```
+```text
 Input text: "é" (e with accent)
 
 UTF-8 encoding: [195, 169] (2 bytes)
@@ -176,7 +183,7 @@ The model learns that token 198 followed by certain other tokens represents acce
 
 ## Phase 3: Sequence Creation
 
-**Code**: `TextDataLoader.cs:94-151`
+**Code**: `TextDataLoader.cs` (`CreateTrainingBatches`)
 
 This is where training sequences are created using a **sliding window** approach.
 
@@ -184,7 +191,7 @@ This is where training sequences are created using a **sliding window** approach
 
 Given tokens and a context size of 128:
 
-```
+```text
 All tokens: [t0, t1, t2, t3, t4, t5, t6, t7, ...]  (say 1000 tokens)
 
 Sequence 0:
@@ -204,20 +211,22 @@ Sequence 2:
 
 ### Number of Sequences
 
-```
+```text
 Number of sequences = Total tokens - Context size
 
 Example:
-  File with 1,000 bytes = 1,000 tokens
+  File with 1,000 bytes ≈ 1,000 tokens (1,002 with BOS and EOS)
   Context size = 128
-  Sequences = 1,000 - 128 = 872 sequences
+  Sequences ≈ 1,000 - 128 = 872 sequences
 ```
+
+With `--streaming`, the window instead advances by `context - overlap` tokens each time, giving roughly `tokens / (context - overlap)` sequences: far fewer, at the cost of seeing each position in fewer contexts.
 
 ### Why This Works
 
 Each input position learns to predict its corresponding target:
 
-```
+```text
 Input:   [T, h, e, _, c, a, t, _, s, a, ...]
 Target:  [h, e, _, c, a, t, _, s, a, t, ...]
           ↑  ↑  ↑  ↑  ↑  ↑  ↑  ↑  ↑  ↑
@@ -231,7 +240,7 @@ Target:  [h, e, _, c, a, t, _, s, a, t, ...]
 
 ## Phase 4: Batch Assembly
 
-**Code**: `TextDataLoader.cs:126-151`
+**Code**: `TextDataLoader.cs` (`CreateTrainingBatches`)
 
 Sequences are shuffled and grouped into batches for efficient processing.
 
@@ -247,7 +256,7 @@ random.Shuffle(indices);
 
 ### Batch Creation
 
-```
+```text
 Total sequences: 872
 Batch size: 32
 
@@ -261,7 +270,7 @@ Total batches: ceil(872 / 32) = 28 batches
 
 ### Tensor Shapes
 
-```
+```text
 batchInputs:  [batch_size, context_size] = [32, 128]
 batchTargets: [batch_size, context_size] = [32, 128]
 ```
@@ -278,18 +287,18 @@ This is where the magic happens. Let's trace a batch through the entire model.
 
 ### Step 5.1: Input
 
-```
+```text
 Input tensor shape: [32, 128] (batch_size, sequence_length)
 Contains: Integer token IDs (0-258)
 ```
 
 ### Step 5.2: Token Embedding
 
-**Code**: `TransformerModel.cs:80`
+**Code**: `TransformerModel.cs`
 
 Each token ID is converted to a 128-dimensional vector by looking up a row in the embedding matrix.
 
-```
+```text
 Embedding matrix: [259, 128] (vocabulary_size × embedding_dim)
 
 Token 75 ('H') → Row 75 of embedding matrix → [0.23, -0.15, 0.87, ..., 0.42]
@@ -299,11 +308,11 @@ Output shape: [32, 128, 128] (batch, seq_len, embedding_dim)
 
 ### Step 5.3: Position Embedding
 
-**Code**: `TransformerModel.cs:81`
+**Code**: `TransformerModel.cs`
 
 Each position (0-127) gets its own learned embedding added.
 
-```
+```text
 Position embedding matrix: [128, 128] (context_size × embedding_dim)
 
 Position 0 → Row 0 → [0.11, 0.22, -0.33, ..., 0.44]
@@ -315,9 +324,9 @@ Output shape: [32, 128, 128]
 
 ### Step 5.4: Combine Embeddings
 
-**Code**: `TransformerModel.cs:84`
+**Code**: `TransformerModel.cs`
 
-```
+```text
 x = dropout(token_embedding + position_embedding)
 
 Shape: [32, 128, 128]
@@ -329,7 +338,7 @@ Each block performs attention and feed-forward operations.
 
 #### 5.5.1: Layer Normalization 1
 
-```
+```text
 Normalize across the embedding dimension (last axis)
 Input:  [32, 128, 128]
 Output: [32, 128, 128]
@@ -337,23 +346,23 @@ Output: [32, 128, 128]
 
 #### 5.5.2: Multi-Head Attention
 
-**Code**: `MultiHeadAttention.cs:54-88`
+**Code**: `MultiHeadAttention.cs`
 
 **Project to Q, K, V:**
-```
+```text
 Q = x @ W_q    Shape: [32, 128, 128]
 K = x @ W_k    Shape: [32, 128, 128]
 V = x @ W_v    Shape: [32, 128, 128]
 ```
 
 **Reshape for multi-head:**
-```
+```text
 Q: [32, 128, 128] → [32, 128, 4, 32] → [32, 4, 128, 32]
                     (batch, seq, heads, head_dim) → (batch, heads, seq, head_dim)
 ```
 
 **Compute attention scores:**
-```
+```text
 scores = Q @ K.transpose(-2, -1) / sqrt(32)
 Shape: [32, 4, 128, 128]
 
@@ -361,7 +370,7 @@ Each position attends to all positions (128 × 128 attention matrix per head)
 ```
 
 **Apply causal mask:**
-```
+```text
 Mask upper triangle with -infinity (can't attend to future positions)
 
 Position 0 can only see position 0
@@ -377,22 +386,22 @@ Before softmax:
 ...
 ```
 
-**Softmax:**
-```
-attention_weights = softmax(scores, dim=-1)
+**Softmax (then dropout during training):**
+```text
+attention_weights = dropout(softmax(scores, dim=-1))
 Shape: [32, 4, 128, 128]
 
 Each row sums to 1.0 (probability distribution over which positions to attend to)
 ```
 
 **Apply attention to values:**
-```
+```text
 output = attention_weights @ V
 Shape: [32, 4, 128, 32]
 ```
 
 **Reshape back and project:**
-```
+```text
 output: [32, 4, 128, 32] → [32, 128, 128]
 output = output @ W_out
 Shape: [32, 128, 128]
@@ -400,22 +409,22 @@ Shape: [32, 128, 128]
 
 #### 5.5.3: Residual Connection 1
 
-```
+```text
 x = x + attention_output
 Shape: [32, 128, 128]
 ```
 
 #### 5.5.4: Layer Normalization 2
 
-```
+```text
 Shape: [32, 128, 128]
 ```
 
 #### 5.5.5: Feed-Forward Network
 
-**Code**: `FeedForward.cs:37-43`
+**Code**: `FeedForward.cs`
 
-```
+```text
 x = Linear1(x)      [32, 128, 128] → [32, 128, 512]  (expand)
 x = GELU(x)         [32, 128, 512]                    (activation)
 x = Dropout(x)      [32, 128, 512]                    (regularization)
@@ -424,22 +433,22 @@ x = Linear2(x)      [32, 128, 512] → [32, 128, 128]  (contract)
 
 #### 5.5.6: Residual Connection 2
 
-```
+```text
 x = x + feedforward_output
 Shape: [32, 128, 128]
 ```
 
 ### Step 5.6: Final Layer Norm
 
-```
+```text
 Shape: [32, 128, 128]
 ```
 
 ### Step 5.7: Output Projection
 
-**Code**: `TransformerModel.cs:94`
+**Code**: `TransformerModel.cs`
 
-```
+```text
 logits = x @ W_output
 W_output shape: [128, 259]
 Output shape: [32, 128, 259]
@@ -451,11 +460,11 @@ Each position outputs 259 scores (one per possible token)
 
 ## Phase 6: Loss Calculation
 
-**Code**: `LanguageModel.cs:119-130`
+**Code**: `LanguageModel.cs` (`Train`)
 
 ### Reshape for Cross-Entropy
 
-```
+```text
 logits:  [32, 128, 259] → [4096, 259]  (batch × seq_len predictions)
 targets: [32, 128]      → [4096]       (batch × seq_len targets)
 ```
@@ -464,7 +473,7 @@ targets: [32, 128]      → [4096]       (batch × seq_len targets)
 
 For each of the 4,096 predictions:
 
-```
+```text
 1. Apply softmax to logits → probabilities
 2. Look up probability assigned to the correct target token
 3. Take negative log: loss = -log(probability)
@@ -472,7 +481,7 @@ For each of the 4,096 predictions:
 ```
 
 **Example for one position:**
-```
+```text
 Logits:     [1.2, -0.5, 0.8, ..., 2.1]  (259 values)
 Softmax:    [0.15, 0.03, 0.10, ..., 0.37]
 Target:     token 104 (letter 'e')
@@ -486,7 +495,7 @@ Lower loss = higher probability assigned to correct answer = better!
 
 ## Phase 7: Backward Pass
 
-**Code**: `LanguageModel.cs:133`
+**Code**: `LanguageModel.cs` (`Train`)
 
 ```csharp
 loss.backward();
@@ -512,7 +521,7 @@ The forward pass must store intermediate values (activations) for the backward p
 
 ## Phase 8: Weight Update
 
-**Code**: `LanguageModel.cs:134`
+**Code**: `LanguageModel.cs` (`Train`)
 
 ```csharp
 optimizer.step();
@@ -522,7 +531,7 @@ optimizer.step();
 
 For each parameter:
 
-```
+```text
 1. Get gradient g
 2. Update momentum:      m = β1 × m + (1 - β1) × g
 3. Update velocity:      v = β2 × v + (1 - β2) × g²
@@ -530,7 +539,7 @@ For each parameter:
 5. Update weight:        w = w - learning_rate × m̂ / (√v̂ + ε) - weight_decay × w
 ```
 
-Where:
+Prima creates the optimizer with `optim.AdamW(parameters, lr: LearningRate)`, so the other values are TorchSharp's defaults:
 - β1 = 0.9 (momentum decay)
 - β2 = 0.999 (velocity decay)
 - ε = 1e-8 (numerical stability)
@@ -547,7 +556,7 @@ Where:
 
 ## Complete Training Loop
 
-```
+```text
 For each epoch (1 to 10):
     For each file in data directory:
         Load file text
@@ -584,7 +593,7 @@ Let's trace through training with a tiny example.
 
 ### Setup
 
-```
+```text
 File: "The cat sat."  (12 characters = 12 bytes)
 Context size: 4 (tiny for illustration)
 Batch size: 2
@@ -592,7 +601,7 @@ Batch size: 2
 
 ### Tokenization
 
-```
+```text
 Text:   T   h   e   _   c   a   t   _   s   a   t   .
 Bytes:  84  104 101 32  99  97  116 32  115 97  116 46
 Tokens: 87  107 104 35  102 100 119 35  118 100 119 49
@@ -600,7 +609,7 @@ Tokens: 87  107 104 35  102 100 119 35  118 100 119 49
 
 ### Sequence Creation
 
-```
+```text
 Number of sequences = 12 - 4 = 8
 
 Seq 0: Input [87, 107, 104, 35]   Target [107, 104, 35, 102]   "The "  → "he c"
@@ -615,7 +624,7 @@ Seq 7: Input [35, 118, 100, 119]  Target [118, 100, 119, 49]   " sat"  → "sat.
 
 ### Batching
 
-```
+```text
 Shuffle order: [3, 7, 1, 5, 0, 4, 2, 6]
 
 Batch 0: sequences 3 and 7
@@ -636,7 +645,7 @@ Batch 3: sequences 2 and 6
 
 ### One Forward Pass (Batch 0)
 
-```
+```text
 Input shape: [2, 4]
 After embeddings: [2, 4, 128]
 After 4 transformer blocks: [2, 4, 128]
@@ -691,3 +700,7 @@ Even this "tiny" model has nearly **900,000 parameters** that all need to be upd
 10. **Repeat** for all batches, all files, all epochs
 
 Training is slow because steps 6-9 involve billions of floating-point operations, and you repeat them thousands of times (batches × epochs).
+
+---
+
+**Next:** [Fine-Tuning Guide](FINE_TUNING.md) · **See also:** [Model Concepts](REFERENCE.md) · [Tokenization](TOKENIZATION.md) · [Troubleshooting → Training is slow](TROUBLESHOOTING.md#training-is-slow)

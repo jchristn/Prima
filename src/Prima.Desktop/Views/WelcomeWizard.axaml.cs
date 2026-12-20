@@ -70,11 +70,11 @@ public partial class WelcomeWizard : Window
 
         if (isActive)
         {
-            dot.Fill = this.FindResource("AccentBrush") as IBrush;
+            dot.Fill = this.TryFindResource("AccentBrush", ActualThemeVariant, out var accent) ? accent as IBrush : null;
         }
         else
         {
-            dot.Fill = this.FindResource("BorderBrush") as IBrush;
+            dot.Fill = this.TryFindResource("TextDisabledBrush", ActualThemeVariant, out var muted) ? muted as IBrush : null;
         }
     }
 }

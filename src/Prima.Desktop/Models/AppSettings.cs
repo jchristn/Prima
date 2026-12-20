@@ -55,7 +55,7 @@ public class AppSettings
     #region Device Settings
 
     /// <summary>
-    /// Preferred compute device. Options: "Auto", "CUDA", "CPU".
+    /// Preferred compute device. Options: "Auto", "GPU", "CPU" (older settings files may contain "CUDA", which is treated as "GPU").
     /// </summary>
     public string DefaultDevice { get; set; } = "Auto";
 

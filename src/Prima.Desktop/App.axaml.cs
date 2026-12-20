@@ -1,6 +1,9 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Microsoft.Extensions.DependencyInjection;
 using Prima.Desktop.Data;
@@ -37,6 +40,100 @@ public partial class App : Application
             "Dark" => ThemeVariant.Dark,
             _ => ThemeVariant.Default
         };
+    }
+
+    private static readonly System.Collections.Generic.Dictionary<string, (string Base, string DarkText, string LightSubtle, string DarkSubtle)> AccentPalettes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Blue"] = ("#0F6CBD", "#6CB4F2", "#E8F1FB", "#1E3448"),
+        ["Green"] = ("#107C41", "#6CCB8F", "#E6F4EC", "#1B3326"),
+        ["Purple"] = ("#6B3FA0", "#B79AF0", "#F0EAF8", "#2E2440"),
+        ["Orange"] = ("#B85A00", "#F5A55A", "#FCEFE3", "#3A2A1A"),
+        ["Red"] = ("#C42B1C", "#FF8F84", "#FBEAE8", "#3D1F1D"),
+    };
+
+    /// <summary>
+    /// Applies one of the named accent colors (Blue, Green, Purple, Orange, Red) to the
+    /// app's brand brushes and to FluentTheme's SystemAccentColor family.
+    /// </summary>
+    public void SetAccentColor(string? accent)
+    {
+        if (string.IsNullOrEmpty(accent) || !AccentPalettes.TryGetValue(accent, out var palette))
+        {
+            palette = AccentPalettes["Blue"];
+        }
+
+        var baseColor = Color.Parse(palette.Base);
+        var resources = Resources;
+
+        resources["SystemAccentColor"] = baseColor;
+        resources["SystemAccentColorDark1"] = Shade(baseColor, -0.15);
+        resources["SystemAccentColorDark2"] = Shade(baseColor, -0.30);
+        resources["SystemAccentColorDark3"] = Shade(baseColor, -0.45);
+        resources["SystemAccentColorLight1"] = Shade(baseColor, 0.15);
+        resources["SystemAccentColorLight2"] = Shade(baseColor, 0.35);
+        resources["SystemAccentColorLight3"] = Shade(baseColor, 0.55);
+
+        resources["PrimaryColor"] = baseColor;
+        resources["PrimaryBrush"] = new SolidColorBrush(baseColor);
+        resources["AccentBrush"] = new SolidColorBrush(baseColor);
+        resources["InfoBrush"] = new SolidColorBrush(baseColor);
+        resources["PrimaryDarkBrush"] = new SolidColorBrush(Shade(baseColor, -0.15));
+        resources["PrimaryLightBrush"] = new SolidColorBrush(Shade(baseColor, 0.15));
+
+        SetThemeResource(ThemeVariant.Light, "AccentTextBrush", baseColor);
+        SetThemeResource(ThemeVariant.Light, "AccentSubtleBrush", Color.Parse(palette.LightSubtle));
+        SetThemeResource(ThemeVariant.Light, "NavRailSelectedBrush", Color.Parse(palette.LightSubtle));
+        SetThemeResource(ThemeVariant.Dark, "AccentTextBrush", Color.Parse(palette.DarkText));
+        SetThemeResource(ThemeVariant.Dark, "AccentSubtleBrush", Color.Parse(palette.DarkSubtle));
+        SetThemeResource(ThemeVariant.Dark, "NavRailSelectedBrush", Color.Parse(palette.DarkSubtle));
+    }
+
+    private Style? _fontSizeStyle;
+
+    /// <summary>
+    /// Applies the base text size ("Small", "Medium", "Large") to every window and Fluent control.
+    /// </summary>
+    public void SetFontSize(string? size)
+    {
+        double value = size switch
+        {
+            "Small" => 13,
+            "Large" => 16,
+            _ => 14
+        };
+
+        Resources["ControlContentThemeFontSize"] = value;
+
+        if (_fontSizeStyle != null)
+        {
+            Styles.Remove(_fontSizeStyle);
+        }
+
+        _fontSizeStyle = new Style(x => x.OfType<Window>())
+        {
+            Setters = { new Setter(TemplatedControl.FontSizeProperty, value) }
+        };
+        Styles.Add(_fontSizeStyle);
+    }
+
+    private void SetThemeResource(ThemeVariant variant, string key, Color color)
+    {
+        if (!Resources.ThemeDictionaries.TryGetValue(variant, out var provider) || provider is not ResourceDictionary dictionary)
+        {
+            dictionary = new ResourceDictionary();
+            Resources.ThemeDictionaries[variant] = dictionary;
+        }
+
+        dictionary[key] = new SolidColorBrush(color);
+    }
+
+    private static Color Shade(Color color, double amount)
+    {
+        static byte Mix(byte channel, double amt) => amt >= 0
+            ? (byte)Math.Round(channel + (255 - channel) * amt)
+            : (byte)Math.Round(channel * (1 + amt));
+
+        return Color.FromArgb(color.A, Mix(color.R, amount), Mix(color.G, amount), Mix(color.B, amount));
     }
 
     public override async void OnFrameworkInitializationCompleted()
@@ -176,6 +273,8 @@ public partial class App : Application
             var settings = settingsRepo.LoadAsync().GetAwaiter().GetResult();
             Console.WriteLine($"[Prima] ApplyStartupTheme: Setting theme to {settings.Theme}...");
             SetTheme(settings.Theme);
+            SetAccentColor(settings.AccentColor);
+            SetFontSize(settings.FontSize);
             Console.WriteLine("[Prima] ApplyStartupTheme: Done");
         }
         catch (Exception ex)

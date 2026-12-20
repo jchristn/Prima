@@ -1,8 +1,11 @@
 namespace Prima.Inference
 {
     using System;
-    using System.IO;
-    using System.Linq;
+    using System.Collections.Generic;
+    using System.Diagnostics;
+    using System.Threading;
+    using System.Threading.Tasks;
+    using Prima.Cli;
     using Prima.Core;
 
     /// <summary>
@@ -10,238 +13,162 @@ namespace Prima.Inference
     /// </summary>
     public class Program
     {
+        private const string Tool = "Prima.Inference";
+
         /// <summary>
         /// Entry point for the inference application.
         /// </summary>
         /// <param name="args">Command line arguments.</param>
         public static int Main(string[] args)
         {
-            Console.WriteLine("Prima Transformer Inference");
-            Console.WriteLine("===========================");
-            Console.WriteLine();
+            return PrimaCli.Run(args, BuildSpec(), Execute);
+        }
 
-            // Check for --device-info flag first
-            if (args.Contains("--device-info", StringComparer.OrdinalIgnoreCase))
+        private static CliSpec BuildSpec()
+        {
+            CliSpec spec = new CliSpec(Tool, "Inference", "generate text with a trained Prima model");
+            spec.UsageLines.Add($"{Tool} <model-path> <prompt> [options]");
+            spec.UsageLines.Add($"{Tool} --device-info [--device=<type>]");
+            spec.Positionals.Add(("model-path", "Trained model (.bin, with its .json metadata beside it)"));
+            spec.Positionals.Add(("prompt", "Text to continue; quote it if it contains spaces"));
+
+            spec.Add(Groups.Generation, "--length|--max-tokens", "n", "Maximum number of tokens to generate", "100");
+            spec.Add(Groups.Generation, "--temperature|--temp", "f", "Randomness: 0.7-0.9 is creative, below 0.5 is focused but repetitive", "1.0");
+            spec.AddCommonOptions("inference");
+            spec.Add(Groups.Safety, "--max-tokens-per-second", "n", "Rate-limit generation; 0 is unlimited", "0");
+            spec.Add(Groups.Safety, "--generation-timeout", "s", "Stop generating after this many seconds", "300");
+            spec.Add(Groups.Safety, "--thermal-check-interval", "n", "Tokens between GPU temperature checks", "100");
+            spec.Add(Groups.Safety, "--disable-thermal-protection", null, "Turn off GPU temperature monitoring");
+
+            spec.Examples.Add(("Continue a prompt", $"{Tool} ./models/mygpt.bin \"Once upon a time\" --length=200"));
+            spec.Examples.Add(("More focused output", $"{Tool} ./models/mygpt.bin \"The weather today\" --temperature=0.6"));
+            spec.Examples.Add(("Only the generated text, for scripts", $"{Tool} ./models/mygpt.bin \"Hello\" --quiet > out.txt"));
+            spec.Notes.Add("Options accept --name=value or --name value.");
+            return spec;
+        }
+
+        private static int Execute(ParsedArgs args)
+        {
+            args.RequirePositionals(
+                "Prompts with spaces must be quoted, e.g. \"Once upon a time\". Run 'Prima.Inference --help' for usage.");
+            string modelPath = args.Positionals[0];
+            string prompt = args.Positionals[1];
+
+            int maxLength = args.GetInt("--length", 1) ?? 100;
+            float temperature = args.GetFloat("--temperature", 0, exclusiveMin: true) ?? 1.0f;
+            int maxTokensPerSecond = args.GetInt("--max-tokens-per-second", 0) ?? 0;
+            int generationTimeoutSeconds = args.GetInt("--generation-timeout", 1) ?? 300;
+            int thermalCheckInterval = args.GetInt("--thermal-check-interval", 1) ?? 100;
+            bool disableThermalProtection = args.Has("--disable-thermal-protection");
+            DeviceManager.DevicePreference devicePreference = PrimaCli.ParseDevice(args);
+
+            if (string.IsNullOrEmpty(prompt))
             {
-                return ShowDeviceInfo(args);
+                throw new CliException(ExitCodes.Usage, "The prompt is empty.", "Pass some text to continue, e.g. \"Once upon a time\".");
             }
 
-            if (args.Length < 2)
+            PrimaCli.Banner();
+            string metadataPath = PrimaCli.RequireModelFiles(modelPath, "model-path");
+
+            PrimaCli.InitializeDevice(devicePreference);
+            using (GpuMonitor monitor = new GpuMonitor())
             {
-                PrintUsage();
-                return 1;
+                PrimaCli.PrintHardware(monitor);
             }
 
-            string modelPath = args[0];
-            string prompt = args[1];
+            ModelMetadata metadata = ModelSerializer.LoadMetadata(metadataPath);
+            ModelConfiguration configuration = metadata.Configuration;
+            configuration.DevicePreference = devicePreference;
+            configuration.MaxTokensPerSecond = maxTokensPerSecond;
+            configuration.GenerationTimeoutSeconds = generationTimeoutSeconds;
+            configuration.InferenceThermalCheckInterval = thermalCheckInterval;
+            configuration.DisableThermalProtection = disableThermalProtection;
 
-            int maxLength = 100;
-            float temperature = 1.0f;
-            DeviceManager.DevicePreference devicePreference = DeviceManager.DevicePreference.Auto;
-            int maxTokensPerSecond = 0;
-            int generationTimeoutSeconds = 300;
-            int thermalCheckInterval = 100;
-            bool disableThermalProtection = false;
-
-            // Parse optional parameters
-            for (int i = 2; i < args.Length; i++)
+            Ui.Block("Model", new List<(string, string)>
             {
-                string arg = args[i];
+                ("File", PrimaCli.FileWithSize(modelPath)),
+                ("Name", Ui.Bold(configuration.ModelName) + Ui.Dim($"  ({metadata.Architecture})")),
+                ("Shape", PrimaCli.ModelShape(configuration)),
+                ("Tokenizer", $"{configuration.TokenizerType.ToString().ToLowerInvariant()} {Ui.Dot} {configuration.VocabularySize:N0} tokens"),
+                ("Generation", $"up to {maxLength} tokens {Ui.Dot} temperature {temperature:G}"
+                    + (maxTokensPerSecond > 0 ? $" {Ui.Dot} max {maxTokensPerSecond} tok/s" : string.Empty)),
+            });
 
-                if (arg.StartsWith("--length="))
+            using LanguageModel model = ModelSerializer.CreateModelFromMetadata(metadata);
+            model.Load(modelPath);
+
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            string result = RunWithSpinner("Generating", () => model.Generate(prompt, maxLength, temperature));
+            stopwatch.Stop();
+
+            if (Ui.Quiet)
+            {
+                Ui.Result(result);
+                return ExitCodes.Success;
+            }
+
+            int promptTokens = model.Tokenizer.Encode(prompt).Length;
+            int generatedTokens = Math.Max(0, model.Tokenizer.Encode(result).Length - promptTokens);
+
+            Ui.Section("Output");
+            Ui.Line();
+            string? continuation = result.StartsWith(prompt, StringComparison.Ordinal) ? result.Substring(prompt.Length) : null;
+            if (continuation != null)
+            {
+                Ui.Line(Ui.Dim(prompt) + continuation);
+            }
+            else
+            {
+                Ui.Line(result);
+            }
+
+            Ui.Line();
+            double seconds = Math.Max(0.001, stopwatch.Elapsed.TotalSeconds);
+            Ui.Success($"Generated {generatedTokens} token{(generatedTokens == 1 ? string.Empty : "s")} in {(seconds < 10 ? seconds.ToString("0.00") : seconds.ToString("0.0"))}s {Ui.Dim($"({generatedTokens / seconds:0} tok/s)")}");
+            return ExitCodes.Success;
+        }
+
+        /// <summary>
+        /// Runs work while showing a spinner on interactive terminals (nothing is drawn when redirected).
+        /// </summary>
+        private static T RunWithSpinner<T>(string label, Func<T> work)
+        {
+            if (!Ui.Interactive || Ui.Quiet)
+            {
+                return work();
+            }
+
+            string[] frames = Ui.Unicode
+                ? new[] { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
+                : new[] { "|", "/", "-", "\\" };
+            using CancellationTokenSource done = new CancellationTokenSource();
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Task spinner = Task.Run(async () =>
+            {
+                int frame = 0;
+                while (!done.IsCancellationRequested)
                 {
-                    string value = arg.Substring("--length=".Length);
-                    if (int.TryParse(value, out int parsedLength))
+                    Ui.Live($"{Ui.Cyan(frames[frame++ % frames.Length])} {label} {Ui.Dim(Ui.Duration(stopwatch.Elapsed))}");
+                    try
                     {
-                        maxLength = parsedLength;
+                        await Task.Delay(100, done.Token).ConfigureAwait(false);
+                    }
+                    catch (TaskCanceledException)
+                    {
+                        break;
                     }
                 }
-                else if (arg.StartsWith("--temperature="))
-                {
-                    string value = arg.Substring("--temperature=".Length);
-                    if (float.TryParse(value, out float parsedTemp))
-                    {
-                        temperature = parsedTemp;
-                    }
-                }
-                else if (arg.StartsWith("--device="))
-                {
-                    string value = arg.Substring("--device=".Length).ToLower();
-                    devicePreference = value switch
-                    {
-                        "cuda" or "gpu" => DeviceManager.DevicePreference.Cuda,
-                        "cpu" => DeviceManager.DevicePreference.Cpu,
-                        "auto" => DeviceManager.DevicePreference.Auto,
-                        _ => throw new ArgumentException($"Unknown device: {value}. Use auto, cuda, or cpu.")
-                    };
-                }
-                // Inference safety flags
-                else if (arg.StartsWith("--max-tokens-per-second="))
-                {
-                    if (int.TryParse(arg.Substring("--max-tokens-per-second=".Length), out int rate))
-                        maxTokensPerSecond = rate;
-                }
-                else if (arg.StartsWith("--generation-timeout="))
-                {
-                    if (int.TryParse(arg.Substring("--generation-timeout=".Length), out int timeout))
-                        generationTimeoutSeconds = timeout;
-                }
-                else if (arg.StartsWith("--thermal-check-interval="))
-                {
-                    if (int.TryParse(arg.Substring("--thermal-check-interval=".Length), out int interval))
-                        thermalCheckInterval = interval;
-                }
-                else if (arg.Equals("--disable-thermal-protection", StringComparison.OrdinalIgnoreCase))
-                {
-                    disableThermalProtection = true;
-                }
-            }
-
-            Console.WriteLine($"Model: {modelPath}");
-            Console.WriteLine($"Max Length: {maxLength}");
-            Console.WriteLine($"Temperature: {temperature}");
-            Console.WriteLine();
-
-            // Initialize and display device information
-            DeviceManager.Initialize(devicePreference);
-            Console.WriteLine("Hardware:");
-            Console.WriteLine($"  Device: {DeviceManager.DeviceDescription}");
-            Console.WriteLine($"  CUDA Available: {DeviceManager.IsCudaAvailable}");
-            Console.WriteLine();
+            });
 
             try
             {
-                string metadataPath = Path.ChangeExtension(modelPath, ".json");
-
-                if (!File.Exists(modelPath))
-                {
-                    Console.WriteLine($"Error: Model file not found: {modelPath}");
-                    return 1;
-                }
-
-                if (!File.Exists(metadataPath))
-                {
-                    Console.WriteLine($"Error: Metadata file not found: {metadataPath}");
-                    return 1;
-                }
-
-                Console.WriteLine("Loading model metadata...");
-                ModelMetadata metadata = ModelSerializer.LoadMetadata(metadataPath);
-
-                // Apply device preference and safety settings
-                metadata.Configuration.DevicePreference = devicePreference;
-                metadata.Configuration.MaxTokensPerSecond = maxTokensPerSecond;
-                metadata.Configuration.GenerationTimeoutSeconds = generationTimeoutSeconds;
-                metadata.Configuration.InferenceThermalCheckInterval = thermalCheckInterval;
-                metadata.Configuration.DisableThermalProtection = disableThermalProtection;
-
-                Console.WriteLine($"Model: {metadata.Configuration.ModelName}");
-                Console.WriteLine($"Architecture: {metadata.Architecture}");
-                Console.WriteLine($"Context Size: {metadata.Configuration.ContextSize}");
-                Console.WriteLine($"Layers: {metadata.Configuration.NumberOfLayers}");
-                Console.WriteLine($"Heads: {metadata.Configuration.NumberOfHeads}");
-                Console.WriteLine();
-
-                using (LanguageModel model = ModelSerializer.CreateModelFromMetadata(metadata))
-                {
-                    Console.WriteLine("Loading trained model...");
-                    Console.WriteLine($"Device: {DeviceManager.DeviceDescription}");
-                    model.Load(modelPath);
-
-                    Console.WriteLine();
-                    Console.WriteLine("Prompt:");
-                    Console.WriteLine(prompt);
-                    Console.WriteLine();
-
-                    Console.WriteLine("Generating...");
-                    Console.WriteLine();
-
-                    string result = model.Generate(prompt, maxLength, temperature);
-
-                    Console.WriteLine("Output:");
-                    Console.WriteLine("-------");
-                    Console.WriteLine(result);
-                    Console.WriteLine("-------");
-                    Console.WriteLine();
-                }
-
-                return 0;
+                return work();
             }
-            catch (Exception ex)
+            finally
             {
-                Console.WriteLine();
-                Console.WriteLine($"Error: {ex.Message}");
-                return 1;
-            }
-        }
-
-        private static void PrintUsage()
-        {
-            Console.WriteLine("Usage: Prima.Inference <model-path> <prompt> [options]");
-            Console.WriteLine();
-            Console.WriteLine("Arguments:");
-            Console.WriteLine("  model-path  Path to the trained model file (.bin)");
-            Console.WriteLine("  prompt      The input prompt to send to the model");
-            Console.WriteLine();
-            Console.WriteLine("Options:");
-            Console.WriteLine("  --length=N       Maximum number of tokens to generate (default: 100)");
-            Console.WriteLine("  --temperature=F  Sampling temperature (default: 1.0)");
-            Console.WriteLine("                   Higher = more random, Lower = more deterministic");
-            Console.WriteLine("  --device=TYPE    Device type: auto, cuda, cpu (default: auto)");
-            Console.WriteLine("  --device-info    Display hardware/device information and exit");
-            Console.WriteLine();
-            Console.WriteLine("GPU Safety:");
-            Console.WriteLine("  --max-tokens-per-second=N    Rate limit token generation (0=unlimited)");
-            Console.WriteLine("  --generation-timeout=N       Timeout in seconds (default: 300)");
-            Console.WriteLine("  --thermal-check-interval=N   Tokens between thermal checks (default: 100)");
-            Console.WriteLine("  --disable-thermal-protection Disable GPU thermal monitoring");
-            Console.WriteLine();
-            Console.WriteLine("Example:");
-            Console.WriteLine("  Prima.Inference ./models/mygpt.bin \"Once upon a time\" --length=200");
-            Console.WriteLine("  Prima.Inference ./models/mygpt.bin \"Hello\" --max-tokens-per-second=50");
-            Console.WriteLine("  Prima.Inference --device-info");
-            Console.WriteLine();
-            Console.WriteLine("Notes:");
-            Console.WriteLine("  - A metadata JSON file must exist alongside the model");
-            Console.WriteLine("  - Enclose prompts with spaces in quotes");
-            Console.WriteLine("  - Temperature of 0.7-0.9 often gives good creative results");
-            Console.WriteLine("  - Temperature < 0.5 is more focused but repetitive");
-        }
-
-        private static int ShowDeviceInfo(string[] args)
-        {
-            // Parse device preference if provided
-            var devicePreference = DeviceManager.DevicePreference.Auto;
-            foreach (string arg in args)
-            {
-                if (arg.StartsWith("--device=", StringComparison.OrdinalIgnoreCase))
-                {
-                    string value = arg.Substring("--device=".Length).ToLower();
-                    devicePreference = value switch
-                    {
-                        "cuda" or "gpu" => DeviceManager.DevicePreference.Cuda,
-                        "cpu" => DeviceManager.DevicePreference.Cpu,
-                        _ => DeviceManager.DevicePreference.Auto
-                    };
-                }
-            }
-
-            try
-            {
-                DeviceManager.Initialize(devicePreference);
-
-                Console.WriteLine("Hardware Configuration:");
-                Console.WriteLine("=======================");
-                DeviceManager.PrintDeviceInfo();
-                Console.WriteLine();
-                Console.WriteLine($"Inference will use: {DeviceManager.DeviceDescription}");
-
-                return 0;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error initializing device: {ex.Message}");
-                return 1;
+                done.Cancel();
+                spinner.Wait();
+                Ui.ClearLive();
             }
         }
     }

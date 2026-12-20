@@ -4,7 +4,7 @@
              xmlns:mi="using:Material.Icons.Avalonia"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="700"
+             mc:Ignorable="d" d:DesignWidth="1040" d:DesignHeight="760"
              x:Class="Prima.Desktop.Views.InferenceView"
              x:DataType="vm:InferenceViewModel">
 
@@ -13,95 +13,81 @@
         <KeyBinding Gesture="Escape" Command="{Binding StopGenerationCommand}" />
     </UserControl.KeyBindings>
 
-    <Grid RowDefinitions="Auto,*,Auto">
-        <!-- Model Selection -->
-        <Border Classes="Card" Margin="0,0,0,16">
-            <StackPanel Spacing="8">
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
-                    <StackPanel>
-                        <TextBlock Text="Model" Classes="Label" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="{Binding ModelInfo}" FontWeight="SemiBold" />
-                            <Button Command="{Binding ToggleModelDetailsCommand}"
+    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="16" Margin="{StaticResource PagePadding}" MaxWidth="1280">
+
+        <!-- ============================ Header ============================ -->
+        <StackPanel>
+            <TextBlock Text="Inference" Classes="PageTitle" />
+            <TextBlock Classes="PageSubtitle" Text="Load a model, give it a prompt and see what it writes." />
+        </StackPanel>
+
+        <!-- ============================ Model bar ============================ -->
+        <Border Grid.Row="1" Classes="Card Compact">
+            <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+                    <Border Classes="IconBadge"><mi:MaterialIcon Kind="Brain" /></Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Model" Classes="Caption" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding ModelInfo}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                            <Button Classes="icon" Width="26" Height="26"
+                                    Command="{Binding ToggleModelDetailsCommand}"
                                     IsVisible="{Binding IsModelLoaded}"
-                                    Classes="ghost" Padding="4"
-                                    ToolTip.Tip="Show model details">
+                                    ToolTip.Tip="Show model details" AutomationProperties.Name="Show model details">
                                 <mi:MaterialIcon Kind="InformationOutline" Width="16" Height="16" />
                             </Button>
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- Thermal Throttle Indicator -->
-                <Border Grid.Column="1"
-                        IsVisible="{Binding ShowThermalWarning}"
-                        Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
-                        CornerRadius="4"
-                        Padding="8,4"
-                        Margin="8,0"
-                        VerticalAlignment="Center"
-                        ToolTip.Tip="GPU temperature is elevated. Generation speed may be reduced.">
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <mi:MaterialIcon Kind="Thermometer" Width="16" Height="16"
-                                         Foreground="{DynamicResource SystemFillColorCautionBrush}" />
-                        <TextBlock VerticalAlignment="Center">
-                            <Run Text="{Binding GpuTemperature}" />
-                            <Run Text="°C" />
-                        </TextBlock>
-                        <TextBlock Text="THROTTLING"
-                                   FontWeight="Bold"
-                                   FontSize="10"
-                                   VerticalAlignment="Center"
-                                   IsVisible="{Binding IsThrottling}"
-                                   Foreground="{DynamicResource SystemFillColorCautionBrush}" />
-                    </StackPanel>
-                </Border>
+                    <!-- Thermal throttle indicator -->
+                    <Border Grid.Column="2" Classes="Pill Warning" Padding="10,4"
+                            IsVisible="{Binding ShowThermalWarning}"
+                            ToolTip.Tip="GPU temperature is elevated. Generation may be slower.">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <mi:MaterialIcon Kind="Thermometer" Foreground="{DynamicResource WarningTextBrush}" />
+                            <TextBlock Text="{Binding GpuTemperature, StringFormat={}{0}°C}" />
+                            <TextBlock Text="THROTTLING" IsVisible="{Binding IsThrottling}" />
+                        </StackPanel>
+                    </Border>
 
-                    <Button Grid.Column="2" Command="{Binding BrowseModelCommand}" IsVisible="{Binding !IsModelLoaded}" Margin="8,0">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <mi:MaterialIcon Kind="FileUpload" Width="16" Height="16" />
-                            <TextBlock Text="Load Model" />
-                        </StackPanel>
-                    </Button>
-                    <Button Grid.Column="3" Command="{Binding UnloadModelCommand}" IsVisible="{Binding IsModelLoaded}">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <mi:MaterialIcon Kind="Close" Width="16" Height="16" />
-                            <TextBlock Text="Unload" />
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Command="{Binding BrowseModelCommand}" IsVisible="{Binding !IsModelLoaded}" Classes="accent">
+                            <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="FolderOpenOutline" /><TextBlock Text="Load model…" /></StackPanel>
+                        </Button>
+                        <Button Command="{Binding UnloadModelCommand}" IsVisible="{Binding IsModelLoaded}">
+                            <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="EjectOutline" /><TextBlock Text="Unload" /></StackPanel>
+                        </Button>
+                    </StackPanel>
                 </Grid>
 
-                <!-- Model Details Panel -->
-                <Border IsVisible="{Binding ShowModelDetails}"
-                        Background="{DynamicResource CardBackgroundFillColorSecondary}"
-                        CornerRadius="4"
-                        Padding="12">
-                    <Grid ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto">
-                        <StackPanel Margin="0,0,8,8">
-                            <TextBlock Text="File" Classes="Label" />
-                            <TextBlock Text="{Binding ModelFileName}" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding ModelFileSize}"
-                                       Foreground="{DynamicResource TextFillColorSecondary}"
-                                       FontSize="11" />
+                <!-- Model details -->
+                <Border Classes="Inset" IsVisible="{Binding ShowModelDetails}">
+                    <Grid ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="12">
+                        <StackPanel Classes="Stat">
+                            <TextBlock Text="File" Classes="StatLabel" />
+                            <TextBlock Text="{Binding ModelFileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding ModelFileSize}" Classes="Caption" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="0,0,8,8" IsVisible="{Binding HasModelMetadata}">
-                            <TextBlock Text="Architecture" Classes="Label" />
-                            <TextBlock Text="{Binding ModelArchitecture}" FontWeight="SemiBold" />
+                        <StackPanel Grid.Column="1" Classes="Stat" IsVisible="{Binding HasModelMetadata}">
+                            <TextBlock Text="Architecture" Classes="StatLabel" />
+                            <TextBlock Text="{Binding ModelArchitecture}" FontWeight="SemiBold" TextWrapping="Wrap" />
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Margin="0,0,8,8" IsVisible="{Binding HasModelMetadata}">
-                            <TextBlock Text="Tokenizer" Classes="Label" />
+                        <StackPanel Grid.Column="2" Classes="Stat" IsVisible="{Binding HasModelMetadata}">
+                            <TextBlock Text="Tokenizer" Classes="StatLabel" />
                             <TextBlock Text="{Binding ModelTokenizer}" FontWeight="SemiBold" />
                         </StackPanel>
-                        <StackPanel Grid.Column="3" Margin="0,0,0,8" IsVisible="{Binding HasModelMetadata}">
-                            <TextBlock Text="Context" Classes="Label" />
+                        <StackPanel Grid.Column="3" Classes="Stat" IsVisible="{Binding HasModelMetadata}">
+                            <TextBlock Text="Context length" Classes="StatLabel" />
                             <TextBlock Text="{Binding ModelContextSize}" FontWeight="SemiBold" />
                         </StackPanel>
-                        <StackPanel Grid.Row="1" IsVisible="{Binding HasModelMetadata}">
-                            <TextBlock Text="Parameters" Classes="Label" />
+                        <StackPanel Grid.Row="1" Classes="Stat" IsVisible="{Binding HasModelMetadata}">
+                            <TextBlock Text="Parameters" Classes="StatLabel" />
                             <TextBlock Text="{Binding ModelParameters}" FontWeight="SemiBold" />
                         </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3"
+                        <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Classes="Stat"
                                     IsVisible="{Binding ModelTrainedOn, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                            <TextBlock Text="Trained On" Classes="Label" />
+                            <TextBlock Text="Trained on" Classes="StatLabel" />
                             <TextBlock Text="{Binding ModelTrainedOn}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
@@ -109,20 +95,31 @@
             </StackPanel>
         </Border>
 
-        <!-- Chat Area -->
-        <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
-            <!-- Main Content -->
-            <Grid RowDefinitions="*,Auto,*">
+        <!-- ============================ Workspace ============================ -->
+        <Grid Grid.Row="2" ColumnDefinitions="*,300" ColumnSpacing="16">
+
+            <!-- Prompt + output -->
+            <Grid RowDefinitions="Auto,*" RowSpacing="16">
+
                 <!-- Prompt -->
-                <Border Classes="Card" Margin="0,0,0,8">
-                    <Grid RowDefinitions="Auto,Auto,*,Auto">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="Prompt" Classes="SubsectionHeader" />
-                            <ComboBox Grid.Column="1"
+                <Border Classes="Card Compact">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
+                            <TextBlock Text="Prompt" Classes="GroupTitle" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="icon" Command="{Binding PreviousPromptCommand}"
+                                    ToolTip.Tip="Previous prompt from history" AutomationProperties.Name="Previous prompt">
+                                <mi:MaterialIcon Kind="ChevronUp" />
+                            </Button>
+                            <Button Grid.Column="2" Classes="icon" Command="{Binding NextPromptCommand}"
+                                    ToolTip.Tip="Next prompt from history" AutomationProperties.Name="Next prompt">
+                                <mi:MaterialIcon Kind="ChevronDown" />
+                            </Button>
+                            <ComboBox Grid.Column="3" Margin="8,0,0,0"
                                       ItemsSource="{Binding PromptTemplates}"
                                       SelectedItem="{Binding SelectedTemplate}"
-                                      PlaceholderText="Templates..."
-                                      Width="160">
+                                      PlaceholderText="Insert a template…"
+                                      Width="190"
+                                      AutomationProperties.Name="Prompt template">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Name}" />
@@ -130,232 +127,222 @@
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
                         </Grid>
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,4,0,4">
-                            <Button Command="{Binding PreviousPromptCommand}" ToolTip.Tip="Previous prompt (history)">
-                                <mi:MaterialIcon Kind="ChevronUp" Width="14" Height="14" />
-                            </Button>
-                            <Button Command="{Binding NextPromptCommand}" ToolTip.Tip="Next prompt (history)">
-                                <mi:MaterialIcon Kind="ChevronDown" Width="14" Height="14" />
-                            </Button>
-                        </StackPanel>
-                        <TextBox Grid.Row="2"
-                                 Text="{Binding Prompt}"
+
+                        <TextBox Text="{Binding Prompt}"
                                  AcceptsReturn="True"
                                  TextWrapping="Wrap"
-                                 PlaceholderText="Enter your prompt here..." />
-                        <TextBlock Grid.Row="3" Classes="Caption" Margin="0,4,0,0" Opacity="0.7">
-                            <Run Text="{Binding PromptCharacterCount}" />
-                            <Run Text=" characters, " />
-                            <Run Text="{Binding PromptWordCount}" />
-                            <Run Text=" words" />
-                        </TextBlock>
-                    </Grid>
+                                 MinHeight="96" MaxHeight="180"
+                                 VerticalContentAlignment="Top"
+                                 PlaceholderText="Type the start of some text and the model will continue it…"
+                                 AutomationProperties.Name="Prompt" />
+
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                            <TextBlock Classes="Caption" VerticalAlignment="Center">
+                                <TextBlock.Text>
+                                    <MultiBinding StringFormat="{}{0} characters · {1} words">
+                                        <Binding Path="PromptCharacterCount" />
+                                        <Binding Path="PromptWordCount" />
+                                    </MultiBinding>
+                                </TextBlock.Text>
+                            </TextBlock>
+                            <Button Grid.Column="1" Command="{Binding StopGenerationCommand}" IsVisible="{Binding IsGenerating}"
+                                    ToolTip.Tip="Stop generating (Esc)">
+                                <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="Stop" Foreground="{DynamicResource ErrorTextBrush}" /><TextBlock Text="Stop" /></StackPanel>
+                            </Button>
+                            <Button Grid.Column="2" Command="{Binding GenerateCommand}"
+                                    Classes="accent"
+                                    IsEnabled="{Binding IsModelLoaded}"
+                                    ToolTip.Tip="Generate text (Ctrl+Enter)">
+                                <StackPanel Classes="BtnContent">
+                                    <mi:MaterialIcon Kind="Send" IsVisible="{Binding !IsGenerating}" />
+                                    <ProgressBar IsIndeterminate="True" Width="16" MinWidth="16" IsVisible="{Binding IsGenerating}" />
+                                    <TextBlock Text="{Binding GenerateButtonText}" />
+                                    <Border Classes="Kbd" IsVisible="{Binding !IsGenerating}">
+                                        <TextBlock Text="Ctrl+Enter" />
+                                    </Border>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
                 </Border>
 
-            <!-- Generation Settings -->
-            <Expander Grid.Row="1" Header="Generation Settings" IsExpanded="False" Margin="0,0,0,8">
-                <StackPanel Margin="0,8,0,0" Spacing="12">
-                    <Grid ColumnDefinitions="*,*,*,*">
-                        <StackPanel Margin="0,0,8,0"
-                                    ToolTip.Tip="Maximum number of tokens to generate. Higher values allow longer outputs but take more time.">
-                            <TextBlock Text="Max Length" Classes="Label" />
-                            <NumericUpDown Value="{Binding MaxLength}" Minimum="1" Maximum="2048" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="0,0,8,0"
-                                    ToolTip.Tip="Controls randomness. Lower = more focused/deterministic, Higher = more creative/random. 0.7-0.9 for balanced output.">
-                            <TextBlock Text="Temperature" Classes="Label" />
-                            <NumericUpDown Value="{Binding Temperature}" Minimum="0" Maximum="2" Increment="0.1" FormatString="F2" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Margin="0,0,8,0">
-                            <TextBlock Text="Temperature Preset" Classes="Label" />
-                            <ComboBox ItemsSource="{Binding TemperaturePresets}"
-                                      SelectedItem="{Binding SelectedTemperaturePreset}" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="3">
-                            <CheckBox IsChecked="{Binding StreamTokens}" Content="Stream Tokens" Margin="0,20,0,0" />
-                            <CheckBox IsChecked="{Binding IncludeSpecialTokens}" Content="Show Special Tokens" Margin="0,4,0,0" />
-                        </StackPanel>
-                    </Grid>
-
-                    <!-- Advanced Settings -->
-                    <Expander Header="Advanced Sampling" IsExpanded="{Binding UseAdvancedSettings}">
-                        <Grid ColumnDefinitions="*,*,*,*" Margin="0,8,0,0">
-                            <StackPanel Margin="0,0,8,0"
-                                        ToolTip.Tip="Top-K sampling: Only consider the top K most likely tokens at each step. Lower values = more focused. 0 = disabled.">
-                                <TextBlock Text="Top-K" Classes="Label" />
-                                <NumericUpDown Value="{Binding TopK}" Minimum="0" Maximum="200" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Margin="0,0,8,0"
-                                        ToolTip.Tip="Top-P (nucleus) sampling: Only consider tokens whose cumulative probability exceeds P. Lower values = more focused. 1.0 = disabled.">
-                                <TextBlock Text="Top-P" Classes="Label" />
-                                <NumericUpDown Value="{Binding TopP}" Minimum="0" Maximum="1" Increment="0.05" FormatString="F2" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" Margin="0,0,8,0"
-                                        ToolTip.Tip="Repetition penalty: Reduces likelihood of repeating tokens. Higher values = less repetition. 1.0 = no penalty.">
-                                <TextBlock Text="Repetition Penalty" Classes="Label" />
-                                <NumericUpDown Value="{Binding RepetitionPenalty}" Minimum="0.5" Maximum="2" Increment="0.1" FormatString="F2" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="3">
-                                <TextBlock Text="Sampling Info" Classes="Label" />
-                                <TextBlock FontSize="11" Foreground="{DynamicResource TextFillColorSecondary}" TextWrapping="Wrap" MaxWidth="200">
-                                    Top-K and Top-P work together to control output diversity. Use lower values for more predictable text.
-                                </TextBlock>
+                <!-- Output -->
+                <Border Grid.Row="1" Classes="Card Compact">
+                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <TextBlock Text="Output" Classes="GroupTitle" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                                <StackPanel Classes="Meta">
+                                    <mi:MaterialIcon Kind="Counter" />
+                                    <TextBlock Text="{Binding TokenCount, StringFormat={}{0} tokens}" />
+                                </StackPanel>
+                                <StackPanel Classes="Meta" IsVisible="{Binding HasTokensPerSecond}">
+                                    <mi:MaterialIcon Kind="Speedometer" />
+                                    <TextBlock Text="{Binding RateLimitStatus}" />
+                                    <Border Classes="Pill Warning" IsVisible="{Binding ShowRateLimitWarning}" ToolTip.Tip="Approaching the rate limit">
+                                        <TextBlock Text="LIMIT" />
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Classes="Meta" IsVisible="{Binding IsGenerating}">
+                                    <mi:MaterialIcon Kind="TimerOutline" />
+                                    <TextBlock Text="{Binding TimeoutStatus}" />
+                                    <Border Classes="Pill Error" IsVisible="{Binding ShowTimeoutWarning}" ToolTip.Tip="Generation will time out soon">
+                                        <TextBlock Text="TIMEOUT" />
+                                    </Border>
+                                </StackPanel>
                             </StackPanel>
                         </Grid>
-                    </Expander>
-                </StackPanel>
-            </Expander>
 
-            <!-- Output -->
-            <Border Grid.Row="2" Classes="Card">
-                <Grid RowDefinitions="Auto,*,Auto">
-                    <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="Output" Classes="SubsectionHeader" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
-                            <!-- Token Count -->
-                            <TextBlock VerticalAlignment="Center">
-                                <Run Text="{Binding TokenCount}" />
-                                <Run Text=" tokens" />
-                            </TextBlock>
+                        <TextBox Grid.Row="1"
+                                 Text="{Binding DisplayOutput}"
+                                 IsReadOnly="True"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 VerticalContentAlignment="Top"
+                                 PlaceholderText="Generated text will appear here."
+                                 AutomationProperties.Name="Output" />
 
-                            <!-- Token Rate with Rate Limit Indicator -->
-                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
-                                        IsVisible="{Binding HasTokensPerSecond}">
-                                <mi:MaterialIcon Kind="Speedometer" Width="14" Height="14"
-                                                 Foreground="{DynamicResource TextFillColorSecondary}" />
-                                <TextBlock Text="{Binding RateLimitStatus}"
-                                           Foreground="{DynamicResource TextFillColorSecondary}" />
-                                <!-- Rate limit warning indicator -->
-                                <Border CornerRadius="4" Padding="4,1"
-                                        Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
-                                        IsVisible="{Binding ShowRateLimitWarning}"
-                                        ToolTip.Tip="Approaching rate limit">
-                                    <TextBlock Text="LIMIT" FontSize="9" FontWeight="Bold"
-                                               Foreground="{DynamicResource SystemFillColorCautionBrush}" />
-                                </Border>
-                            </StackPanel>
-
-                            <!-- Timeout Status (visible during generation) -->
-                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
-                                        IsVisible="{Binding IsGenerating}">
-                                <mi:MaterialIcon Kind="Timer" Width="14" Height="14"
-                                                 Foreground="{DynamicResource TextFillColorSecondary}" />
-                                <TextBlock Text="{Binding TimeoutStatus}"
-                                           Foreground="{DynamicResource TextFillColorSecondary}" />
-                                <!-- Timeout warning when less than 30 seconds -->
-                                <Border CornerRadius="4" Padding="4,1"
-                                        Background="{DynamicResource SystemFillColorCriticalBackgroundBrush}"
-                                        IsVisible="{Binding ShowTimeoutWarning}"
-                                        ToolTip.Tip="Generation will timeout soon">
-                                    <TextBlock Text="TIMEOUT" FontSize="9" FontWeight="Bold" Foreground="Red" />
-                                </Border>
-                            </StackPanel>
-                        </StackPanel>
-                    </Grid>
-                    <TextBox Grid.Row="1"
-                             Text="{Binding DisplayOutput}"
-                             IsReadOnly="True"
-                             AcceptsReturn="True"
-                             TextWrapping="Wrap" />
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,8,0,0">
-                        <Button Command="{Binding ClearOutputCommand}">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <mi:MaterialIcon Kind="Delete" Width="16" Height="16" />
-                                <TextBlock Text="Clear" />
-                            </StackPanel>
-                        </Button>
-                        <Button Command="{Binding CopyOutputCommand}">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <mi:MaterialIcon Kind="ContentCopy" Width="16" Height="16" />
-                                <TextBlock Text="Copy" />
-                            </StackPanel>
-                        </Button>
-                        <Button Command="{Binding SaveOutputCommand}">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <mi:MaterialIcon Kind="ContentSave" Width="16" Height="16" />
-                                <TextBlock Text="Save" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                </Grid>
-            </Border>
-        </Grid>
-
-            <!-- Conversation History Panel (Collapsible) -->
-            <Expander Grid.Column="1" ExpandDirection="Left" IsExpanded="False" Margin="8,0,0,0">
-                <Expander.Header>
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <mi:MaterialIcon Kind="History" Width="16" Height="16" />
-                        <TextBlock Text="History" />
-                    </StackPanel>
-                </Expander.Header>
-                <Border Classes="Card" Width="280" Padding="8">
-                    <Grid RowDefinitions="Auto,*,Auto">
-                        <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,0,8">
-                            <Button Command="{Binding NewConversationCommand}" ToolTip.Tip="Start new conversation">
-                                <mi:MaterialIcon Kind="Plus" Width="14" Height="14" />
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                            <Button Classes="subtle" Command="{Binding CopyOutputCommand}">
+                                <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="ContentCopy" /><TextBlock Text="Copy" /></StackPanel>
                             </Button>
-                            <Button Command="{Binding SaveConversationCommand}" ToolTip.Tip="Save conversation">
-                                <mi:MaterialIcon Kind="ContentSave" Width="14" Height="14" />
+                            <Button Classes="subtle" Command="{Binding SaveOutputCommand}">
+                                <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="ContentSaveOutline" /><TextBlock Text="Save…" /></StackPanel>
                             </Button>
-                            <Button Command="{Binding LoadConversationCommand}" ToolTip.Tip="Load conversation">
-                                <mi:MaterialIcon Kind="FolderOpen" Width="14" Height="14" />
+                            <Button Classes="subtle" Command="{Binding ClearOutputCommand}">
+                                <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="DeleteOutline" /><TextBlock Text="Clear" /></StackPanel>
                             </Button>
                         </StackPanel>
-                        <ListBox Grid.Row="1"
-                                 ItemsSource="{Binding ConversationHistory}"
-                                 SelectedItem="{Binding SelectedConversation}"
-                                 MaxHeight="400">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Padding="4" Margin="0,2">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Prompt}"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       MaxWidth="240"
-                                                       FontWeight="SemiBold" />
-                                            <TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss}'}"
-                                                       Opacity="0.6"
-                                                       FontSize="11" />
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                        <Button Grid.Row="2"
-                                Command="{Binding UseSelectedConversationCommand}"
-                                HorizontalAlignment="Stretch"
-                                Margin="0,8,0,0">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <mi:MaterialIcon Kind="ArrowLeft" Width="14" Height="14" />
-                                <TextBlock Text="Use Selected" />
-                            </StackPanel>
-                        </Button>
                     </Grid>
                 </Border>
-            </Expander>
-        </Grid>
+            </Grid>
 
-        <!-- Generate Button -->
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button Command="{Binding StopGenerationCommand}" IsVisible="{Binding IsGenerating}">
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                    <mi:MaterialIcon Kind="Stop" Width="16" Height="16" />
-                    <TextBlock Text="Stop" />
+            <!-- Side panel: settings + history -->
+            <ScrollViewer Grid.Column="1">
+                <StackPanel Spacing="16">
+                    <Border Classes="Card Compact">
+                        <StackPanel Spacing="14">
+                            <TextBlock Text="Generation settings" Classes="GroupTitle" />
+
+                            <StackPanel Classes="Field">
+                                <StackPanel Classes="LabelRow">
+                                    <TextBlock Text="Style" Classes="FieldLabel" />
+                                    <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="A quick way to set the temperature. Precise gives focused, predictable text; Creative gives more varied and surprising text." />
+                                </StackPanel>
+                                <ComboBox ItemsSource="{Binding TemperaturePresets}" SelectedItem="{Binding SelectedTemperaturePreset}"
+                                          HorizontalAlignment="Stretch" AutomationProperties.Name="Style preset" />
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                <StackPanel Classes="Field">
+                                    <StackPanel Classes="LabelRow">
+                                        <TextBlock Text="Temperature" Classes="FieldLabel" />
+                                        <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Controls randomness. Lower (0.2–0.5) is focused and repetitive; higher (0.9–1.5) is creative but may ramble. 0.7–0.9 is balanced." />
+                                    </StackPanel>
+                                    <NumericUpDown Value="{Binding Temperature}" Minimum="0" Maximum="2" Increment="0.1" FormatString="F2"
+                                                   AutomationProperties.Name="Temperature" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Classes="Field">
+                                    <StackPanel Classes="LabelRow">
+                                        <TextBlock Text="Max length" Classes="FieldLabel" />
+                                        <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="The most tokens (roughly word pieces) to generate. Longer outputs take more time." />
+                                    </StackPanel>
+                                    <NumericUpDown Value="{Binding MaxLength}" Minimum="1" Maximum="2048"
+                                                   AutomationProperties.Name="Max length" />
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel Spacing="2">
+                                <CheckBox IsChecked="{Binding StreamTokens}" Content="Show text as it is generated" />
+                                <CheckBox IsChecked="{Binding IncludeSpecialTokens}" Content="Show special tokens"
+                                          ToolTip.Tip="Show internal markers such as end-of-text tokens in the output" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="10">
+                                <ToggleButton Classes="Disclosure" IsChecked="{Binding UseAdvancedSettings}" Margin="-6,0,0,0">
+                                    <StackPanel Classes="BtnContent">
+                                        <mi:MaterialIcon Classes="Chevron" />
+                                        <TextBlock Text="Advanced sampling" />
+                                    </StackPanel>
+                                </ToggleButton>
+                                <StackPanel Spacing="12" IsVisible="{Binding UseAdvancedSettings}">
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                        <StackPanel Classes="Field">
+                                            <StackPanel Classes="LabelRow">
+                                                <TextBlock Text="Top-K" Classes="FieldLabel" />
+                                                <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Only pick from the K most likely next tokens. Lower is more focused. 0 turns it off." />
+                                            </StackPanel>
+                                            <NumericUpDown Value="{Binding TopK}" Minimum="0" Maximum="200" AutomationProperties.Name="Top-K" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Classes="Field">
+                                            <StackPanel Classes="LabelRow">
+                                                <TextBlock Text="Top-P" Classes="FieldLabel" />
+                                                <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Nucleus sampling: only pick from the smallest set of tokens whose probabilities add up to P. Lower is more focused. 1.0 turns it off." />
+                                            </StackPanel>
+                                            <NumericUpDown Value="{Binding TopP}" Minimum="0" Maximum="1" Increment="0.05" FormatString="F2" AutomationProperties.Name="Top-P" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <StackPanel Classes="Field">
+                                        <StackPanel Classes="LabelRow">
+                                            <TextBlock Text="Repetition penalty" Classes="FieldLabel" />
+                                            <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Discourages repeating the same words. Higher means less repetition. 1.0 means no penalty." />
+                                        </StackPanel>
+                                        <NumericUpDown Value="{Binding RepetitionPenalty}" Minimum="0.5" Maximum="2" Increment="0.1" FormatString="F2"
+                                                       AutomationProperties.Name="Repetition penalty" />
+                                        <TextBlock Classes="Helper" Text="Raise slightly (1.1–1.3) if the model repeats itself." />
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- History -->
+                    <Border Classes="Card Compact">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                                <TextBlock Text="History" Classes="GroupTitle" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Classes="icon" Command="{Binding NewConversationCommand}"
+                                        ToolTip.Tip="Start a new conversation" AutomationProperties.Name="New conversation">
+                                    <mi:MaterialIcon Kind="Plus" />
+                                </Button>
+                                <Button Grid.Column="2" Classes="icon" Command="{Binding SaveConversationCommand}"
+                                        ToolTip.Tip="Save conversation to a file" AutomationProperties.Name="Save conversation">
+                                    <mi:MaterialIcon Kind="ContentSaveOutline" />
+                                </Button>
+                                <Button Grid.Column="3" Classes="icon" Command="{Binding LoadConversationCommand}"
+                                        ToolTip.Tip="Open a saved conversation" AutomationProperties.Name="Open conversation">
+                                    <mi:MaterialIcon Kind="FolderOpenOutline" />
+                                </Button>
+                            </Grid>
+
+                            <TextBlock Classes="Helper" Text="Your prompts and results appear here."
+                                       IsVisible="{Binding !ConversationHistory.Count}" />
+
+                            <ListBox ItemsSource="{Binding ConversationHistory}"
+                                     SelectedItem="{Binding SelectedConversation}"
+                                     MaxHeight="260"
+                                     Background="Transparent"
+                                     IsVisible="{Binding ConversationHistory.Count}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding Prompt}" TextTrimming="CharacterEllipsis" FontWeight="Medium" />
+                                            <TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss}'}" Classes="Caption" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <Button Command="{Binding UseSelectedConversationCommand}" HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center"
+                                    IsVisible="{Binding ConversationHistory.Count}">
+                                <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="ArrowULeftTop" /><TextBlock Text="Reuse selected prompt" /></StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
-            </Button>
-            <Button Command="{Binding GenerateCommand}"
-                    Classes="accent"
-                    IsEnabled="{Binding IsModelLoaded}"
-                    ToolTip.Tip="Generate text (Ctrl+Enter)">
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                    <mi:MaterialIcon Kind="Send" Width="16" Height="16" IsVisible="{Binding !IsGenerating}" />
-                    <ProgressBar IsIndeterminate="True" Width="16" Height="16" IsVisible="{Binding IsGenerating}" />
-                    <TextBlock Text="{Binding GenerateButtonText}" />
-                    <TextBlock Text="(Ctrl+Enter)" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding !IsGenerating}" />
-                </StackPanel>
-            </Button>
-        </StackPanel>
+            </ScrollViewer>
+        </Grid>
     </Grid>
 
 </UserControl>

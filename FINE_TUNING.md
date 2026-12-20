@@ -1,10 +1,11 @@
-# Prima Fine-Tuning Process: A Deep Dive
+# Fine-Tuning Guide
 
-This document explains how fine-tuning differs from training, when to use it, and exactly what happens during the process.
+**What this covers:** what fine-tuning is, when to use it instead of training from scratch, how Prima's fine-tuning works step by step, how to pick settings, and how to avoid "catastrophic forgetting".
+**Who it's for:** anyone with a trained model who wants to adapt it to a style, domain or task. To run it straight away, see [`Prima.FineTuning`](CLI.md#primafinetuning) or the desktop **Fine-Tuning** screen ([guide](src/Prima.Desktop/README.md#fine-tuning)).
 
 ---
 
-## Table of Contents
+## Contents
 
 1. [What Is Fine-Tuning?](#what-is-fine-tuning)
 2. [Training vs Fine-Tuning](#training-vs-fine-tuning)
@@ -16,6 +17,7 @@ This document explains how fine-tuning differs from training, when to use it, an
 8. [Catastrophic Forgetting](#catastrophic-forgetting)
 9. [Best Practices](#best-practices)
 10. [Concrete Example](#concrete-example)
+11. [Running Fine-Tuning](#running-fine-tuning)
 
 ---
 
@@ -85,7 +87,7 @@ The person already knows grammar, vocabulary, and how sentences work. You're jus
 
 ### Overview
 
-```
+```text
 ┌─────────────────┐
 │  Pre-trained    │
 │  Model (.bin)   │
@@ -134,10 +136,10 @@ The person already knows grammar, vocabulary, and how sentences work. You're jus
 ### Default Fine-Tuning Configuration
 
 ```csharp
-// Prima.FineTuning/Program.cs:32-34
-int epochs = 5;           // vs 10 for training
-float learningRate = 0.0001f;  // vs 0.001 for training
-int batchSize = 16;       // vs 32 for training
+// Prima.FineTuning/Program.cs: defaults when the option is not given
+int epochs = args.GetInt("--epochs", 1) ?? 5;                              // vs 10 for training
+float learningRate = args.GetFloat("--learning-rate", 0, exclusiveMin: true) ?? 0.0001f;  // vs 0.001
+int batchSize = args.GetInt("--batch", 1) ?? 16;                           // vs 32 for training
 ```
 
 ### Why These Values?
@@ -146,11 +148,11 @@ int batchSize = 16;       // vs 32 for training
 |-----------|----------|-------------|--------|
 | Learning rate | 0.001 | 0.0001 | Preserve existing knowledge |
 | Epochs | 10 | 5 | Prevent overfitting on small data |
-| Batch size | 16 | 32 | More updates per epoch |
+| Batch size | 32 | 16 | More updates per epoch |
 
 ### The Learning Rate Effect
 
-```
+```text
 Learning Rate = 0.001 (training):
   Before: weights = [0.5, -0.3, 0.8, ...]
   Gradient: [0.1, -0.2, 0.05, ...]
@@ -170,19 +172,18 @@ Learning Rate = 0.0001 (fine-tuning):
 
 ### Step 1: Load Metadata
 
-**Code**: `Prima.FineTuning/Program.cs:91-92`
+**Code**: `Prima.FineTuning/Program.cs`
 
 ```csharp
-string metadataPath = Path.ChangeExtension(modelPath, ".json");
+string metadataPath = PrimaCli.RequireModelFiles(modelPath, "model-path");   // <model>.json beside <model>.bin
 ModelMetadata metadata = ModelSerializer.LoadMetadata(metadataPath);
 ```
 
-The metadata file contains:
+The metadata file contains (abridged; the full `Configuration` also holds tokenizer, device and safety settings):
 ```json
 {
-  "ModelName": "PrimaGPT",
-  "Architecture": "TransformerModel",
   "Configuration": {
+    "ModelName": "PrimaGPT",
     "VocabularySize": 259,
     "EmbeddingDimension": 128,
     "NumberOfHeads": 4,
@@ -190,12 +191,19 @@ The metadata file contains:
     "FeedForwardDimension": 512,
     "ContextSize": 128,
     "DropoutRate": 0.1,
+    "Epochs": 10,
     "LearningRate": 0.001,
     "BatchSize": 32,
-    "Epochs": 10
-  }
+    "TokenizerType": 0
+  },
+  "Version": "1.1",
+  "Architecture": "Transformer",
+  "TokenizerType": 0,
+  "Tokenizer": { "Characters": null, "Vocabulary": null, "Merges": null }
 }
 ```
+
+If the `.json` file is missing, `Prima.FineTuning` stops with exit code 3.
 
 **Why load metadata?**
 - Must create a model with the exact same architecture as the saved weights
@@ -203,22 +211,23 @@ The metadata file contains:
 
 ### Step 2: Override Training Parameters
 
-**Code**: `Prima.FineTuning/Program.cs:94-97`
+**Code**: `Prima.FineTuning/Program.cs`
 
 ```csharp
-metadata.Configuration.Epochs = epochs;        // 5
-metadata.Configuration.LearningRate = learningRate;  // 0.0001
-metadata.Configuration.BatchSize = batchSize;  // 16
+ModelConfiguration configuration = metadata.Configuration;
+configuration.Epochs = epochs;              // 5
+configuration.LearningRate = learningRate;  // 0.0001
+configuration.BatchSize = batchSize;        // 16
 ```
 
-The architecture stays the same, but training behavior changes.
+The architecture and tokenizer stay the same, but training behavior changes. Streaming settings and the device also come from the command line, and safety switches such as `--eco-mode` start from their defaults rather than being inherited from the base model.
 
 ### Step 3: Create Model from Metadata
 
-**Code**: `Prima.FineTuning/Program.cs:107`
+**Code**: `Prima.FineTuning/Program.cs`
 
 ```csharp
-using (LanguageModel model = ModelSerializer.CreateModelFromMetadata(metadata))
+using LanguageModel model = ModelSerializer.CreateModelFromMetadata(metadata);
 ```
 
 This creates:
@@ -228,15 +237,14 @@ This creates:
 
 ### Step 4: Load Pre-trained Weights
 
-**Code**: `Prima.FineTuning/Program.cs:109-110`
+**Code**: `Prima.FineTuning/Program.cs`
 
 ```csharp
-Console.WriteLine("Loading pre-trained weights...");
 model.Load(modelPath);
 ```
 
 **What happens:**
-```
+```text
 Random weights in new model:    [0.12, -0.45, 0.78, ...]
 Pre-trained weights from file:  [0.52, -0.33, 0.81, ...]
 
@@ -248,24 +256,25 @@ All ~900,000 parameters are loaded from the `.bin` file.
 
 ### Step 5: Load Fine-Tuning Data
 
-**Code**: `Prima.FineTuning/Program.cs:105`
+**Code**: `Prima.FineTuning/Program.cs`
 
 ```csharp
-TextDataLoader dataLoader = new TextDataLoader(inputDirectory);
+new TextDataLoader(inputDirectory)          // *.txt files
+new StructuredDataLoader(inputDirectory)    // *.jsonl files, with --jsonl
 ```
 
 The fine-tuning data should be:
-- Text files in the specified directory
+- Text files directly inside the specified directory
 - Domain-specific content you want the model to learn
 - Typically smaller than original training data
 
-### JSONL with Metadata/Features (Optional)
+### JSONL with Metadata and Features
 
 If you fine-tune from JSONL, each record can include `metadata`, `features`,
 and `annotations` alongside `text`. Prima injects these as tagged lines
 before the text, for example:
 
-```
+```text
 <META:author=Mark Twain>
 <FEAT:language=en>
 <ANN:instruction=Rewrite in a single sentence.>
@@ -278,12 +287,14 @@ style, or task.
 
 ### Step 6: Run Training Loop
 
-**Code**: `Prima.FineTuning/Program.cs:113-114`
+**Code**: `Prima.FineTuning/Program.cs`
 
 ```csharp
-Console.WriteLine("Fine-tuning model...");
-model.Train(dataLoader, message => Console.WriteLine(message));
+model.Train(new TextDataLoader(inputDirectory), progress.Handle, cancel.Token,
+            progressIntervalMs: progressIntervalMs);
 ```
+
+Pressing Ctrl-C once stops after the current batch and still saves the model (exit code 130).
 
 **This is the exact same training loop used for initial training:**
 1. Tokenize text
@@ -298,7 +309,7 @@ See [TRAINING.md](TRAINING.md) for full details on each step.
 
 ### Step 7: Save Fine-Tuned Model
 
-**Code**: `Prima.FineTuning/Program.cs:117-126`
+**Code**: `Prima.FineTuning/Program.cs`
 
 ```csharp
 model.Save(outputModelPath);
@@ -327,7 +338,7 @@ Every single parameter in the model gets updated:
 
 Because of the low learning rate, changes are subtle:
 
-```
+```text
 Example weight evolution:
 
 After pre-training:     0.523456
@@ -340,7 +351,7 @@ while preserving most of its original knowledge.
 
 ### Visualization
 
-```
+```text
 Before Fine-Tuning (General Model):
 ┌─────────────────────────────────────────────────┐
 │  "The" → common words like "cat", "dog", "man"  │
@@ -364,7 +375,7 @@ After Fine-Tuning on Medical Text:
 
 If you fine-tune too aggressively (high learning rate, many epochs), the model can "forget" what it learned during pre-training.
 
-```
+```text
 Aggressive Fine-Tuning:
 ┌─────────────────────────────────────────────────┐
 │  Before: Knows "cat", "dog", "patient", "car"   │
@@ -388,7 +399,7 @@ Aggressive Fine-Tuning:
 ### Prevention Strategies
 
 1. Use even lower learning rate (0.00001) for very small datasets
-2. Early stopping if validation loss increases
+2. Early stopping if validation loss increases (not built in yet; validation and early stopping are on the [Roadmap](ROADMAP.md#phase-2-evaluation-and-model-selection))
 3. Mix some original training data with fine-tuning data
 
 ---
@@ -397,7 +408,7 @@ Aggressive Fine-Tuning:
 
 ### Data Preparation
 
-```
+```text
 Good Fine-Tuning Data:
 ├── Clean, well-formatted text
 ├── Representative of target domain
@@ -436,7 +447,7 @@ Let's trace through fine-tuning a model trained on general text to understand Sh
 
 ### Setup
 
-```
+```text
 Base model: trained on general English text (news, books, etc.)
 Fine-tuning data: shakespeare.txt (100KB)
 
@@ -446,7 +457,7 @@ Directory: ./shakespeare/
 
 ### Configuration
 
-```
+```text
 Base model architecture:
   - 4 layers, 4 heads, 128 embedding, 128 context
 
@@ -459,24 +470,24 @@ Fine-tuning parameters:
 ### Process
 
 **Step 1: Load base model**
-```
+```text
 Weights loaded: 876,032 parameters
 All weights reflect general English patterns
 ```
 
 **Step 2: Tokenize Shakespeare**
-```
+```text
 100,000 bytes → 100,000 tokens
 Example: "To be, or not to be" → [87, 114, 35, 101, 104, ...]
 ```
 
 **Step 3: Create sequences**
-```
+```text
 Number of sequences = 100,000 - 128 = 99,872 sequences
 ```
 
 **Step 4: Training loop**
-```
+```text
 Sequences per epoch: 99,872
 Batches per epoch: ceil(99,872 / 16) = 6,242 batches
 Total batches (5 epochs): 31,210 batches
@@ -491,13 +502,13 @@ Each batch:
 **Step 5: Weight changes**
 
 Before fine-tuning, the embedding for "thou" (bytes: 116, 104, 111, 117):
-```
+```text
 Embedding[119] (letter 't' shifted): [0.23, -0.15, 0.87, ..., 0.42]
 These values encode general patterns about 't'
 ```
 
 After fine-tuning:
-```
+```text
 Embedding[119]: [0.24, -0.14, 0.88, ..., 0.43]
 Now also encodes "t often followed by h-o-u in this domain"
 ```
@@ -505,12 +516,12 @@ Now also encodes "t often followed by h-o-u in this domain"
 ### Results
 
 **Before fine-tuning (prompt: "To be"):**
-```
+```text
 To be a good person is important. We should always try to help others...
 ```
 
 **After fine-tuning (prompt: "To be"):**
-```
+```text
 To be, or not to be, that is the question. Whether 'tis nobler in the mind...
 ```
 
@@ -527,33 +538,37 @@ While preserving:
 
 ---
 
-## Command-Line Usage
+## Running Fine-Tuning
 
-### Basic Fine-Tuning
+### Command Line
 
 ```bash
+# Defaults: 5 epochs, batch 16, learning rate 0.0001
 Prima.FineTuning ./models/base.bin ./fine-tune-data ./models/finetuned.bin
-```
 
-### With Custom Parameters
-
-```bash
+# Custom parameters (aliases --lr and --batch-size also work)
 Prima.FineTuning ./models/base.bin ./shakespeare ./models/shakespeare.bin \
     --epochs=3 \
     --learning-rate=0.00005 \
     --batch=8
 ```
 
+From a source checkout, run it as `dotnet run --project src/Prima.FineTuning -f net10.0 -- <arguments>`. All options are in the [Command-Line Reference](CLI.md#primafinetuning).
+
 ### Required Files
 
-```
+```text
 ./models/
 ├── base.bin      # Pre-trained weights (required)
-└── base.json     # Metadata file (required, must match .bin name)
+└── base.json     # Metadata file (required, must match the .bin name)
 
 ./shakespeare/
-└── *.txt         # Fine-tuning text files
+└── *.txt         # Fine-tuning text files (or *.jsonl with --jsonl)
 ```
+
+### Desktop App
+
+Open **Fine-Tuning** (<kbd>Ctrl</kbd>+<kbd>2</kbd>), or click **Fine-tune** on a model in the **Models** library. Choose the base model and data, keep **Use recommended settings** on for the gentle defaults, choose where to save, and press **Start fine-tuning**. The base model is never changed. See the [desktop guide](src/Prima.Desktop/README.md#fine-tuning).
 
 ---
 
@@ -568,3 +583,7 @@ Fine-tuning in Prima:
 5. **Avoids catastrophic forgetting** through careful hyperparameter selection
 
 The key insight: fine-tuning is just continued training with different data and more careful settings. The model architecture and training algorithm are identical.
+
+---
+
+**Next:** [Exporting Models](MODEL_EXPORT.md) · **See also:** [How Training Works](TRAINING.md) · [Command-Line Reference](CLI.md#primafinetuning)

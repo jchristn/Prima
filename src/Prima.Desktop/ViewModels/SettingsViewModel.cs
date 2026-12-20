@@ -38,6 +38,18 @@ public partial class SettingsViewModel : WorkspaceViewModel
         App.Instance?.SetTheme(value);
     }
 
+    partial void OnAccentColorChanged(string value)
+    {
+        // Apply accent immediately
+        App.Instance?.SetAccentColor(value);
+    }
+
+    partial void OnFontSizeChanged(string value)
+    {
+        // Apply text size immediately
+        App.Instance?.SetFontSize(value);
+    }
+
     // Paths
     [ObservableProperty] private string? _modelLibraryPath;
     [ObservableProperty] private string? _dataLibraryPath;
@@ -93,7 +105,7 @@ public partial class SettingsViewModel : WorkspaceViewModel
     public ObservableCollection<string> ThemeOptions { get; } = new() { "Default", "Light", "Dark" };
     public ObservableCollection<string> AccentColorOptions { get; } = new() { "Blue", "Green", "Purple", "Orange", "Red" };
     public ObservableCollection<string> FontSizeOptions { get; } = new() { "Small", "Medium", "Large" };
-    public ObservableCollection<string> DeviceOptions { get; } = new() { "Auto", "CUDA", "CPU" };
+    public ObservableCollection<string> DeviceOptions { get; } = new() { "Auto", "GPU", "CPU" };
     public ObservableCollection<string> SafetyModeOptions { get; } = new() { "Conservative", "Balanced", "Performance", "Unrestricted" };
 
     // Safety Mode Descriptions
@@ -152,7 +164,10 @@ public partial class SettingsViewModel : WorkspaceViewModel
         ModelLibraryPath = _settings.ModelLibraryPath ?? _database.DefaultModelPath;
         DataLibraryPath = _settings.DataLibraryPath ?? _database.DefaultDataPath;
         ExportPath = _settings.ExportPath;
-        DefaultDevice = _settings.DefaultDevice;
+        // "CUDA" was the label used by earlier versions; it now appears as the generic "GPU".
+        DefaultDevice = string.Equals(_settings.DefaultDevice, "CUDA", StringComparison.OrdinalIgnoreCase)
+            ? "GPU"
+            : _settings.DefaultDevice;
         MinimumGpuMemoryMb = _settings.MinimumGpuMemoryMb;
         ForceCpu = _settings.ForceCpu;
         DefaultSafetyMode = _settings.DefaultSafetyMode;

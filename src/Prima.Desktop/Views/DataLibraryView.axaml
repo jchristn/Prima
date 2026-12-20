@@ -6,7 +6,7 @@
              xmlns:conv="using:Prima.Desktop.Converters"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="700"
+             mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="760"
              x:Class="Prima.Desktop.Views.DataLibraryView"
              x:DataType="vm:DataLibraryViewModel">
 
@@ -15,225 +15,187 @@
         <conv:DateTimeToRelativeConverter x:Key="DateTimeToRelative" />
     </UserControl.Resources>
 
-    <Grid ColumnDefinitions="*,Auto">
-        <!-- Main Content -->
-        <Grid RowDefinitions="Auto,Auto,*" Margin="0,0,16,0">
-            <TextBlock Text="Training Data Library" Classes="SectionHeader" />
+    <Grid Margin="{StaticResource PagePadding}">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="16">
+
+            <!-- Header -->
+            <Grid Classes="PageHeader" ColumnDefinitions="*,Auto" Margin="0">
+                <StackPanel>
+                    <TextBlock Text="Training Data" Classes="PageTitle" />
+                    <TextBlock Classes="PageSubtitle" Text="Folders and files of text that you can train or fine-tune on. Prima reads them in place — nothing is copied." />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Command="{Binding AddFileCommand}" ToolTip.Tip="Add one or more individual files">
+                        <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="FilePlusOutline" /><TextBlock Text="Add file…" /></StackPanel>
+                    </Button>
+                    <Button Command="{Binding AddFolderCommand}" Classes="accent" ToolTip.Tip="Add a folder of text files">
+                        <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="FolderPlusOutline" /><TextBlock Text="Add folder…" /></StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
 
             <!-- Toolbar -->
-            <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,0,0,16">
-                <TextBox Text="{Binding SearchText}" PlaceholderText="Search datasets..." />
-                <ComboBox Grid.Column="1" ItemsSource="{Binding FormatOptions}" SelectedItem="{Binding SelectedFormat}" Margin="8,0" Width="120" />
-                <Button Grid.Column="2" Command="{Binding RefreshListCommand}" Margin="0,0,8,0" ToolTip.Tip="Refresh">
-                    <mi:MaterialIcon Kind="Refresh" Width="16" Height="16" />
-                </Button>
-                <Button Grid.Column="3" Command="{Binding AddFileCommand}" Margin="0,0,8,0" ToolTip.Tip="Add single file(s)">
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <mi:MaterialIcon Kind="FilePlus" Width="16" Height="16" />
-                        <TextBlock Text="Add File" />
-                    </StackPanel>
-                </Button>
-                <Button Grid.Column="4" Command="{Binding AddFolderCommand}" Classes="accent">
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <mi:MaterialIcon Kind="FolderPlus" Width="16" Height="16" />
-                        <TextBlock Text="Add Folder" />
-                    </StackPanel>
+            <Grid Grid.Row="1" Classes="Toolbar" ColumnDefinitions="*,Auto,Auto,Auto">
+                <TextBox Text="{Binding SearchText}" PlaceholderText="Search datasets" AutomationProperties.Name="Search datasets">
+                    <TextBox.InnerLeftContent>
+                        <mi:MaterialIcon Kind="Magnify" Width="16" Height="16" Margin="10,0,0,0"
+                                         Foreground="{DynamicResource TextTertiaryBrush}" />
+                    </TextBox.InnerLeftContent>
+                </TextBox>
+                <TextBlock Grid.Column="1" Text="Format" Classes="ToolbarLabel" Margin="8,0,0,0" />
+                <ComboBox Grid.Column="2" ItemsSource="{Binding FormatOptions}" SelectedItem="{Binding SelectedFormat}" Width="130"
+                          AutomationProperties.Name="Filter by format" />
+                <Button Grid.Column="3" Classes="icon outlined" Command="{Binding RefreshListCommand}"
+                        ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh">
+                    <mi:MaterialIcon Kind="Refresh" />
                 </Button>
             </Grid>
 
-            <!-- Loading indicator -->
-            <StackPanel Grid.Row="2" IsVisible="{Binding IsLoading}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <mi:MaterialIcon Kind="Loading" Width="32" Height="32" Classes="spinning" />
-                <TextBlock Text="Loading datasets..." Margin="0,8,0,0" />
+            <!-- Loading -->
+            <StackPanel Grid.Row="2" IsVisible="{Binding IsLoading}" Spacing="12"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ProgressBar IsIndeterminate="True" Width="200" />
+                <TextBlock Text="Loading datasets…" Classes="Helper" HorizontalAlignment="Center" />
             </StackPanel>
 
             <!-- Empty state -->
-            <Border Grid.Row="2" IsVisible="{Binding !Datasets.Count}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Background="{DynamicResource CardBackgroundFillColorSecondary}" CornerRadius="12" Padding="48,32">
-                <StackPanel Spacing="16" HorizontalAlignment="Center">
-                    <Border Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
-                            CornerRadius="32" Width="80" Height="80" HorizontalAlignment="Center">
-                        <mi:MaterialIcon Kind="FolderOff" Width="40" Height="40"
-                                         Foreground="{DynamicResource TextFillColorSecondary}"
-                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Spacing="4" HorizontalAlignment="Center">
-                        <TextBlock Text="Your Data Library is Empty" FontSize="18" FontWeight="SemiBold"
-                                   HorizontalAlignment="Center" />
-                        <TextBlock Text="Add training data folders to see them here"
-                                   FontSize="13" Foreground="{DynamicResource TextFillColorSecondary}"
-                                   HorizontalAlignment="Center" />
+            <Border Grid.Row="2" Classes="EmptyState" IsVisible="{Binding !Datasets.Count}">
+                <StackPanel Spacing="16">
+                    <Border Classes="EmptyIcon"><mi:MaterialIcon Kind="FolderTextOutline" /></Border>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Add your first dataset" Classes="EmptyTitle" />
+                        <TextBlock Classes="EmptyText"
+                                   Text="Choose a folder of plain-text files (.txt, .md) or a JSONL file (.jsonl, .json). The more text you have, the better your model can learn." />
                     </StackPanel>
-                    <StackPanel Spacing="8" HorizontalAlignment="Center" Margin="0,8,0,0">
-                        <Button Command="{Binding AddFolderCommand}" Classes="accent" HorizontalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <mi:MaterialIcon Kind="FolderPlus" Width="18" Height="18" />
-                                <TextBlock Text="Add Training Data Folder" />
-                            </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                        <Button Command="{Binding AddFolderCommand}" Classes="accent">
+                            <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="FolderPlusOutline" /><TextBlock Text="Add a folder…" /></StackPanel>
                         </Button>
-                        <TextBlock TextAlignment="Center" MaxWidth="300"
-                                   FontSize="11" Foreground="{DynamicResource TextFillColorTertiary}"
-                                   TextWrapping="Wrap">
-                            Supports plain text files (.txt, .md) and JSONL files (.jsonl, .json) for structured training data
-                        </TextBlock>
+                        <Button Command="{Binding AddFileCommand}">
+                            <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="FilePlusOutline" /><TextBlock Text="Add a file…" /></StackPanel>
+                        </Button>
                     </StackPanel>
                 </StackPanel>
             </Border>
 
-            <!-- Dataset List -->
-            <ScrollViewer Grid.Row="2" IsVisible="{Binding Datasets.Count}">
-                <ItemsControl ItemsSource="{Binding Datasets}" Margin="0,0,0,16">
+            <!-- Dataset list -->
+            <ScrollViewer Grid.Row="2" IsVisible="{Binding Datasets.Count}" Margin="0,0,-12,0" Padding="0,0,12,0">
+                <ItemsControl ItemsSource="{Binding Datasets}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="10" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="data:DatasetEntry">
-                            <Border Classes="Card" Margin="0,0,0,12">
-                                <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto">
-                                    <!-- Format Icon -->
-                                    <Border Grid.RowSpan="3" CornerRadius="8" Padding="12" Margin="0,0,16,0"
-                                            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
-                                        <Grid Width="32" Height="32">
-                                            <!-- Folder icon for folders -->
-                                            <mi:MaterialIcon Kind="Folder" Width="32" Height="32"
-                                                             IsVisible="{Binding !IsFile}" />
-                                            <!-- File icon for single files - different icon based on format -->
-                                            <mi:MaterialIcon Kind="FileDocument" Width="32" Height="32"
-                                                             IsVisible="{Binding IsFile}" />
-                                            <!-- Small format indicator badge -->
-                                            <Border CornerRadius="4" Background="{DynamicResource AccentFillColorDefaultBrush}"
-                                                    HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                                    Padding="2" Margin="0,0,-4,-4"
-                                                    IsVisible="{Binding Format, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static data:DatasetFormat.JSONL}}">
-                                                <TextBlock Text="J" FontSize="8" FontWeight="Bold" Foreground="White" />
-                                            </Border>
-                                        </Grid>
+                            <Border Classes="ListRow">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                                    <!-- Icon -->
+                                    <Border Classes="IconBadge Large" VerticalAlignment="Center">
+                                        <Panel>
+                                            <mi:MaterialIcon Kind="FolderOutline" IsVisible="{Binding !IsFile}" />
+                                            <mi:MaterialIcon Kind="FileDocumentOutline" IsVisible="{Binding IsFile}" />
+                                        </Panel>
                                     </Border>
 
-                                    <!-- Name and Status -->
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
-                                        <Border CornerRadius="4" Padding="6,2" VerticalAlignment="Center"
-                                                Background="{DynamicResource SystemFillColorSuccessBackgroundBrush}"
-                                                IsVisible="{Binding Status, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static data:DatasetStatus.Valid}}">
-                                            <TextBlock Text="Valid" FontSize="10" Foreground="Green" />
-                                        </Border>
-                                        <Border CornerRadius="4" Padding="6,2" VerticalAlignment="Center"
-                                                Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
-                                                IsVisible="{Binding Status, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static data:DatasetStatus.Warning}}">
-                                            <TextBlock Text="Warning" FontSize="10" Foreground="Orange" />
-                                        </Border>
-                                        <Border CornerRadius="4" Padding="6,2" VerticalAlignment="Center"
-                                                Background="{DynamicResource SystemFillColorCriticalBackgroundBrush}"
-                                                IsVisible="{Binding Status, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static data:DatasetStatus.Error}}">
-                                            <TextBlock Text="Error" FontSize="10" Foreground="Red" />
-                                        </Border>
-                                        <!-- Single File indicator -->
-                                        <Border CornerRadius="4" Padding="6,2" VerticalAlignment="Center"
-                                                Background="{DynamicResource SystemControlBackgroundChromeMediumBrush}"
-                                                IsVisible="{Binding IsFile}">
-                                            <TextBlock Text="File" FontSize="10" Foreground="{DynamicResource TextFillColorSecondary}" />
-                                        </Border>
+                                    <!-- Name + metadata -->
+                                    <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                                        <WrapPanel ItemSpacing="8" LineSpacing="4">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <Border Classes="Pill Success"
+                                                    IsVisible="{Binding Status, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static data:DatasetStatus.Valid}}">
+                                                <TextBlock Text="Ready" />
+                                            </Border>
+                                            <Border Classes="Pill Warning" ToolTip.Tip="{Binding ValidationMessage}"
+                                                    IsVisible="{Binding Status, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static data:DatasetStatus.Warning}}">
+                                                <TextBlock Text="Check warnings" />
+                                            </Border>
+                                            <Border Classes="Pill Error" ToolTip.Tip="{Binding ValidationMessage}"
+                                                    IsVisible="{Binding Status, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static data:DatasetStatus.Error}}">
+                                                <TextBlock Text="Problem found" />
+                                            </Border>
+                                            <Border Classes="Pill" IsVisible="{Binding IsFile}">
+                                                <TextBlock Text="Single file" />
+                                            </Border>
+                                            <Border Classes="Pill Info"
+                                                    IsVisible="{Binding Format, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static data:DatasetFormat.JSONL}}">
+                                                <TextBlock Text="JSONL" />
+                                            </Border>
+                                        </WrapPanel>
+                                        <WrapPanel ItemSpacing="16" LineSpacing="4">
+                                            <StackPanel Classes="Meta">
+                                                <mi:MaterialIcon Kind="FileMultipleOutline" />
+                                                <TextBlock Text="{Binding FileCount, StringFormat='{}{0} files'}" />
+                                            </StackPanel>
+                                            <StackPanel Classes="Meta">
+                                                <mi:MaterialIcon Kind="Harddisk" />
+                                                <TextBlock Text="{Binding TotalSize, Converter={StaticResource BytesToHumanReadable}, Mode=OneWay}" />
+                                            </StackPanel>
+                                            <StackPanel Classes="Meta" ToolTip.Tip="Estimated number of tokens (pieces of text) the model will train on">
+                                                <mi:MaterialIcon Kind="Counter" />
+                                                <TextBlock Text="{Binding EstimatedTokens, StringFormat='~{0:N0} tokens'}" />
+                                            </StackPanel>
+                                            <StackPanel Classes="Meta" IsVisible="{Binding TrainRecordCount}"
+                                                        ToolTip.Tip="Records in the train / validation / test splits">
+                                                <mi:MaterialIcon Kind="TableLarge" />
+                                                <TextBlock Text="{Binding TrainRecordCount, StringFormat='train {0:N0}'}" />
+                                                <TextBlock Text="{Binding ValidationRecordCount, StringFormat='· val {0:N0}'}" IsVisible="{Binding ValidationRecordCount}" />
+                                                <TextBlock Text="{Binding TestRecordCount, StringFormat='· test {0:N0}'}" IsVisible="{Binding TestRecordCount}" />
+                                            </StackPanel>
+                                            <StackPanel Classes="Meta">
+                                                <mi:MaterialIcon Kind="ClockOutline" />
+                                                <TextBlock Text="{Binding AddedAt, Converter={StaticResource DateTimeToRelative}, Mode=OneWay}" />
+                                            </StackPanel>
+                                        </WrapPanel>
                                     </StackPanel>
 
-                                    <!-- Action Buttons -->
-                                    <StackPanel Grid.Column="2" Grid.RowSpan="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                        <Button ToolTip.Tip="Use for Training" Classes="ghost"
+                                    <!-- Actions -->
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                        <Button Classes="subtle" ToolTip.Tip="Train a new model on this data"
                                                 Command="{Binding $parent[ItemsControl].((vm:DataLibraryViewModel)DataContext).UseForTrainingCommand}"
                                                 CommandParameter="{Binding}">
-                                            <mi:MaterialIcon Kind="School" Width="18" Height="18" />
+                                            <StackPanel Classes="BtnContent">
+                                                <mi:MaterialIcon Kind="School" Foreground="{DynamicResource AccentTextBrush}" />
+                                                <TextBlock Text="Train" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" />
+                                            </StackPanel>
                                         </Button>
-                                        <Button ToolTip.Tip="Use for Fine-Tuning" Classes="ghost"
+                                        <Button Classes="icon" ToolTip.Tip="Fine-tune a model on this data" AutomationProperties.Name="Fine-tune"
                                                 Command="{Binding $parent[ItemsControl].((vm:DataLibraryViewModel)DataContext).UseForFineTuningCommand}"
                                                 CommandParameter="{Binding}">
-                                            <mi:MaterialIcon Kind="Tune" Width="18" Height="18" />
+                                            <mi:MaterialIcon Kind="Tune" />
                                         </Button>
-                                        <Button ToolTip.Tip="View Trained Models" Classes="ghost"
-                                                Command="{Binding $parent[ItemsControl].((vm:DataLibraryViewModel)DataContext).ViewTrainedModelsCommand}"
-                                                CommandParameter="{Binding}">
-                                            <mi:MaterialIcon Kind="Brain" Width="18" Height="18" />
-                                        </Button>
-                                        <Button ToolTip.Tip="Preview" Classes="ghost"
+                                        <Border Classes="VDivider" />
+                                        <Button Classes="icon" ToolTip.Tip="Preview contents" AutomationProperties.Name="Preview"
                                                 Command="{Binding $parent[ItemsControl].((vm:DataLibraryViewModel)DataContext).PreviewDatasetCommand}"
                                                 CommandParameter="{Binding}">
-                                            <mi:MaterialIcon Kind="Eye" Width="18" Height="18" />
+                                            <mi:MaterialIcon Kind="EyeOutline" />
                                         </Button>
-                                        <Button ToolTip.Tip="Refresh Statistics" Classes="ghost"
-                                                Command="{Binding $parent[ItemsControl].((vm:DataLibraryViewModel)DataContext).RefreshStatisticsCommand}"
-                                                CommandParameter="{Binding}">
-                                            <mi:MaterialIcon Kind="ChartArc" Width="18" Height="18" />
-                                        </Button>
-                                        <Button ToolTip.Tip="Validate Dataset" Classes="ghost"
+                                        <Button Classes="icon" ToolTip.Tip="Check for problems (empty or unreadable files)" AutomationProperties.Name="Validate"
                                                 Command="{Binding $parent[ItemsControl].((vm:DataLibraryViewModel)DataContext).ValidateDatasetCommand}"
                                                 CommandParameter="{Binding}">
-                                            <mi:MaterialIcon Kind="CheckCircle" Width="18" Height="18" />
+                                            <mi:MaterialIcon Kind="CheckCircleOutline" />
                                         </Button>
-                                        <Button ToolTip.Tip="Open in Explorer" Classes="ghost"
+                                        <Button Classes="icon" ToolTip.Tip="Recount files, size and tokens" AutomationProperties.Name="Refresh statistics"
+                                                Command="{Binding $parent[ItemsControl].((vm:DataLibraryViewModel)DataContext).RefreshStatisticsCommand}"
+                                                CommandParameter="{Binding}">
+                                            <mi:MaterialIcon Kind="Refresh" />
+                                        </Button>
+                                        <Button Classes="icon" ToolTip.Tip="Models trained on this data" AutomationProperties.Name="Models trained on this data"
+                                                Command="{Binding $parent[ItemsControl].((vm:DataLibraryViewModel)DataContext).ViewTrainedModelsCommand}"
+                                                CommandParameter="{Binding}">
+                                            <mi:MaterialIcon Kind="Brain" />
+                                        </Button>
+                                        <Button Classes="icon" ToolTip.Tip="Show in folder" AutomationProperties.Name="Show in folder"
                                                 Command="{Binding $parent[ItemsControl].((vm:DataLibraryViewModel)DataContext).ShowInExplorerCommand}"
                                                 CommandParameter="{Binding}">
-                                            <mi:MaterialIcon Kind="FolderOpen" Width="18" Height="18" />
+                                            <mi:MaterialIcon Kind="FolderOpenOutline" />
                                         </Button>
-                                        <Button ToolTip.Tip="Remove" Classes="ghost danger"
+                                        <Button Classes="icon destructive" ToolTip.Tip="Remove from library (files are not deleted)" AutomationProperties.Name="Remove"
                                                 Command="{Binding $parent[ItemsControl].((vm:DataLibraryViewModel)DataContext).RemoveDatasetCommand}"
                                                 CommandParameter="{Binding}">
-                                            <mi:MaterialIcon Kind="Delete" Width="18" Height="18" />
+                                            <mi:MaterialIcon Kind="DeleteOutline" />
                                         </Button>
-                                    </StackPanel>
-
-                                    <!-- Dataset Info Row -->
-                                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="16" Margin="0,6,0,4">
-                                        <!-- Format -->
-                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <mi:MaterialIcon Kind="File" Width="14" Height="14" Foreground="{DynamicResource TextFillColorSecondary}" />
-                                            <TextBlock Text="{Binding Format}" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12" />
-                                        </StackPanel>
-
-                                        <!-- File Count -->
-                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <mi:MaterialIcon Kind="FileMultiple" Width="14" Height="14" Foreground="{DynamicResource TextFillColorSecondary}" />
-                                            <TextBlock Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12">
-                                                <Run Text="{Binding FileCount}" />
-                                                <Run Text=" files" />
-                                            </TextBlock>
-                                        </StackPanel>
-
-                                        <!-- Size -->
-                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <mi:MaterialIcon Kind="Sd" Width="14" Height="14" Foreground="{DynamicResource TextFillColorSecondary}" />
-                                            <TextBlock Text="{Binding TotalSize, Converter={StaticResource BytesToHumanReadable}}"
-                                                       Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12" />
-                                        </StackPanel>
-                                    </StackPanel>
-
-                                    <!-- Additional Info Row -->
-                                    <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="16">
-                                        <!-- Estimated Tokens -->
-                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <mi:MaterialIcon Kind="Numeric" Width="14" Height="14" Foreground="{DynamicResource TextFillColorSecondary}" />
-                                            <TextBlock Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12">
-                                                <Run Text="~" />
-                                                <Run Text="{Binding EstimatedTokens, StringFormat='{}{0:N0}'}" />
-                                                <Run Text=" tokens" />
-                                            </TextBlock>
-                                        </StackPanel>
-
-                                        <!-- JSONL Split Info (only visible for JSONL with splits) -->
-                                        <StackPanel Orientation="Horizontal" Spacing="4"
-                                                    IsVisible="{Binding TrainRecordCount}">
-                                            <mi:MaterialIcon Kind="Table" Width="14" Height="14" Foreground="{DynamicResource TextFillColorSecondary}" />
-                                            <TextBlock Text="{Binding TrainRecordCount, StringFormat='{}train: {0:N0}'}"
-                                                       Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12" />
-                                            <TextBlock Text="{Binding ValidationRecordCount, StringFormat='{}, val: {0:N0}'}"
-                                                       IsVisible="{Binding ValidationRecordCount}"
-                                                       Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12" />
-                                            <TextBlock Text="{Binding TestRecordCount, StringFormat='{}, test: {0:N0}'}"
-                                                       IsVisible="{Binding TestRecordCount}"
-                                                       Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12" />
-                                        </StackPanel>
-
-                                        <!-- Created Date -->
-                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <mi:MaterialIcon Kind="Calendar" Width="14" Height="14" Foreground="{DynamicResource TextFillColorSecondary}" />
-                                            <TextBlock Text="{Binding AddedAt, Converter={StaticResource DateTimeToRelative}}"
-                                                       Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12" />
-                                        </StackPanel>
                                     </StackPanel>
                                 </Grid>
                             </Border>
@@ -243,55 +205,66 @@
             </ScrollViewer>
         </Grid>
 
-        <!-- Preview Panel -->
-        <Border Grid.Column="1" Classes="Card" Width="400" IsVisible="{Binding ShowPreview}" Margin="0,0,16,16">
-            <Grid RowDefinitions="Auto,Auto,*,Auto">
-                <!-- Header -->
+        <!-- Preview panel -->
+        <Border Classes="Card Drawer" Width="400" IsVisible="{Binding ShowPreview}">
+            <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
                 <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="{Binding PreviewTitle}" FontWeight="SemiBold" FontSize="16" />
-                        <TextBlock Text="{Binding PreviewFileName}" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="12" />
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding PreviewTitle}" Classes="CardTitle" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding PreviewFileName}" Classes="Caption" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <Button Grid.Column="1" Command="{Binding ClosePreviewCommand}" Classes="ghost" VerticalAlignment="Top">
-                        <mi:MaterialIcon Kind="Close" Width="18" Height="18" />
+                    <Button Grid.Column="1" Classes="icon" Command="{Binding ClosePreviewCommand}" VerticalAlignment="Top"
+                            ToolTip.Tip="Close preview" AutomationProperties.Name="Close preview">
+                        <mi:MaterialIcon Kind="Close" />
                     </Button>
                 </Grid>
 
-                <!-- Stats -->
-                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="16" Margin="0,12,0,12">
-                    <StackPanel>
-                        <TextBlock Text="Files" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
-                        <TextBlock Text="{Binding PreviewFileCount}" FontWeight="SemiBold" />
-                    </StackPanel>
-                    <StackPanel>
-                        <TextBlock Text="Size" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
-                        <TextBlock Text="{Binding PreviewTotalSize}" FontWeight="SemiBold" />
-                    </StackPanel>
-                    <StackPanel IsVisible="{Binding PreviewRecordCount}">
-                        <TextBlock Text="Records" Foreground="{DynamicResource TextFillColorSecondary}" FontSize="11" />
-                        <TextBlock Text="{Binding PreviewRecordCount, StringFormat='{}{0:N0}'}" FontWeight="SemiBold" />
-                    </StackPanel>
+                <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                    <Border Classes="StatTile" Padding="10,8">
+                        <StackPanel Classes="Stat">
+                            <TextBlock Text="Files" Classes="StatLabel" />
+                            <TextBlock Text="{Binding PreviewFileCount}" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Classes="StatTile" Padding="10,8">
+                        <StackPanel Classes="Stat">
+                            <TextBlock Text="Size" Classes="StatLabel" />
+                            <TextBlock Text="{Binding PreviewTotalSize}" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Classes="StatTile" Padding="10,8" IsVisible="{Binding PreviewRecordCount}">
+                        <StackPanel Classes="Stat">
+                            <TextBlock Text="Records" Classes="StatLabel" />
+                            <TextBlock Text="{Binding PreviewRecordCount, StringFormat='{}{0:N0}'}" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Border Grid.Row="2" Classes="Inset" Padding="12,10">
+                    <ScrollViewer>
+                        <SelectableTextBlock Text="{Binding PreviewContent}" TextWrapping="Wrap"
+                                             FontFamily="Cascadia Mono, Consolas, Menlo, monospace" FontSize="11.5"
+                                             Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </ScrollViewer>
+                </Border>
+
+                <StackPanel Grid.Row="3" Spacing="8">
+                    <ToggleButton x:Name="FileListToggle" Classes="Disclosure" Margin="-6,0,0,0">
+                        <StackPanel Classes="BtnContent">
+                            <mi:MaterialIcon Classes="Chevron" />
+                            <TextBlock Text="Files in this dataset" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ScrollViewer MaxHeight="160" IsVisible="{Binding #FileListToggle.IsChecked}">
+                        <ItemsControl ItemsSource="{Binding PreviewFileList}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Classes="Caption" Margin="0,2" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
                 </StackPanel>
-
-                <!-- Content Preview -->
-                <ScrollViewer Grid.Row="2">
-                    <TextBox Text="{Binding PreviewContent}" IsReadOnly="True"
-                             AcceptsReturn="True" TextWrapping="Wrap"
-                             FontFamily="Consolas, Menlo, Monaco, monospace" FontSize="11"
-                             Background="Transparent" BorderThickness="0"
-                             Padding="0" />
-                </ScrollViewer>
-
-                <!-- File List (collapsed by default) -->
-                <Expander Grid.Row="3" Header="Files in Dataset" Margin="0,12,0,0">
-                    <ItemsControl ItemsSource="{Binding PreviewFileList}" Margin="0,8,0,0">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondary}" Margin="0,2" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </Expander>
             </Grid>
         </Border>
     </Grid>

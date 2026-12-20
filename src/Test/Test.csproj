@@ -15,5 +15,10 @@
     <ProjectReference Include="..\Prima.Core\Prima.Core.csproj" />
   </ItemGroup>
 
+  <!-- Console UI, argument parsing and progress display shared by the Prima command-line tools. -->
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+  </ItemGroup>
+
 </Project>
 

@@ -4,275 +4,460 @@
              xmlns:mi="using:Material.Icons.Avalonia"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="700"
+             mc:Ignorable="d" d:DesignWidth="1040" d:DesignHeight="760"
              x:Class="Prima.Desktop.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
 
     <ScrollViewer>
-        <StackPanel Spacing="16" Margin="0,0,16,16">
-            <TextBlock Text="Settings" Classes="SectionHeader" />
+        <StackPanel Classes="Page" MaxWidth="960">
 
-            <!-- Appearance -->
+            <!-- Header -->
+            <Grid Classes="PageHeader" ColumnDefinitions="*,Auto">
+                <StackPanel>
+                    <TextBlock Text="Settings" Classes="PageTitle" />
+                    <TextBlock Classes="PageSubtitle" Text="Appearance, storage locations, compute device and hardware safety." />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Classes="subtle" Command="{Binding ResetToDefaultsCommand}">
+                        <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="Restore" /><TextBlock Text="Reset to defaults" /></StackPanel>
+                    </Button>
+                    <Button Classes="accent" Command="{Binding SaveSettingsCommand}">
+                        <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="ContentSaveOutline" /><TextBlock Text="Save settings" /></StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- ============================ Appearance ============================ -->
             <Border Classes="Card">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Appearance" Classes="SubsectionHeader" />
-                    <Grid ColumnDefinitions="*,*,*">
-                        <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="Theme" Classes="Label" />
-                            <ComboBox ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding Theme}" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="0,0,8,0">
-                            <TextBlock Text="Accent Color" Classes="Label" />
-                            <ComboBox ItemsSource="{Binding AccentColorOptions}" SelectedItem="{Binding AccentColor}" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="Font Size" Classes="Label" />
-                            <ComboBox ItemsSource="{Binding FontSizeOptions}" SelectedItem="{Binding FontSize}" />
-                        </StackPanel>
+                <StackPanel Classes="CardBody">
+                    <Grid Classes="CardHeader" ColumnDefinitions="Auto,*">
+                        <Border Classes="IconBadge"><mi:MaterialIcon Kind="PaletteOutline" /></Border>
+                        <TextBlock Grid.Column="1" Text="Appearance" Classes="CardTitle" />
                     </Grid>
+                    <StackPanel Classes="SettingRows">
+                        <Grid Classes="SettingRow" ColumnDefinitions="*,220">
+                            <StackPanel Classes="SettingText">
+                                <TextBlock Text="Theme" Classes="SettingTitle" />
+                                <TextBlock Text="Default follows your operating system's light or dark setting." Classes="SettingDescription" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding Theme}"
+                                      HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Theme" />
+                        </Grid>
+                        <Border Classes="Divider" />
+                        <Grid Classes="SettingRow" ColumnDefinitions="*,220">
+                            <StackPanel Classes="SettingText">
+                                <TextBlock Text="Accent color" Classes="SettingTitle" />
+                                <TextBlock Text="Color used for buttons, highlights and selection." Classes="SettingDescription" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding AccentColorOptions}" SelectedItem="{Binding AccentColor}"
+                                      HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Accent color" />
+                        </Grid>
+                        <Border Classes="Divider" />
+                        <Grid Classes="SettingRow" ColumnDefinitions="*,220">
+                            <StackPanel Classes="SettingText">
+                                <TextBlock Text="Text size" Classes="SettingTitle" />
+                                <TextBlock Text="Base size for text and controls." Classes="SettingDescription" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding FontSizeOptions}" SelectedItem="{Binding FontSize}"
+                                      HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Text size" />
+                        </Grid>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
-            <!-- Paths -->
+            <!-- ============================ Storage ============================ -->
             <Border Classes="Card">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Default Paths" Classes="SubsectionHeader" />
-                    <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel>
-                            <TextBlock Text="Model Library Path" Classes="Label" />
-                            <TextBox Text="{Binding ModelLibraryPath}" />
-                        </StackPanel>
-                        <Button Grid.Column="1" Command="{Binding BrowseModelLibraryPathCommand}" Margin="8,20,0,0">
-                            <mi:MaterialIcon Kind="FolderOpen" Width="16" Height="16" />
-                        </Button>
-                    </Grid>
-                    <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel>
-                            <TextBlock Text="Data Library Path" Classes="Label" />
-                            <TextBox Text="{Binding DataLibraryPath}" />
-                        </StackPanel>
-                        <Button Grid.Column="1" Command="{Binding BrowseDataLibraryPathCommand}" Margin="8,20,0,0">
-                            <mi:MaterialIcon Kind="FolderOpen" Width="16" Height="16" />
-                        </Button>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <!-- Device -->
-            <Border Classes="Card">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Device Settings" Classes="SubsectionHeader" />
-                    <Grid ColumnDefinitions="*,*">
-                        <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="Default Device" Classes="Label" />
-                            <ComboBox ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding DefaultDevice}" />
-                        </StackPanel>
+                <StackPanel Classes="CardBody">
+                    <Grid Classes="CardHeader" ColumnDefinitions="Auto,*">
+                        <Border Classes="IconBadge"><mi:MaterialIcon Kind="FolderCogOutline" /></Border>
                         <StackPanel Grid.Column="1">
-                            <TextBlock Text="Min GPU Memory (MB)" Classes="Label" />
-                            <NumericUpDown Value="{Binding MinimumGpuMemoryMb}" Minimum="256" Maximum="32768" />
-                        </StackPanel>
-                    </Grid>
-                    <CheckBox IsChecked="{Binding ForceCpu}" Content="Force CPU (disable GPU acceleration)" />
-                </StackPanel>
-            </Border>
-
-            <!-- Detected Device -->
-            <Border Classes="Card">
-                <StackPanel Spacing="12">
-                    <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="Detected Device" Classes="SubsectionHeader" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                            <Button Command="{Binding DetectDevicesCommand}" ToolTip.Tip="Refresh device info">
-                                <mi:MaterialIcon Kind="Refresh" Width="16" Height="16" />
-                            </Button>
-                            <Button Command="{Binding TestDeviceCommand}" ToolTip.Tip="Test device">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <mi:MaterialIcon Kind="TestTube" Width="16" Height="16" />
-                                    <TextBlock Text="Test" />
-                                </StackPanel>
-                            </Button>
+                            <TextBlock Text="Storage" Classes="CardTitle" />
+                            <TextBlock Text="Where Prima keeps models, data, exports and training checkpoints." Classes="CardSubtitle" />
                         </StackPanel>
                     </Grid>
 
-                    <!-- Loading indicator -->
-                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsDetectingDevice}">
-                        <mi:MaterialIcon Kind="Loading" Width="16" Height="16" Classes="spinning" />
-                        <TextBlock Text="Detecting devices..." />
+                    <StackPanel Classes="Field">
+                        <TextBlock Text="Model library folder" Classes="FieldLabel" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBox Text="{Binding ModelLibraryPath}" Classes.error="{Binding !IsModelLibraryPathValid}"
+                                     AutomationProperties.Name="Model library folder" />
+                            <Button Grid.Column="1" Command="{Binding BrowseModelLibraryPathCommand}">
+                                <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="FolderOpenOutline" /><TextBlock Text="Browse…" /></StackPanel>
+                            </Button>
+                        </Grid>
+                        <TextBlock Text="{Binding ModelLibraryPathValidation}" Classes="ErrorText"
+                                   IsVisible="{Binding !IsModelLibraryPathValid}" />
                     </StackPanel>
 
-                    <!-- Device info display -->
-                    <Border Background="{DynamicResource CardBackgroundFillColorSecondary}"
-                            CornerRadius="4" Padding="12" IsVisible="{Binding !IsDetectingDevice}">
-                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,0">
-                            <!-- Device Name -->
-                            <TextBlock Text="Device:" Classes="Label" Margin="0,0,16,8" VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,0,8">
-                                <mi:MaterialIcon Kind="Gpu" Width="16" Height="16" IsVisible="{Binding HasGpuDevice}"
-                                                 Foreground="{DynamicResource SystemFillColorSuccessBrush}" VerticalAlignment="Center" />
-                                <mi:MaterialIcon Kind="Cpu64Bit" Width="16" Height="16" IsVisible="{Binding !HasGpuDevice}"
-                                                 Foreground="{DynamicResource TextFillColorSecondary}" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding DetectedDeviceName}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <StackPanel Classes="Field">
+                        <TextBlock Text="Data library folder" Classes="FieldLabel" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBox Text="{Binding DataLibraryPath}" Classes.error="{Binding !IsDataLibraryPathValid}"
+                                     AutomationProperties.Name="Data library folder" />
+                            <Button Grid.Column="1" Command="{Binding BrowseDataLibraryPathCommand}">
+                                <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="FolderOpenOutline" /><TextBlock Text="Browse…" /></StackPanel>
+                            </Button>
+                        </Grid>
+                        <TextBlock Text="{Binding DataLibraryPathValidation}" Classes="ErrorText"
+                                   IsVisible="{Binding !IsDataLibraryPathValid}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="12">
+                        <ToggleButton x:Name="StorageMoreToggle" Classes="Disclosure" Margin="-6,0,0,0">
+                            <StackPanel Classes="BtnContent">
+                                <mi:MaterialIcon Classes="Chevron" />
+                                <TextBlock Text="Export and checkpoint folders" />
                             </StackPanel>
-
-                            <!-- VRAM -->
-                            <TextBlock Grid.Row="1" Text="Memory:" Classes="Label" Margin="0,0,16,8" VerticalAlignment="Center" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DetectedDeviceMemory}" VerticalAlignment="Center" Margin="0,0,0,8" />
-
-                            <!-- Temperature -->
-                            <TextBlock Grid.Row="2" Text="Temperature:" Classes="Label" Margin="0,0,16,8" VerticalAlignment="Center" />
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DetectedDeviceTemperature}" VerticalAlignment="Center" Margin="0,0,0,8" />
-
-                            <!-- Status -->
-                            <TextBlock Grid.Row="3" Text="Status:" Classes="Label" Margin="0,0,16,8" VerticalAlignment="Center" />
-                            <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,0,8">
-                                <Border CornerRadius="4" Padding="6,2"
-                                        Background="{DynamicResource SystemFillColorSuccessBackgroundBrush}"
-                                        IsVisible="{Binding HasGpuDevice}" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding DetectedDeviceStatus}" FontSize="11" VerticalAlignment="Center" />
-                                </Border>
-                                <Border CornerRadius="4" Padding="6,2"
-                                        Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
-                                        IsVisible="{Binding !HasGpuDevice}" VerticalAlignment="Center">
-                                    <TextBlock Text="CPU Only" FontSize="11" VerticalAlignment="Center" />
-                                </Border>
+                        </ToggleButton>
+                        <Border Classes="DisclosurePanel" IsVisible="{Binding #StorageMoreToggle.IsChecked}">
+                            <StackPanel Spacing="16">
+                                <StackPanel Classes="Field">
+                                    <TextBlock Text="Export folder" Classes="FieldLabel" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBox Text="{Binding ExportPath}" PlaceholderText="Ask each time"
+                                                 Classes.error="{Binding !IsExportPathValid}" AutomationProperties.Name="Export folder" />
+                                        <Button Grid.Column="1" Command="{Binding BrowseExportPathCommand}">
+                                            <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="FolderOpenOutline" /><TextBlock Text="Browse…" /></StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <TextBlock Text="Default location for converted and exported models." Classes="Helper"
+                                               IsVisible="{Binding IsExportPathValid}" />
+                                    <TextBlock Text="{Binding ExportPathValidation}" Classes="ErrorText" IsVisible="{Binding !IsExportPathValid}" />
+                                </StackPanel>
+                                <StackPanel Classes="Field">
+                                    <TextBlock Text="Checkpoint folder" Classes="FieldLabel" />
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                        <TextBox Text="{Binding CheckpointPath}" PlaceholderText="Next to the model (default)"
+                                                 Classes.error="{Binding !IsCheckpointPathValid}" AutomationProperties.Name="Checkpoint folder" />
+                                        <Button Grid.Column="1" Classes="icon outlined" Command="{Binding ClearCheckpointPathCommand}"
+                                                ToolTip.Tip="Use the default location" AutomationProperties.Name="Clear checkpoint folder">
+                                            <mi:MaterialIcon Kind="Close" />
+                                        </Button>
+                                        <Button Grid.Column="2" Command="{Binding BrowseCheckpointPathCommand}">
+                                            <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="FolderOpenOutline" /><TextBlock Text="Browse…" /></StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <TextBlock Text="Checkpoints let interrupted training resume where it left off." Classes="Helper"
+                                               IsVisible="{Binding IsCheckpointPathValid}" />
+                                    <TextBlock Text="{Binding CheckpointPathValidation}" Classes="ErrorText" IsVisible="{Binding !IsCheckpointPathValid}" />
+                                </StackPanel>
                             </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
-                            <!-- CUDA availability -->
-                            <TextBlock Grid.Row="4" Text="CUDA:" Classes="Label" Margin="0,0,16,0" VerticalAlignment="Center" />
-                            <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="Available" Foreground="{DynamicResource SystemFillColorSuccessBrush}"
-                                           FontWeight="SemiBold" IsVisible="{Binding IsCudaAvailable}" VerticalAlignment="Center" />
-                                <TextBlock Text="Not Available" Foreground="{DynamicResource SystemFillColorCautionBrush}"
-                                           IsVisible="{Binding !IsCudaAvailable}" VerticalAlignment="Center" />
+            <!-- ============================ Compute device ============================ -->
+            <Border Classes="Card">
+                <StackPanel Classes="CardBody">
+                    <Grid Classes="CardHeader" ColumnDefinitions="Auto,*,Auto">
+                        <Border Classes="IconBadge"><mi:MaterialIcon Kind="ExpansionCard" /></Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Compute device" Classes="CardTitle" />
+                            <TextBlock Text="Training and inference run much faster on a supported GPU." Classes="CardSubtitle" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Button Classes="icon outlined" Command="{Binding DetectDevicesCommand}"
+                                    ToolTip.Tip="Detect devices again" AutomationProperties.Name="Detect devices">
+                                <mi:MaterialIcon Kind="Refresh" />
+                            </Button>
+                            <Button Command="{Binding TestDeviceCommand}" ToolTip.Tip="Run a quick computation on the selected device">
+                                <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="TestTube" /><TextBlock Text="Run test" /></StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Detected device -->
+                    <Border Classes="Inset">
+                        <Panel>
+                            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsDetectingDevice}">
+                                <ProgressBar IsIndeterminate="True" Width="120" VerticalAlignment="Center" />
+                                <TextBlock Text="Detecting devices…" Classes="Helper" VerticalAlignment="Center" />
                             </StackPanel>
+                            <Grid ColumnDefinitions="Auto,*,*,*" ColumnSpacing="20" IsVisible="{Binding !IsDetectingDevice}">
+                                <Panel VerticalAlignment="Center">
+                                    <mi:MaterialIcon Kind="ExpansionCard" Width="28" Height="28" IsVisible="{Binding HasGpuDevice}"
+                                                     Foreground="{DynamicResource SuccessTextBrush}" />
+                                    <mi:MaterialIcon Kind="Cpu64Bit" Width="28" Height="28" IsVisible="{Binding !HasGpuDevice}"
+                                                     Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Panel>
+                                <StackPanel Grid.Column="1" Classes="Stat" VerticalAlignment="Center">
+                                    <TextBlock Text="Device" Classes="StatLabel" />
+                                    <TextBlock Text="{Binding DetectedDeviceName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
+                                        <Border Classes="Pill Success" IsVisible="{Binding HasGpuDevice}">
+                                            <TextBlock Text="{Binding DetectedDeviceStatus}" />
+                                        </Border>
+                                        <Border Classes="Pill Warning" IsVisible="{Binding !HasGpuDevice}">
+                                            <TextBlock Text="CPU only" />
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Classes="Stat" VerticalAlignment="Center">
+                                    <TextBlock Text="Memory" Classes="StatLabel" />
+                                    <TextBlock Text="{Binding DetectedDeviceMemory}" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="3" Classes="Stat" VerticalAlignment="Center">
+                                    <TextBlock Text="GPU acceleration" Classes="StatLabel" />
+                                    <TextBlock Text="Available" FontWeight="SemiBold" Foreground="{DynamicResource SuccessTextBrush}"
+                                               IsVisible="{Binding IsCudaAvailable}" />
+                                    <TextBlock Text="Not available" FontWeight="SemiBold" Foreground="{DynamicResource WarningTextBrush}"
+                                               IsVisible="{Binding !IsCudaAvailable}" />
+                                    <TextBlock Text="{Binding DetectedDeviceTemperature, StringFormat='Temperature: {0}'}" Classes="Caption" />
+                                </StackPanel>
+                            </Grid>
+                        </Panel>
+                    </Border>
+
+                    <Border Classes="Banner" IsVisible="{Binding DeviceTestResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                            <mi:MaterialIcon Classes="BannerIcon" Kind="TestTube" />
+                            <TextBlock Grid.Column="1" Classes="BannerText" Text="{Binding DeviceTestResult}" />
                         </Grid>
                     </Border>
 
-                    <!-- Test result -->
-                    <TextBlock Text="{Binding DeviceTestResult}"
-                               IsVisible="{Binding DeviceTestResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                               TextWrapping="Wrap"
-                               Opacity="0.8"
-                               Margin="0,8,0,0" />
+                    <StackPanel Classes="SettingRows">
+                        <Grid Classes="SettingRow" ColumnDefinitions="*,220">
+                            <StackPanel Classes="SettingText">
+                                <TextBlock Text="Preferred device" Classes="SettingTitle" />
+                                <TextBlock Text="Auto uses a supported GPU when one is available and falls back to the CPU." Classes="SettingDescription" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding DefaultDevice}"
+                                      HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Preferred device" />
+                        </Grid>
+                        <Border Classes="Divider" />
+                        <Grid Classes="SettingRow" ColumnDefinitions="*,220">
+                            <StackPanel Classes="SettingText">
+                                <TextBlock Text="Minimum free GPU memory (MB)" Classes="SettingTitle" />
+                                <TextBlock Text="If the GPU has less free memory than this, Prima uses the CPU instead." Classes="SettingDescription" />
+                            </StackPanel>
+                            <NumericUpDown Grid.Column="1" Value="{Binding MinimumGpuMemoryMb}" Minimum="256" Maximum="32768" Increment="256"
+                                           VerticalAlignment="Center" AutomationProperties.Name="Minimum free GPU memory in megabytes" />
+                        </Grid>
+                        <Border Classes="Divider" />
+                        <Grid Classes="SettingRow" ColumnDefinitions="*,Auto">
+                            <StackPanel Classes="SettingText">
+                                <TextBlock Text="Always use the CPU" Classes="SettingTitle" />
+                                <TextBlock Text="Ignore the GPU entirely. Slower, but leaves your graphics card free." Classes="SettingDescription" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding ForceCpu}" OnContent="" OffContent="" MinWidth="0"
+                                          VerticalAlignment="Center" AutomationProperties.Name="Always use the CPU" />
+                        </Grid>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
-            <!-- GPU Safety -->
+            <!-- ============================ GPU safety ============================ -->
             <Border Classes="Card">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="GPU Safety" Classes="SubsectionHeader" />
-                    <StackPanel>
-                        <TextBlock Text="Default Safety Mode" Classes="Label" />
-                        <ComboBox ItemsSource="{Binding SafetyModeOptions}" SelectedItem="{Binding DefaultSafetyMode}" Width="200" />
-                    </StackPanel>
-                    <Grid ColumnDefinitions="*,*,*,*">
-                        <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="Warning Temp (C)" Classes="Label" />
-                            <NumericUpDown Value="{Binding WarningTemperature}" Minimum="50" Maximum="100" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="0,0,8,0">
-                            <TextBlock Text="Throttle Temp (C)" Classes="Label" />
-                            <NumericUpDown Value="{Binding ThrottleTemperature}" Minimum="50" Maximum="100" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Margin="0,0,8,0">
-                            <TextBlock Text="Critical Temp (C)" Classes="Label" />
-                            <NumericUpDown Value="{Binding CriticalTemperature}" Minimum="50" Maximum="100" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="3">
-                            <TextBlock Text="Shutdown Temp (C)" Classes="Label" />
-                            <NumericUpDown Value="{Binding ShutdownTemperature}" Minimum="50" Maximum="105" />
+                <StackPanel Classes="CardBody">
+                    <Grid Classes="CardHeader" ColumnDefinitions="Auto,*">
+                        <Border Classes="IconBadge"><mi:MaterialIcon Kind="ShieldCheckOutline" /></Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Hardware safety" Classes="CardTitle" />
+                            <TextBlock Text="Prima watches GPU temperature and slows down, pauses or stops work before your hardware overheats." Classes="CardSubtitle" />
                         </StackPanel>
                     </Grid>
-                    <CheckBox IsChecked="{Binding EnableEcoMode}" Content="Enable Eco Mode (reduce power consumption)" />
-                    <CheckBox IsChecked="{Binding EnableThermalLogging}" Content="Log thermal events" />
-                </StackPanel>
-            </Border>
 
-            <!-- Training Safety -->
-            <Border Classes="Card">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Training Safety" Classes="SubsectionHeader" />
-                    <StackPanel>
-                        <TextBlock Text="Checkpoint Interval (minutes)" Classes="Label" />
-                        <NumericUpDown Value="{Binding CheckpointIntervalMinutes}" Minimum="1" Maximum="120" Width="150" />
+                    <StackPanel Classes="SettingRows">
+                        <Grid Classes="SettingRow" ColumnDefinitions="*,220">
+                            <StackPanel Classes="SettingText">
+                                <TextBlock Text="Default safety mode" Classes="SettingTitle" />
+                                <TextBlock Text="{Binding SafetyModeDescription}" Classes="SettingDescription" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding SafetyModeOptions}" SelectedItem="{Binding DefaultSafetyMode}"
+                                      HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Default safety mode" />
+                        </Grid>
+                        <Border Classes="Divider" />
+                        <Grid Classes="SettingRow" ColumnDefinitions="*,Auto">
+                            <StackPanel Classes="SettingText">
+                                <TextBlock Text="Eco mode" Classes="SettingTitle" />
+                                <TextBlock Text="Reduce power draw and heat, at the cost of some speed." Classes="SettingDescription" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding EnableEcoMode}" OnContent="" OffContent="" MinWidth="0"
+                                          VerticalAlignment="Center" AutomationProperties.Name="Eco mode" />
+                        </Grid>
+                        <Border Classes="Divider" />
+                        <Grid Classes="SettingRow" ColumnDefinitions="*,Auto">
+                            <StackPanel Classes="SettingText">
+                                <TextBlock Text="Log thermal events" Classes="SettingTitle" />
+                                <TextBlock Text="Keep a history of temperature warnings and throttling, viewable from the device monitor." Classes="SettingDescription" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding EnableThermalLogging}" OnContent="" OffContent="" MinWidth="0"
+                                          VerticalAlignment="Center" AutomationProperties.Name="Log thermal events" />
+                        </Grid>
                     </StackPanel>
-                    <CheckBox IsChecked="{Binding AutoCheckpointOnThermalPause}" Content="Auto-checkpoint when thermal pause occurs" />
-                    <CheckBox IsChecked="{Binding ResumeFromCheckpoint}" Content="Resume from checkpoint on restart" />
+
+                    <StackPanel Spacing="12">
+                        <ToggleButton x:Name="ThresholdsToggle" Classes="Disclosure" Margin="-6,0,0,0">
+                            <StackPanel Classes="BtnContent">
+                                <mi:MaterialIcon Classes="Chevron" />
+                                <TextBlock Text="Temperature limits" />
+                                <TextBlock Text="Advanced" Classes="Caption" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <Border Classes="DisclosurePanel" IsVisible="{Binding #ThresholdsToggle.IsChecked}">
+                            <StackPanel Spacing="12">
+                                <TextBlock Classes="Helper" Text="Each limit must be higher than the one before it. Values are in degrees Celsius." />
+                                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="16">
+                                    <StackPanel Classes="Field">
+                                        <TextBlock Text="Warn at (°C)" Classes="FieldLabel" />
+                                        <NumericUpDown Value="{Binding WarningTemperature}" Minimum="50" Maximum="100" AutomationProperties.Name="Warning temperature" />
+                                        <TextBlock Text="Show a warning." Classes="Helper" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Classes="Field">
+                                        <TextBlock Text="Slow down at (°C)" Classes="FieldLabel" />
+                                        <NumericUpDown Value="{Binding ThrottleTemperature}" Minimum="50" Maximum="100" AutomationProperties.Name="Throttle temperature" />
+                                        <TextBlock Text="Reduce workload." Classes="Helper" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Classes="Field">
+                                        <TextBlock Text="Pause at (°C)" Classes="FieldLabel" />
+                                        <NumericUpDown Value="{Binding CriticalTemperature}" Minimum="50" Maximum="100" AutomationProperties.Name="Critical temperature" />
+                                        <TextBlock Text="Pause and checkpoint." Classes="Helper" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="3" Classes="Field">
+                                        <TextBlock Text="Stop at (°C)" Classes="FieldLabel" />
+                                        <NumericUpDown Value="{Binding ShutdownTemperature}" Minimum="50" Maximum="105" AutomationProperties.Name="Shutdown temperature" />
+                                        <TextBlock Text="Stop immediately." Classes="Helper" />
+                                    </StackPanel>
+                                </Grid>
+                                <Button Command="{Binding ValidateTemperaturesCommand}" HorizontalAlignment="Left"
+                                        ToolTip.Tip="Check that the limits are in increasing order">
+                                    <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="CheckCircleOutline" /><TextBlock Text="Check limits" /></StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
-            <!-- About Section -->
+            <!-- ============================ Training & inference ============================ -->
             <Border Classes="Card">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="About" Classes="SubsectionHeader" />
-                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,8">
-                        <TextBlock Text="Application:" Classes="Label" Margin="0,0,16,4" />
-                        <TextBlock Grid.Column="1" Text="{Binding AppName}" FontWeight="SemiBold" />
-
-                        <TextBlock Grid.Row="1" Text="Version:" Classes="Label" Margin="0,0,16,4" />
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding AppVersion}" />
-
-                        <TextBlock Grid.Row="2" Text="Runtime:" Classes="Label" Margin="0,0,16,4" />
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DotNetVersion}" />
-
-                        <TextBlock Grid.Row="3" Text="OS:" Classes="Label" Margin="0,0,16,4" />
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding OsDescription}" TextTrimming="CharacterEllipsis" />
-
-                        <TextBlock Grid.Row="4" Text="Settings Path:" Classes="Label" Margin="0,0,16,4" />
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SettingsPath}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SettingsPath}" />
+                <StackPanel Classes="CardBody">
+                    <Grid Classes="CardHeader" ColumnDefinitions="Auto,*">
+                        <Border Classes="IconBadge"><mi:MaterialIcon Kind="TimerCogOutline" /></Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Training and inference" Classes="CardTitle" />
+                            <TextBlock Text="Checkpoints protect long training runs; limits keep text generation from running away." Classes="CardSubtitle" />
+                        </StackPanel>
                     </Grid>
-                    <TextBlock Text="{Binding AppDescription}" TextWrapping="Wrap" Opacity="0.7" />
+
+                    <StackPanel Classes="SettingRows">
+                        <Grid Classes="SettingRow" ColumnDefinitions="*,220">
+                            <StackPanel Classes="SettingText">
+                                <TextBlock Text="Save a checkpoint every (minutes)" Classes="SettingTitle" />
+                                <TextBlock Text="How often training progress is saved so it can be resumed." Classes="SettingDescription" />
+                            </StackPanel>
+                            <NumericUpDown Grid.Column="1" Value="{Binding CheckpointIntervalMinutes}" Minimum="1" Maximum="120"
+                                           VerticalAlignment="Center" AutomationProperties.Name="Checkpoint interval in minutes" />
+                        </Grid>
+                        <Border Classes="Divider" />
+                        <Grid Classes="SettingRow" ColumnDefinitions="*,Auto">
+                            <StackPanel Classes="SettingText">
+                                <TextBlock Text="Checkpoint when paused for heat" Classes="SettingTitle" />
+                                <TextBlock Text="Save progress automatically whenever a thermal pause happens." Classes="SettingDescription" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCheckpointOnThermalPause}" OnContent="" OffContent="" MinWidth="0"
+                                          VerticalAlignment="Center" AutomationProperties.Name="Checkpoint when paused for heat" />
+                        </Grid>
+                        <Border Classes="Divider" />
+                        <Grid Classes="SettingRow" ColumnDefinitions="*,Auto">
+                            <StackPanel Classes="SettingText">
+                                <TextBlock Text="Resume from checkpoints" Classes="SettingTitle" />
+                                <TextBlock Text="Continue an interrupted training run from its last checkpoint." Classes="SettingDescription" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding ResumeFromCheckpoint}" OnContent="" OffContent="" MinWidth="0"
+                                          VerticalAlignment="Center" AutomationProperties.Name="Resume from checkpoints" />
+                        </Grid>
+                    </StackPanel>
+
+                    <StackPanel Spacing="12">
+                        <ToggleButton x:Name="InferenceLimitsToggle" Classes="Disclosure" Margin="-6,0,0,0">
+                            <StackPanel Classes="BtnContent">
+                                <mi:MaterialIcon Classes="Chevron" />
+                                <TextBlock Text="Generation limits" />
+                                <TextBlock Text="Advanced" Classes="Caption" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <Border Classes="DisclosurePanel" IsVisible="{Binding #InferenceLimitsToggle.IsChecked}">
+                            <StackPanel Classes="SettingRows">
+                                <TextBlock Text="{Binding RateLimitingExplanation}" Classes="Helper" />
+                                <Grid Classes="SettingRow" ColumnDefinitions="*,Auto">
+                                    <StackPanel Classes="SettingText">
+                                        <TextBlock Text="Limit generation speed" Classes="SettingTitle" />
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding EnableRateLimiting}" OnContent="" OffContent="" MinWidth="0"
+                                                  VerticalAlignment="Center" AutomationProperties.Name="Limit generation speed" />
+                                </Grid>
+                                <Grid Classes="SettingRow" ColumnDefinitions="*,200" IsEnabled="{Binding EnableRateLimiting}">
+                                    <StackPanel Classes="SettingText">
+                                        <TextBlock Text="Maximum tokens per second" Classes="SettingTitle" />
+                                    </StackPanel>
+                                    <NumericUpDown Grid.Column="1" Value="{Binding MaxTokensPerSecond}" Minimum="1" Maximum="10000"
+                                                   VerticalAlignment="Center" AutomationProperties.Name="Maximum tokens per second" />
+                                </Grid>
+                                <Grid Classes="SettingRow" ColumnDefinitions="*,200">
+                                    <StackPanel Classes="SettingText">
+                                        <TextBlock Text="Stop generating after (seconds)" Classes="SettingTitle" />
+                                        <TextBlock Text="A safety timeout for a single generation." Classes="SettingDescription" />
+                                    </StackPanel>
+                                    <NumericUpDown Grid.Column="1" Value="{Binding GenerationTimeoutSeconds}" Minimum="10" Maximum="3600"
+                                                   VerticalAlignment="Center" AutomationProperties.Name="Generation timeout in seconds" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
-            <!-- Data Management -->
+            <!-- ============================ Backup ============================ -->
             <Border Classes="Card">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Data Management" Classes="SubsectionHeader" />
-                    <WrapPanel Orientation="Horizontal">
-                        <Button Command="{Binding ExportSettingsCommand}" Margin="0,0,8,8">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <mi:MaterialIcon Kind="Export" Width="16" Height="16" />
-                                <TextBlock Text="Export Settings" />
-                            </StackPanel>
+                <StackPanel Classes="CardBody">
+                    <Grid Classes="CardHeader" ColumnDefinitions="Auto,*">
+                        <Border Classes="IconBadge"><mi:MaterialIcon Kind="BackupRestore" /></Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Backup and transfer" Classes="CardTitle" />
+                            <TextBlock Text="Move your settings to another computer or keep a copy." Classes="CardSubtitle" />
+                        </StackPanel>
+                    </Grid>
+                    <WrapPanel ItemSpacing="8" LineSpacing="8">
+                        <Button Command="{Binding ExportSettingsCommand}">
+                            <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="Export" /><TextBlock Text="Export settings…" /></StackPanel>
                         </Button>
-                        <Button Command="{Binding ImportSettingsCommand}" Margin="0,0,8,8">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <mi:MaterialIcon Kind="Import" Width="16" Height="16" />
-                                <TextBlock Text="Import Settings" />
-                            </StackPanel>
+                        <Button Command="{Binding ImportSettingsCommand}">
+                            <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="Import" /><TextBlock Text="Import settings…" /></StackPanel>
                         </Button>
-                        <Button Command="{Binding OpenSettingsFolderCommand}" Margin="0,0,8,8">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <mi:MaterialIcon Kind="FolderOpen" Width="16" Height="16" />
-                                <TextBlock Text="Open Settings Folder" />
-                            </StackPanel>
-                        </Button>
-                        <Button Command="{Binding ValidateTemperaturesCommand}" Margin="0,0,8,8" ToolTip.Tip="Ensure temperature thresholds are in correct order">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <mi:MaterialIcon Kind="Check" Width="16" Height="16" />
-                                <TextBlock Text="Validate Temperatures" />
-                            </StackPanel>
+                        <Button Classes="subtle" Command="{Binding OpenSettingsFolderCommand}">
+                            <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="FolderOpenOutline" /><TextBlock Text="Open settings folder" /></StackPanel>
                         </Button>
                     </WrapPanel>
                 </StackPanel>
             </Border>
 
-            <!-- Actions -->
-            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                <Button Command="{Binding ResetToDefaultsCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <mi:MaterialIcon Kind="Restore" Width="16" Height="16" />
-                        <TextBlock Text="Reset to Defaults" />
-                    </StackPanel>
-                </Button>
-                <Button Command="{Binding SaveSettingsCommand}" Classes="accent">
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <mi:MaterialIcon Kind="ContentSave" Width="16" Height="16" />
-                        <TextBlock Text="Save Settings" />
-                    </StackPanel>
-                </Button>
-            </StackPanel>
+            <!-- ============================ About ============================ -->
+            <Border Classes="Card">
+                <StackPanel Classes="CardBody">
+                    <Grid Classes="CardHeader" ColumnDefinitions="Auto,*">
+                        <Border Classes="IconBadge"><mi:MaterialIcon Kind="InformationOutline" /></Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="About" Classes="CardTitle" />
+                            <TextBlock Text="{Binding AppDescription}" Classes="CardSubtitle" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+                        <TextBlock Text="Application" Classes="Helper" />
+                        <TextBlock Grid.Column="1" Text="{Binding AppName}" FontWeight="SemiBold" />
+                        <TextBlock Grid.Row="1" Text="Version" Classes="Helper" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding AppVersion}" />
+                        <TextBlock Grid.Row="2" Text="Runtime" Classes="Helper" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DotNetVersion}" />
+                        <TextBlock Grid.Row="3" Text="Operating system" Classes="Helper" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding OsDescription}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Row="4" Text="Settings file" Classes="Helper" />
+                        <SelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SettingsPath}" FontSize="12"
+                                             FontFamily="Cascadia Mono, Consolas, Menlo, monospace" TextWrapping="Wrap" />
+                    </Grid>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 

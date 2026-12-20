@@ -54,30 +54,23 @@ public partial class ShellViewModel : ViewModelBase
 
     private void InitializeNavigation()
     {
-        // Home
-        AddNavigationItem("Home", MaterialIconKind.Home, "home", typeof(HomeViewModel));
+        AddNavigationItem("Home", MaterialIconKind.HomeOutline, "home", typeof(HomeViewModel), "Ctrl+H");
+
+        NavigationItems.Add(new NavigationItem { IsSeparator = true, Label = "WORKSPACES" });
+        AddNavigationItem("Training", MaterialIconKind.School, "training", typeof(TrainingViewModel), "Ctrl+1");
+        AddNavigationItem("Fine-Tuning", MaterialIconKind.Tune, "finetuning", typeof(FineTuningViewModel), "Ctrl+2");
+        AddNavigationItem("Inference", MaterialIconKind.MessageTextOutline, "inference", typeof(InferenceViewModel), "Ctrl+3");
+
+        NavigationItems.Add(new NavigationItem { IsSeparator = true, Label = "LIBRARY" });
+        AddNavigationItem("Models", MaterialIconKind.Brain, "models", typeof(ModelLibraryViewModel), "Ctrl+4");
+        AddNavigationItem("Data", MaterialIconKind.FolderTextOutline, "data", typeof(DataLibraryViewModel), "Ctrl+5");
+        AddNavigationItem("Convert", MaterialIconKind.SwapHorizontal, "conversion", typeof(ConversionViewModel), "Ctrl+6");
 
         NavigationItems.Add(new NavigationItem { IsSeparator = true });
-
-        // Main workspaces
-        AddNavigationItem("Training", MaterialIconKind.School, "training", typeof(TrainingViewModel));
-        AddNavigationItem("Fine-Tuning", MaterialIconKind.Tune, "finetuning", typeof(FineTuningViewModel));
-        AddNavigationItem("Inference", MaterialIconKind.Chat, "inference", typeof(InferenceViewModel));
-
-        NavigationItems.Add(new NavigationItem { IsSeparator = true });
-
-        // Libraries
-        AddNavigationItem("Models", MaterialIconKind.Database, "models", typeof(ModelLibraryViewModel));
-        AddNavigationItem("Data", MaterialIconKind.Folder, "data", typeof(DataLibraryViewModel));
-        AddNavigationItem("Convert", MaterialIconKind.SwapHorizontal, "conversion", typeof(ConversionViewModel));
-
-        NavigationItems.Add(new NavigationItem { IsSeparator = true });
-
-        // Settings
-        AddNavigationItem("Settings", MaterialIconKind.Cog, "settings", typeof(SettingsViewModel));
+        AddNavigationItem("Settings", MaterialIconKind.CogOutline, "settings", typeof(SettingsViewModel), "Ctrl+,");
     }
 
-    private void AddNavigationItem(string label, MaterialIconKind icon, string key, Type viewModelType)
+    private void AddNavigationItem(string label, MaterialIconKind icon, string key, Type viewModelType, string? shortcut = null)
     {
         var workspace = (WorkspaceViewModel)_serviceProvider.GetRequiredService(viewModelType);
         _navigationService.RegisterWorkspace(workspace);
@@ -87,6 +80,7 @@ public partial class ShellViewModel : ViewModelBase
             Label = label,
             Icon = icon,
             NavigationKey = key,
+            Shortcut = shortcut,
             Workspace = workspace
         });
     }
@@ -164,4 +158,10 @@ public partial class NavigationItem : ObservableObject
     [ObservableProperty] private bool _isSeparator;
     [ObservableProperty] private bool _isSelected;
     public WorkspaceViewModel? Workspace { get; set; }
+
+    /// <summary>Keyboard shortcut shown in the navigation tooltip (e.g. "Ctrl+1").</summary>
+    public string? Shortcut { get; set; }
+
+    /// <summary>Tooltip text for the navigation rail: label plus shortcut.</summary>
+    public string ToolTipText => string.IsNullOrEmpty(Shortcut) ? Label : $"{Label}  ({Shortcut})";
 }

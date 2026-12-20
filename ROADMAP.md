@@ -1,10 +1,23 @@
-# Prima Training/Fine-Tuning Roadmap (SaaS-Ready Core)
+# Roadmap
 
-This roadmap focuses only on the training and fine-tuning engine. It excludes SaaS concerns (auth, billing, uploads).
+**What this covers:** the planned work on Prima's training and fine-tuning engine, in phases, plus where platform support is headed.
+**Who it's for:** contributors and anyone deciding whether Prima fits their plans. SaaS concerns (authentication, billing, uploads) are out of scope; this roadmap focuses on a SaaS-ready core.
+
+## Contents
+
+- [Phase 1: Reliability and Reproducibility](#phase-1-reliability-and-reproducibility)
+- [Phase 2: Evaluation and Model Selection](#phase-2-evaluation-and-model-selection)
+- [Phase 3: Data Pipeline and Throughput](#phase-3-data-pipeline-and-throughput)
+- [Phase 4: Optimization and Stability](#phase-4-optimization-and-stability)
+- [Phase 5: Fine-Tuning Features](#phase-5-fine-tuning-features)
+- [Phase 6: Observability and Diagnostics](#phase-6-observability-and-diagnostics)
+- [Phase 7: Platform Support](#phase-7-platform-support)
+- [Suggested Implementation Order](#suggested-implementation-order)
+- [Notes on Integration with the Current Codebase](#notes-on-integration-with-the-current-codebase)
 
 ---
 
-## Phase 1: Reliability and Reproducibility (Foundational)
+## Phase 1: Reliability and Reproducibility
 
 **Goal:** Make runs repeatable and recoverable.
 
@@ -12,6 +25,7 @@ This roadmap focuses only on the training and fine-tuning engine. It excludes Sa
 - Implement checkpoints (model weights + optimizer state + RNG state).
 - Add resume-from-checkpoint support for training and fine-tuning.
 - Persist run configuration and dataset hashes in metadata.
+- Wire the existing hardware-safety building blocks (`ThermalThrottleController`, `TrainingSafetyManager`, `InferenceSafetyManager`, `TrainingCheckpoint`, `ThermalLogger`) into the training and generation loops, so throttling, thermal pauses, automatic checkpoints, thermal logs and inference rate limits/timeouts take effect. See [Not Yet Enforced](GPU_DETECTION.md#not-yet-enforced).
 
 **Why it matters:** Long training runs will fail or be preempted in real systems. You need to recover safely.
 
@@ -81,14 +95,27 @@ This roadmap focuses only on the training and fine-tuning engine. It excludes Sa
 
 ---
 
-## Suggested Implementation Order (Minimal SaaS-Ready Core)
+## Phase 7: Platform Support
 
-1) Checkpointing + resume  
-2) Validation/evaluation loop + early stopping  
-3) Streaming tokenization + packing  
-4) LR scheduling + gradient clipping  
-5) LoRA/adapters (optional if you only train full models)  
-6) Structured metrics logging
+**Goal:** Train on more hardware, and deploy exported models almost anywhere.
+
+- Apple Metal (MPS) on Apple silicon Macs, then package selection by target runtime plus Windows ARM64 CPU, then cross-platform GPU telemetry, then custom native builds (Linux ARM64, ROCm). The ordered plan and the reasoning behind it are in [COMPATIBILITY.md → Roadmap](COMPATIBILITY.md#roadmap).
+- Make exported GGUF files load in llama.cpp and write standard ONNX models, so the export path really does extend Prima to other hardware. The current gaps are listed in [Exporting Models](MODEL_EXPORT.md#compatibility-and-known-gaps).
+
+**Why it matters:** Many users have Macs or non-NVIDIA GPUs; today they can only train on the CPU.
+
+---
+
+## Suggested Implementation Order
+
+A minimal SaaS-ready core:
+
+1. Checkpointing + resume
+2. Validation/evaluation loop + early stopping
+3. Streaming tokenization + packing
+4. LR scheduling + gradient clipping
+5. LoRA/adapters (optional if you only train full models)
+6. Structured metrics logging
 
 ---
 
@@ -99,3 +126,6 @@ This roadmap focuses only on the training and fine-tuning engine. It excludes Sa
 - **ModelSerializer**: Store run config, dataset hashes, and checkpoint metadata.
 - **CLI apps**: Add flags for checkpoint paths, validation splits, and evaluation intervals.
 
+---
+
+**See also:** [Platform Compatibility](COMPATIBILITY.md) · [Developer Guide](DEVELOPER_GUIDE.md)

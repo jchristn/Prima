@@ -85,6 +85,11 @@ public partial class GpuMonitorViewModel : ViewModelBase
         IsGpuAvailable = _gpuMonitorService.IsGpuAvailable;
         IsCpuOnlyMode = !IsGpuAvailable;
 
+        if (!IsGpuAvailable)
+        {
+            DeviceName = "No GPU detected";
+        }
+
         _gpuMonitorService.MetricsUpdated += OnMetricsUpdated;
         _gpuMonitorService.ThermalThresholdCrossed += OnThermalThresholdCrossed;
 

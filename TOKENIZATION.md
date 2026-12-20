@@ -1,26 +1,142 @@
-# Tokenization Strategies: A Comprehensive Guide
+# Tokenization Guide
 
-Tokenization is the process of converting text into numerical tokens that a model can process. This document explores all major tokenization strategies, their algorithms, trade-offs, and when to use each.
+**What this covers:** the four tokenizers built into Prima and how to choose and configure them, followed by a broader tour of tokenization strategies (byte, character, word, BPE, WordPiece, Unigram, SentencePiece) and their trade-offs.
+**Who it's for:** anyone choosing a `--tokenizer`, and anyone curious how modern language models turn text into numbers. If you just want results, keep the default (`byte`).
 
----
+## Contents
 
-## Table of Contents
-
-1. [What Is Tokenization?](#what-is-tokenization)
-2. [Byte-Level Tokenization](#byte-level-tokenization)
-3. [Character-Level Tokenization](#character-level-tokenization)
-4. [Word-Level Tokenization](#word-level-tokenization)
-5. [Subword Tokenization](#subword-tokenization)
+1. [Tokenizers in Prima](#tokenizers-in-prima)
+2. [What Is Tokenization?](#what-is-tokenization)
+3. [Byte-Level Tokenization](#byte-level-tokenization)
+4. [Character-Level Tokenization](#character-level-tokenization)
+5. [Word-Level Tokenization](#word-level-tokenization)
+6. [Subword Tokenization](#subword-tokenization)
    - [Byte Pair Encoding (BPE)](#byte-pair-encoding-bpe)
    - [WordPiece](#wordpiece)
    - [Unigram](#unigram)
    - [SentencePiece](#sentencepiece)
-6. [Comparison Matrix](#comparison-matrix)
-7. [The Trade-off Spectrum](#the-trade-off-spectrum)
-8. [Language and Domain Considerations](#language-and-domain-considerations)
-9. [What Modern LLMs Use](#what-modern-llms-use)
-10. [Why Prima Uses Byte-Level](#why-prima-uses-byte-level)
-11. [Implementing Other Strategies](#implementing-other-strategies)
+7. [Comparison Matrix](#comparison-matrix)
+8. [The Trade-off Spectrum](#the-trade-off-spectrum)
+9. [Language and Domain Considerations](#language-and-domain-considerations)
+10. [What Modern LLMs Use](#what-modern-llms-use)
+11. [Why Byte-Level Is Prima's Default](#why-byte-level-is-primas-default)
+12. [Going Further](#going-further)
+
+---
+
+## Tokenizers in Prima
+
+Prima ships four tokenizers behind the `ITokenizer` interface. Choose one with `--tokenizer` when training (CLI), **Training → Model → Advanced → Tokenizer type** (desktop), or `ModelConfiguration.TokenizerType` (API). The tokenizer, including its vocabulary, is saved in the model's `.json` metadata, so inference and fine-tuning always reuse the right one automatically.
+
+| Tokenizer | `--tokenizer` | Vocabulary size | Files needed | Unknown input | Best for |
+|---|---|---|---|---|---|
+| **Byte** (default) | `byte` | 259 | none | impossible: every byte has a token | Any text, any language; first models |
+| **Character** | `character` (or `char`) | 4 + number of characters | none (`--charset` optional) | becomes `UNK` | One token per visible character, emoji-friendly |
+| **Word** | `word` | 4 + words in the vocabulary file | `--vocab` | becomes `UNK` | Small, fixed-vocabulary domains |
+| **BPE** | `bpe` | 4 + vocabulary entries (typically 8,000–50,000) | `--vocab` and `--merges` | becomes `UNK` | Larger datasets; shorter sequences |
+
+```bash
+# Character tokenizer with the extended ASCII set
+Prima.Training MyGPT ./data ./models/mygpt.bin --tokenizer=char --charset=extended
+
+# BPE with your own vocabulary and merges
+Prima.Training MyGPT ./data ./models/mygpt.bin --tokenizer=bpe --vocab=./tok/vocab.txt --merges=./tok/merges.txt
+```
+
+> [!NOTE]
+> In the desktop app, the Byte and Character tokenizers work out of the box. Word needs a vocabulary file. BPE also needs a merges file, which the desktop app cannot supply yet, so train BPE models from the CLI. Building vocabularies from your data is done with the API (see [Creating Vocabulary Files](#creating-vocabulary-files)).
+
+### Byte Tokenizer (Default)
+
+Maps each UTF-8 byte (0-255) to a token. No vocabulary training required. Source: `src/Prima.Core/ByteTokenizer.cs`.
+
+| Token ID | Meaning |
+|----------|---------|
+| 0 | PAD (padding) |
+| 1 | BOS (beginning of sequence) |
+| 2 | EOS (end of sequence) |
+| 3-258 | Byte values 0-255 |
+
+- **Vocabulary size:** 259 tokens
+- **Pros:** handles any text, no out-of-vocabulary tokens, works with any language
+- **Cons:** multi-byte characters (e.g., emoji, CJK) become multiple tokens
+
+### Character Tokenizer
+
+Maps each Unicode text element (grapheme, so an emoji with modifiers is one character) to a token. Source: `src/Prima.Core/CharacterTokenizer.cs`.
+
+| Token ID | Meaning |
+|----------|---------|
+| 0 | PAD (padding) |
+| 1 | BOS (beginning of sequence) |
+| 2 | EOS (end of sequence) |
+| 3 | UNK (unknown character) |
+| 4+ | Characters from the character set |
+
+- **Vocabulary size:** 4 + number of characters in the set
+- **Character set** (`--charset`):
+  - `ascii` (default when `--charset` is omitted): the 95 printable ASCII characters (space through `~`)
+  - `extended`: code points 0-255
+  - any other value: the literal characters you list, e.g. `--charset="abcdefghijklmnopqrstuvwxyz .,!?"`
+- **Pros:** one token per visual character; handles emoji correctly
+- **Cons:** characters outside the set become UNK. Note that the default ASCII set has no newline character.
+
+### Word Tokenizer
+
+Maps each word or punctuation mark to a token. Text is split with the pattern `\w+|[^\w\s]`, and matching is case-insensitive. Source: `src/Prima.Core/WordTokenizer.cs`.
+
+| Token ID | Meaning |
+|----------|---------|
+| 0 | PAD (padding) |
+| 1 | BOS (beginning of sequence) |
+| 2 | EOS (end of sequence) |
+| 3 | UNK (unknown word) |
+| 4+ | Words from the vocabulary |
+
+- **Vocabulary size:** 4 + number of words in the vocabulary file
+- **Required:** `--vocab=<path>`, a text file with one word per line
+- **Pros:** semantic tokens, compact sequences
+- **Cons:** large vocabulary; words not in the vocabulary become UNK
+
+### BPE Tokenizer
+
+Byte Pair Encoding for subword tokenization; balances vocabulary size against coverage. Source: `src/Prima.Core/BpeTokenizer.cs`.
+
+| Token ID | Meaning |
+|----------|---------|
+| 0 | PAD (padding) |
+| 1 | BOS (beginning of sequence) |
+| 2 | EOS (end of sequence) |
+| 3 | UNK (unknown token) |
+| 4+ | Subword tokens |
+
+- **Vocabulary size:** configurable (typically 8,000-50,000)
+- **Required:** `--vocab=<path>` (one token per line, in ID order) and `--merges=<path>` (one merge per line: `left right`)
+- **Pros:** good balance of vocabulary size and coverage; handles rare words
+- **Cons:** requires training or pre-trained vocabulary/merges files
+
+### Creating Vocabulary Files
+
+Prima.Core can build vocabularies from your own text:
+
+```csharp
+using Prima.Core;
+
+string corpus = File.ReadAllText("./data/corpus.txt");
+
+// Word vocabulary: most frequent words, seen at least twice
+WordTokenizer words = WordTokenizer.FromText(corpus, maxVocabularySize: 50000, minFrequency: 2);
+words.SaveVocabulary("./tok/words.txt");
+
+// BPE: learn merges up to the target vocabulary size
+BpeTokenizer bpe = BpeTokenizer.Train(corpus, vocabSize: 8000);
+bpe.Save("./tok/vocab.txt", "./tok/merges.txt");
+
+// Character set taken from the corpus
+CharacterTokenizer chars = CharacterTokenizer.FromText(corpus);
+```
+
+Then pass the files with `--vocab` / `--merges`. The interactive test console's `tokenize` and `vocab` commands are handy for checking the result (see [CLI → Interactive Test Console](CLI.md#interactive-test-console)).
 
 ---
 
@@ -28,7 +144,7 @@ Tokenization is the process of converting text into numerical tokens that a mode
 
 Tokenization converts raw text into a sequence of integers (token IDs) that a neural network can process.
 
-```
+```text
 Text: "Hello, world!"
           ↓
     [Tokenization]
@@ -56,11 +172,11 @@ The tokenization strategy directly affects:
 
 ## Byte-Level Tokenization
 
-**What Prima uses.**
+**Prima's default.**
 
 ### Algorithm
 
-```
+```text
 1. Convert text to UTF-8 bytes
 2. Each byte (0-255) becomes a token
 3. Add offset for special tokens (PAD, BOS, EOS)
@@ -70,7 +186,7 @@ UTF-8 bytes: [72, 101, 108, 108, 111]
 With offset 3: [75, 104, 111, 111, 114]
 ```
 
-### Implementation (Prima's Tokenizer.cs)
+### Implementation (Prima's `ByteTokenizer.cs`)
 
 ```csharp
 public long[] Encode(string text)
@@ -135,7 +251,7 @@ public long[] Encode(string text)
 
 ### Algorithm
 
-```
+```text
 1. Split text into individual characters (Unicode code points)
 2. Map each character to a token ID via vocabulary lookup
 3. Handle unknown characters with <UNK> or fallback
@@ -203,7 +319,7 @@ class CharacterTokenizer:
 
 ### Algorithm
 
-```
+```text
 1. Split text on whitespace and punctuation
 2. Look up each word in vocabulary
 3. Map unknown words to <UNK>
@@ -264,7 +380,7 @@ class WordTokenizer:
 
 ### The OOV Problem
 
-```
+```text
 Training vocabulary: ["hello", "world", "the", "cat", ...]
 
 At inference time:
@@ -291,7 +407,7 @@ Subword methods split text into pieces that are:
 
 #### Algorithm
 
-```
+```text
 1. Start with character (or byte) vocabulary
 2. Count all adjacent pairs in training corpus
 3. Merge most frequent pair into new token
@@ -439,7 +555,7 @@ def encode_bpe(text, merges):
 
 #### Algorithm
 
-```
+```text
 1. Start with character vocabulary
 2. For each possible merge, compute change in likelihood:
    score = freq(ab) / (freq(a) * freq(b))
@@ -451,7 +567,7 @@ def encode_bpe(text, merges):
 
 WordPiece uses `##` to mark continuation tokens:
 
-```
+```text
 "playing" → ["play", "##ing"]
 "unhappy" → ["un", "##happy"]
 ```
@@ -492,7 +608,7 @@ WordPiece uses `##` to mark continuation tokens:
 
 #### Algorithm
 
-```
+```text
 1. Start with large vocabulary (all substrings up to length N)
 2. Compute probability of each token using EM algorithm
 3. For each token, compute loss if removed
@@ -504,7 +620,7 @@ WordPiece uses `##` to mark continuation tokens:
 
 Unigram can produce multiple valid tokenizations with probabilities:
 
-```
+```text
 "hello" could be:
   ["hello"]      probability: 0.7
   ["hel", "lo"]  probability: 0.2
@@ -545,7 +661,7 @@ SentencePiece is not a tokenization algorithm itself, but a library that impleme
 
 #### Whitespace Encoding
 
-```
+```text
 "Hello world" → ["▁Hello", "▁world"]
 "New York" → ["▁New", "▁York"]
 
@@ -554,7 +670,7 @@ Note: ▁ marks "start of word", not space character
 
 #### Why This Matters
 
-```
+```text
 Without ▁ marker:
   "New York" → ["New", "York"]
   "NewYork"  → ["New", "York"]
@@ -635,7 +751,7 @@ ids = sp.encode('Hello world', out_type=int)
 
 ## The Trade-off Spectrum
 
-```
+```text
 Vocabulary Size vs Sequence Length
 
 Small Vocab                                    Large Vocab
@@ -682,7 +798,7 @@ Different languages have different tokenization efficiency:
 
 Non-English languages pay a "tax" in token count:
 
-```
+```text
 English:  "Hello, how are you?" → 6 tokens
 Chinese:  "你好，你怎么样？" → 10 tokens (same meaning, more tokens)
 Japanese: "こんにちは、お元気ですか？" → 14 tokens
@@ -697,7 +813,7 @@ This means:
 
 Code, math, and technical text benefit from domain-specific tokenizers:
 
-```
+```text
 Generic BPE:
   "def function(x):" → ["def", " function", "(", "x", "):", ] 5 tokens
   "∂f/∂x = 2x" → ["∂", "f", "/", "∂", "x", " =", " 2", "x"] 8 tokens
@@ -728,6 +844,8 @@ Math-aware tokenizer:
 | PaLM | SentencePiece | 256,000 |
 | Gemini | SentencePiece | ~256,000 |
 
+Figures are approximate, based on public information at the time of writing; proprietary models may not document their tokenizers.
+
 ### Trend: Larger Vocabularies
 
 Recent models use larger vocabularies (100K+) because:
@@ -738,26 +856,26 @@ Recent models use larger vocabularies (100K+) because:
 
 ---
 
-## Why Prima Uses Byte-Level
+## Why Byte-Level Is Prima's Default
 
-Prima uses byte-level tokenization for several reasons:
+Prima defaults to byte-level tokenization for several reasons.
 
 ### Educational Value
 
-1. **Simplicity**: No tokenizer training, no vocabulary files
-2. **Transparency**: Easy to understand what's happening
-3. **Debuggability**: Can trace exact bytes through the system
+1. **Simplicity**: no tokenizer training, no vocabulary files
+2. **Transparency**: easy to understand what's happening
+3. **Debuggability**: you can trace exact bytes through the system
 
 ### Practical Benefits
 
-1. **Universal**: Works for any language, script, or data type
-2. **No OOV**: Handles everything from code to emoji
+1. **Universal**: works for any language, script, or data type
+2. **No OOV**: handles everything from code to emoji
 3. **Small embedding**: 259 × 128 = 33,152 parameters (vs millions for BPE)
-4. **Deterministic**: Same input always produces same output
+4. **Deterministic**: the same input always produces the same output
 
 ### The Trade-off
 
-```
+```text
 Prima (byte-level):
   Context: 128 bytes ≈ 25 English words ≈ 1-2 sentences
   Embedding matrix: 33 KB
@@ -767,15 +885,25 @@ GPT-4 (BPE 100K):
   Embedding matrix: ~50 MB (for embedding layer alone)
 ```
 
-For a learning project, the simplicity outweighs the efficiency loss.
+For learning and small experiments, the simplicity outweighs the efficiency loss. When you have more data and want longer effective context, switch to [BPE](#bpe-tokenizer).
+
+### What Changes When You Switch to BPE
+
+| Component | Byte | BPE |
+|-----------|------|-----|
+| Vocabulary size | 259 | 8,000-32,000 |
+| Tokenizer | Simple byte mapping | BPE algorithm + vocab/merges files |
+| Embedding matrix | 259 × 128 | 32,000 × 128 |
+| Training data | Any text | Needs a representative corpus for the tokenizer |
+| Effective context | ~25 words | ~100-400 words |
 
 ---
 
-## Implementing Other Strategies
+## Going Further
 
-If you wanted to upgrade Prima to use BPE:
+Byte, character, word and BPE tokenizers are built in. WordPiece, Unigram and SentencePiece are not; if you want to experiment with them, implement `ITokenizer` (`src/Prima.Core/ITokenizer.cs`), add a `TokenizerType`, and teach `TokenizerFactory` to create and serialize it. Possible routes:
 
-### Option 1: Use SentencePiece (Recommended)
+### Option 1: SentencePiece
 
 ```csharp
 // Would need P/Invoke or a C# wrapper
@@ -784,57 +912,32 @@ If you wanted to upgrade Prima to use BPE:
 // Encode: var tokens = sp.Encode("Hello world");
 ```
 
-### Option 2: Use Hugging Face Tokenizers
+### Option 2: Hugging Face Tokenizers
 
 ```csharp
-// Would need Python interop or ONNX export
-// Fast Rust-based implementation
+// Would need native interop with the Rust library
+// Fast, supports BPE, WordPiece and Unigram
 ```
 
-### Option 3: Implement BPE in C#
+### Option 3: Port the Algorithm to C#
 
-```csharp
-public class BpeTokenizer
-{
-    private Dictionary<string, int> _vocab;
-    private List<(string, string)> _merges;
-
-    public BpeTokenizer(string vocabPath, string mergesPath)
-    {
-        _vocab = LoadVocab(vocabPath);
-        _merges = LoadMerges(mergesPath);
-    }
-
-    public int[] Encode(string text)
-    {
-        // 1. Pre-tokenize (split on whitespace, etc.)
-        // 2. Apply BPE merges in order
-        // 3. Look up token IDs in vocab
-    }
-}
-```
-
-### Changes Required
-
-| Component | Current (Byte) | With BPE |
-|-----------|---------------|----------|
-| Vocabulary size | 259 | 8,000-32,000 |
-| Tokenizer | Simple byte mapping | BPE algorithm + vocab files |
-| Embedding matrix | 259 × 128 | 32,000 × 128 |
-| Training data | Any text | Need representative corpus for tokenizer |
-| Context effective | ~25 words | ~100-400 words |
+Prima's own `BpeTokenizer` is a working example of this approach: it loads a vocabulary and merges, pre-tokenizes text, and applies merges in order.
 
 ---
 
 ## Summary
 
-| Strategy | Best For | Prima |
-|----------|----------|-------|
-| **Byte-level** | Simplicity, universality, small projects | ✓ Used |
-| **Character-level** | Multilingual with moderate vocab | Not used |
-| **Word-level** | Fixed vocabulary domains | Not used |
-| **BPE** | Production LLMs, efficiency | Could upgrade |
-| **WordPiece** | BERT-style models | Could upgrade |
-| **Unigram** | Multilingual, regularization | Could upgrade |
+| Strategy | Best For | In Prima |
+|----------|----------|----------|
+| **Byte-level** | Simplicity, universality, small projects | ✅ Built in (default) |
+| **Character-level** | Multilingual with moderate vocab | ✅ Built in |
+| **Word-level** | Fixed vocabulary domains | ✅ Built in |
+| **BPE** | Production LLMs, efficiency | ✅ Built in |
+| **WordPiece** | BERT-style models | Not built in |
+| **Unigram** | Multilingual, regularization | Not built in |
 
-Prima's byte-level approach is perfect for learning and small experiments. For production use with longer contexts and better efficiency, BPE or Unigram via SentencePiece would be the natural upgrade path.
+Prima's byte-level default is ideal for learning and small experiments. For larger datasets with longer effective context, BPE is the natural next step.
+
+---
+
+**Next:** [Model Concepts](REFERENCE.md) · **See also:** [How Training Works](TRAINING.md#phase-2-tokenization) · [Command-Line Reference](CLI.md#primatraining)

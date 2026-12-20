@@ -1,10 +1,9 @@
-# Prima Transformer Reference Guide
+# Model Concepts Reference
 
-A beginner-friendly explanation of the core concepts in this GPT-style transformer language model.
+**What this covers:** what each model setting means (layers, heads, context, embedding size, feed-forward size, learning rate, dropout), how Prima's transformer is put together, and what happens to text on its way through the model.
+**Who it's for:** beginners who want plain-language explanations with analogies, and anyone choosing model sizes. For the step-by-step training math, see [How Training Works](TRAINING.md).
 
----
-
-## Table of Contents
+## Contents
 
 1. [Bytes vs Sequences](#1-bytes-vs-sequences)
 2. [Heads and Layers](#2-heads-and-layers)
@@ -14,26 +13,33 @@ A beginner-friendly explanation of the core concepts in this GPT-style transform
 6. [Learning Rate](#6-learning-rate)
 7. [Dropout Rate](#7-dropout-rate)
 8. [Quick Reference Table](#quick-reference-table)
-9. [Model Architecture Overview](#model-architecture-overview)
-10. [Configuration Parameters](#configuration-parameters)
+9. [Scaling Guidelines](#scaling-guidelines)
+10. [Model Architecture Overview](#model-architecture-overview)
+11. [How It Works Under the Hood](#how-it-works-under-the-hood)
+12. [Generation Process](#generation-process)
+13. [Configuration Parameters](#configuration-parameters)
+14. [Key Source Files](#key-source-files)
+15. [Glossary](#glossary)
+
+The examples on this page use the default **byte tokenizer**, where one token is one byte of UTF-8 text. Prima also supports character, word and BPE tokenizers; see [Tokenization](TOKENIZATION.md#tokenizers-in-prima).
 
 ---
 
 ## 1) Bytes vs Sequences
 
-**Bytes** are like individual LEGO bricks - each character in text gets broken into tiny pieces (0-255). The letter "A" is byte 65, "B" is 66, etc.
+**Bytes** are like individual LEGO bricks: each character in text gets broken into tiny pieces (0-255). The letter "A" is byte 65, "B" is 66, and so on.
 
-**Sequences** are like a train of LEGO bricks snapped together. In Prima, sequences are 128 bytes long (the context size).
+**Sequences** are like a train of LEGO bricks snapped together. With the default settings, a sequence is 128 tokens long (the context size).
 
 **For training:**
 - Total bytes = all the text in your training data
-- Sequences = bytes chunked into 128-byte pieces that the model learns from one at a time
+- Sequences = overlapping 128-token windows over that text. Prima slides the window forward **one token at a time**, so every position in the text starts a new sequence.
 
-If you have 12,800 bytes of text, that's 100 sequences of 128 bytes each.
+If you have 12,800 bytes of text, that's 12,800 − 128 = 12,672 sequences, not 100. That is why even small files produce a lot of training work (see [Why Training Is Slow](TRAINING.md#why-training-is-slow)). The `--streaming` option instead steps the window by `context − overlap` tokens, which produces far fewer sequences.
 
 ### Tokenization in Prima
 
-Prima uses **byte-level tokenization**:
+With the default **byte-level tokenization**:
 - Each UTF-8 byte (0-255) maps directly to a token
 - Special tokens: PAD (0), BOS (1), EOS (2)
 - Byte offset: 3
@@ -57,7 +63,7 @@ More heads = more perspectives on the same text.
 ### Technical Details
 
 - Each transformer block contains one multi-head attention layer and one feed-forward network
-- Head dimension = embedding_dimension / number_of_heads (e.g., 128 / 4 = 32)
+- Head dimension = embedding_dimension / number_of_heads (e.g., 128 / 4 = 32), so the embedding size must divide evenly by the number of heads
 - Attention formula: `Attention(Q,K,V) = softmax(QK^T / sqrt(d_k)) * V`
 - Causal masking prevents the model from "seeing the future" during training
 
@@ -65,7 +71,7 @@ More heads = more perspectives on the same text.
 
 ## 3) Context Size
 
-**Context size** (default: 128 bytes) is the model's "memory window" - how many bytes it can see at once when predicting the next byte.
+**Context size** (default: 128 tokens) is the model's "memory window": how many tokens it can see at once when predicting the next one.
 
 Think of it like reading through a tiny window that only shows 128 characters. The model can't see anything before or after that window.
 
@@ -78,11 +84,13 @@ Think of it like reading through a tiny window that only shows 128 characters. T
 | Slower training | Less coherent long text |
 | Better for complex tasks | Good for simple patterns |
 
+On a GPU, Prima warns above 512 and requires `--allow-large-context` above 1024 (see [Hardware Safety](GPU_DETECTION.md#what-is-enforced-today)).
+
 ---
 
 ## 4) Embedding Dimensionality
 
-**Embedding dimension** (default: 128) is how many numbers describe each byte.
+**Embedding dimension** (default: 128) is how many numbers describe each token.
 
 Imagine describing a person:
 - 2 dimensions: tall/short, heavy/light
@@ -109,9 +117,9 @@ Imagine describing a person:
 
 The **FFN** (512 hidden units by default) is the "thinking" part after attention.
 
-Attention says "these bytes are related." The FFN then processes that information:
+Attention says "these tokens are related." The FFN then processes that information:
 
-```
+```text
 Input (128 dims) → Expand to 512 dims → Apply GELU activation → Shrink back to 128 dims
 ```
 
@@ -123,24 +131,24 @@ It's like:
 
 ### Structure in Code
 
-```
+```text
 Linear(embedding_dim → ff_dim) → GELU → Dropout → Linear(ff_dim → embedding_dim)
 ```
 
-The FFN dimension is typically 4x the embedding dimension (128 × 4 = 512).
+The FFN dimension is typically 4× the embedding dimension (128 × 4 = 512).
 
 ---
 
 ## 6) Learning Rate
 
-**Learning rate** (default: 0.001) is how big of steps the model takes when learning.
+**Learning rate** (default: 0.001 for training, 0.0001 for fine-tuning) is how big a step the model takes when learning.
 
 Imagine searching for the lowest point in a valley while blindfolded:
-- **High learning rate**: Big jumps - might overshoot the bottom, bounce around
-- **Low learning rate**: Tiny steps - very slow but precise
+- **High learning rate**: Big jumps; might overshoot the bottom and bounce around
+- **Low learning rate**: Tiny steps; very slow but precise
 - **Just right**: Gets to the bottom efficiently
 
-0.001 means "adjust weights by 0.1% of the error each step."
+Roughly, 0.001 means "adjust weights by about 0.1% of the error signal each step."
 
 ### Guidelines
 
@@ -151,7 +159,7 @@ Imagine searching for the lowest point in a valley while blindfolded:
 | Medium (0.0001-0.001) | Balanced speed and stability |
 | Low (<0.0001) | Very stable but slow |
 
-Prima uses the **AdamW optimizer**, which adapts the learning rate per-parameter.
+Prima uses the **AdamW optimizer**, which adapts the step size per parameter.
 
 ---
 
@@ -159,15 +167,17 @@ Prima uses the **AdamW optimizer**, which adapts the learning rate per-parameter
 
 **Dropout** (default: 0.1 = 10%) is like randomly covering your eyes during practice.
 
-During training, 10% of neurons are randomly "turned off" each step. This forces the model to not rely too heavily on any single neuron - like a team where everyone needs to know everyone else's job.
+During training, 10% of values are randomly "turned off" each step. This forces the model not to rely too heavily on any single neuron, like a team where everyone needs to know everyone else's job.
 
-Result: The model generalizes better and doesn't just memorize the training data.
+Result: the model generalizes better and doesn't just memorize the training data.
 
-### Where Dropout is Applied
+### Where Dropout Is Applied
 
-- After attention layers
-- Inside the feed-forward network
-- Helps prevent overfitting on small datasets
+- On the combined token + position embeddings
+- On the attention weights inside each attention layer
+- Inside the feed-forward network (after GELU)
+
+Dropout is only active during training; generation runs with it switched off.
 
 ### Guidelines
 
@@ -182,33 +192,57 @@ Result: The model generalizes better and doesn't just memorize the training data
 
 ## Quick Reference Table
 
-| Concept | Default | Simple Analogy |
-|---------|---------|----------------|
-| Bytes | - | Individual LEGO bricks |
-| Sequences | 128 bytes | A train of 128 bricks |
-| Layers | 4 | Floors in a building |
-| Heads | 4 | People reading the same text |
-| Context Size | 128 | Size of your reading window |
-| Embedding Dim | 128 | How many traits describe each byte |
-| FFN Dimension | 512 | Scratch space for thinking |
-| Learning Rate | 0.001 | Step size when learning |
-| Dropout | 0.1 | Practice with random blindfolds |
-| Batch Size | 32 | Examples learned together |
-| Epochs | 10 | Times through all data |
-| Vocabulary | 259 | 256 bytes + 3 special tokens |
+| Concept | Default | CLI option | Simple Analogy |
+|---------|---------|------------|----------------|
+| Bytes | - | - | Individual LEGO bricks |
+| Sequences | 128 tokens | - | A train of 128 bricks |
+| Layers | 4 | `--layers` | Floors in a building |
+| Heads | 4 | `--heads` | People reading the same text |
+| Context Size | 128 | `--context` | Size of your reading window |
+| Embedding Dim | 128 | `--embedding` | How many traits describe each token |
+| FFN Dimension | 512 | `--ff-dim` | Scratch space for thinking |
+| Learning Rate | 0.001 | `--learning-rate` / `--lr` | Step size when learning |
+| Dropout | 0.1 | `--dropout` | Practice with random blindfolds |
+| Batch Size | 32 | `--batch` / `--batch-size` | Examples learned together |
+| Epochs | 10 | `--epochs` | Times through all data |
+| Vocabulary | 259 (byte) | `--tokenizer` | 256 bytes + 3 special tokens |
+
+---
+
+## Scaling Guidelines
+
+For larger models, keep these relationships in mind:
+
+- `EmbeddingDimension` must be divisible by `NumberOfHeads`
+- `FeedForwardDimension` is typically 4× `EmbeddingDimension`
+- More layers = deeper understanding but slower training
+- Larger context = more memory but better long-range dependencies
+
+Some starting points. Small and Medium match the desktop app's size presets.
+
+| Size | Layers | Heads | Embedding | Feed-forward | Context | Notes |
+|---|---|---|---|---|---|---|
+| Tiny (quick test) | 2 | 4 | 64 | 512 | 64 | Trains in about a minute on a CPU with ~100 KB of text |
+| Small | 4 | 4 | 128 | 512 | 256 | A good first real model |
+| Medium | 6 | 8 | 256 | 1024 | 512 | Wants a GPU |
+| Large | 12 | 8 or 16 | 512 | 2048 | 1024 | Needs a capable GPU; 1024 is the largest context allowed without `--allow-large-context` |
 
 ---
 
 ## Model Architecture Overview
 
-```
+Prima implements a decoder-only transformer similar to GPT:
+
+```text
 Input Text
     ↓
-[Byte-Level Tokenizer] → Token IDs (0-258)
+[Tokenizer] → Token IDs (0-258 for the byte tokenizer)
     ↓
 [Token Embeddings] → (batch, seq_len, embedding_dim)
     +
 [Position Embeddings] → (batch, seq_len, embedding_dim)
+    ↓
+[Dropout]
     ↓
 ┌─────────────────────────────────────┐
 │         Transformer Block           │  ×4 (num_layers)
@@ -224,7 +258,7 @@ Input Text
 │  │   Layer Normalization       │    │
 │  │           ↓                 │    │
 │  │   Feed-Forward Network      │    │
-│  │   (128 → 512 → 128)         │    │
+│  │   (128 → 512 → 128, GELU)   │    │
 │  │           ↓                 │    │
 │  │   Residual Connection       │    │
 │  └─────────────────────────────┘    │
@@ -232,22 +266,199 @@ Input Text
     ↓
 [Layer Normalization]
     ↓
-[Output Projection] → (batch, seq_len, vocab_size)
+[Output Projection] → (batch, seq_len, vocab_size), no bias
     ↓
 [Softmax] → Probabilities for next token
     ↓
 [Sample] → Next token
 ```
 
+### Multi-Head Attention
+
+The attention mechanism lets each position attend to all previous positions (causal masking prevents attending to future tokens):
+
+```text
+Attention(Q, K, V) = softmax(QK^T / √d_k) × V
+```
+
+Where:
+- Q (Query), K (Key), V (Value) are separate linear projections of the input
+- d_k is the dimension of each attention head
+- The softmax is masked to prevent attending to future positions
+
+Multiple attention heads let the model attend to different aspects of the input simultaneously.
+
+### Feed-Forward Network
+
+Each transformer block contains a position-wise feed-forward network:
+
+```text
+FFN(x) = Linear(Dropout(GELU(Linear(x))))
+```
+
+### Training Pipeline
+
+1. **Data loading:** text files are loaded from a directory and processed one at a time
+2. **Tokenization:** text is converted to tokens using the configured tokenizer
+3. **Batching:** tokens are split into overlapping sequences of `context_size`, shuffled, and grouped into batches
+4. **Forward pass:** input sequences are fed through the transformer
+5. **Loss calculation:** cross-entropy loss between predictions and targets
+6. **Backpropagation:** gradients are computed via automatic differentiation
+7. **Optimization:** the AdamW optimizer updates the weights
+
+The cross-entropy loss measures how well the predicted probability distribution matches the actual next token:
+
+```text
+Loss = -Σ log(P(correct_token))
+```
+
+A random model has a loss of about ln(vocabulary_size) (about 5.6 for the byte tokenizer). As training progresses, the loss should decrease. Each step is traced in detail in [How Training Works](TRAINING.md).
+
+---
+
+## How It Works Under the Hood
+
+### 1. Text to Tokens
+
+The tokenizer converts text into a sequence of token IDs. The exact result depends on the configured tokenizer:
+
+**Byte tokenizer (default):**
+```text
+"Hello" → [72, 101, 108, 108, 111] (UTF-8 bytes)
+        → [75, 104, 111, 111, 114] (with offset +3 for special tokens)
+```
+
+**Character tokenizer:**
+```text
+"Hello" → ['H', 'e', 'l', 'l', 'o'] (characters)
+        → [4, 5, 6, 6, 7] (vocabulary indices + 4 special tokens)
+```
+
+**Word tokenizer:**
+```text
+"Hello world" → ["Hello", "world"] (words)
+             → [4, 5] (vocabulary indices)
+```
+
+**BPE tokenizer:**
+```text
+"Hello" → ["Hel", "lo"] (subword tokens)
+        → [4, 5] (merge-based vocabulary indices)
+```
+
+(The character, word and BPE IDs are illustrative; real IDs depend on the vocabulary.)
+
+### 2. Embedding Lookup
+
+Each token ID indexes into an embedding matrix to get a dense vector:
+
+```text
+Token 75 → [0.12, -0.34, 0.56, ...] (128-dimensional vector)
+```
+
+Position embeddings are added to give the model information about token order:
+
+```text
+Final Embedding = Token Embedding + Position Embedding
+```
+
+### 3. Attention Mechanism
+
+For each position, the model computes:
+1. **Query**: "What am I looking for?"
+2. **Key**: "What do I contain?"
+3. **Value**: "What information do I provide?"
+
+Attention scores determine how much each position attends to every other position:
+
+```text
+Position 4 might attend strongly to positions 0, 2 (high scores)
+and weakly to positions 1, 3 (low scores)
+```
+
+The causal mask ensures position 4 cannot see positions 5, 6, etc.
+
+### 4. Layer Processing
+
+Each transformer layer refines the representations:
+- **Attention**: gathers information from other positions
+- **FFN**: processes each position independently
+- **Residual connections**: help gradients flow during training
+- **Layer norm**: stabilizes training
+
+### 5. Output Projection
+
+The final layer-norm output is projected to the vocabulary size:
+
+```text
+[embedding_dim vector] → Linear → [vocabulary_size logits]
+```
+
+### 6. Sampling
+
+Logits are converted to probabilities and sampled:
+
+```text
+logits = [2.1, -0.5, 1.3, ...]
+probs = softmax(logits / temperature)
+next_token = sample(probs)  # e.g., token 42
+```
+
+### 7. Decoding
+
+The sampled token is converted back to text using the tokenizer's vocabulary:
+
+```text
+Byte tokenizer:      Token 114 → Byte 111 → 'o'
+Character tokenizer: Token 7   → Character 'o'
+Word tokenizer:      Token 42  → Word "world"
+BPE tokenizer:       Token 15  → Subword "ing"
+```
+
+### Training: Backpropagation
+
+During training:
+1. **Forward pass**: compute predictions for all positions
+2. **Loss**: compare predictions to the actual next tokens
+3. **Backward pass**: compute gradients via the chain rule
+4. **Update**: AdamW adjusts weights to reduce the loss
+
+The model learns to predict the next token given all previous tokens, which teaches it patterns in language.
+
+---
+
+## Generation Process
+
+Text generation uses **autoregressive sampling**:
+
+1. Encode the prompt into tokens
+2. Feed tokens through the transformer to get logits for the next token
+3. Apply temperature scaling: `logits = logits / temperature`
+4. Convert logits to probabilities via softmax
+5. Sample from the probability distribution
+6. Append the new token and repeat until the length limit or an end-of-sequence token
+
+### Temperature
+
+| Temperature | Effect |
+|-------------|--------|
+| 0.0-0.5 | More deterministic, repetitive (peaks become sharper) |
+| 0.7-0.9 | Balanced creativity |
+| 1.0 | Sample from the unmodified distribution (CLI default) |
+| above 1.0 | More random, potentially incoherent (distribution flattens) |
+
+The desktop app's **Style** presets set Creative = 1.0, Balanced = 0.7 and Precise = 0.3.
+
 ---
 
 ## Configuration Parameters
 
-### Full Parameter List
+The most-used parameters are below. The complete list, including tokenizer, device and safety settings, is in the [Developer Guide](DEVELOPER_GUIDE.md#configuration-reference); every command-line option is in the [Command-Line Reference](CLI.md).
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `VocabularySize` | int | 259 | 256 bytes + 3 special tokens (PAD, BOS, EOS) |
+| `ModelName` | string | "PrimaGPT" | Model identifier |
+| `VocabularySize` | int | set by tokenizer | 259 for the byte tokenizer (256 bytes + PAD, BOS, EOS) |
 | `EmbeddingDimension` | int | 128 | Size of token embeddings |
 | `NumberOfHeads` | int | 4 | Attention heads per layer |
 | `NumberOfLayers` | int | 4 | Number of transformer blocks |
@@ -257,9 +468,8 @@ Input Text
 | `LearningRate` | float | 0.001 | AdamW optimizer learning rate |
 | `BatchSize` | int | 32 | Training batch size |
 | `Epochs` | int | 10 | Number of training epochs |
-| `ModelName` | string | "PrimaGPT" | Model identifier |
 
-### Command-Line Usage
+### Command-Line Examples
 
 **Training:**
 ```bash
@@ -295,36 +505,15 @@ Prima.FineTuning ./models/base.bin ./fine-tune-data ./models/finetuned.bin \
 
 | File | Purpose |
 |------|---------|
-| `Prima.Core/ModelConfiguration.cs` | Configuration parameters |
-| `Prima.Core/TransformerModel.cs` | Main transformer architecture |
-| `Prima.Core/TransformerBlock.cs` | Single transformer block |
-| `Prima.Core/MultiHeadAttention.cs` | Attention mechanism |
-| `Prima.Core/FeedForward.cs` | Feed-forward network |
-| `Prima.Core/Tokenizer.cs` | Byte-level tokenization |
-| `Prima.Core/LanguageModel.cs` | High-level training/generation API |
-| `Prima.Core/TextDataLoader.cs` | Data loading and batching |
-| `Prima.Core/ModelSerializer.cs` | Model save/load |
-
----
-
-## Generation Process
-
-Text generation uses **autoregressive sampling**:
-
-1. Encode prompt into byte tokens
-2. Feed tokens through transformer to get logits
-3. Apply temperature scaling: `logits = logits / temperature`
-4. Convert logits to probabilities via softmax
-5. Sample from probability distribution
-6. Append new token and repeat until done
-
-### Temperature
-
-| Temperature | Effect |
-|-------------|--------|
-| 0.0-0.5 | More deterministic, repetitive |
-| 0.7-0.9 | Balanced creativity |
-| 1.0+ | More random, creative, potentially incoherent |
+| `src/Prima.Core/ModelConfiguration.cs` | Configuration parameters |
+| `src/Prima.Core/TransformerModel.cs` | Main transformer architecture |
+| `src/Prima.Core/TransformerBlock.cs` | Single transformer block |
+| `src/Prima.Core/MultiHeadAttention.cs` | Attention mechanism |
+| `src/Prima.Core/FeedForward.cs` | Feed-forward network |
+| `src/Prima.Core/ByteTokenizer.cs` | Byte-level tokenization (also `CharacterTokenizer.cs`, `WordTokenizer.cs`, `BpeTokenizer.cs`) |
+| `src/Prima.Core/LanguageModel.cs` | High-level training/generation API |
+| `src/Prima.Core/TextDataLoader.cs` | Data loading and batching |
+| `src/Prima.Core/ModelSerializer.cs` | Model metadata save/load |
 
 ---
 
@@ -342,5 +531,9 @@ Text generation uses **autoregressive sampling**:
 | **Logits** | Raw model outputs before softmax |
 | **Residual Connection** | Adding input directly to output (skip connection) |
 | **Softmax** | Converts logits to probabilities (0-1, sum to 1) |
-| **Token** | Basic unit of text (in Prima, a single byte) |
+| **Token** | Basic unit of text (with the default byte tokenizer, a single byte) |
 | **Transformer** | Neural network architecture based on attention |
+
+---
+
+**Next:** [How Training Works](TRAINING.md) · **See also:** [Tokenization](TOKENIZATION.md) · [Command-Line Reference](CLI.md)
