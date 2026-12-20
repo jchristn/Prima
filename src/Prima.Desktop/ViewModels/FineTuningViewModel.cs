@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiveChartsCore;
@@ -10,8 +11,10 @@ using Prima.Desktop.Data;
 using Prima.Desktop.Services;
 using SkiaSharp;
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -34,7 +37,9 @@ public partial class FineTuningViewModel : WorkspaceViewModel
     // Base Model
     [ObservableProperty] private string? _baseModelPath;
     [ObservableProperty] private string _baseModelInfo = "No model selected";
-    [ObservableProperty] private bool _isBaseModelLoaded;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartFineTuningCommand))]
+    private bool _isBaseModelLoaded;
 
     // Base Model Metadata Display
     [ObservableProperty] private string _baseModelName = "";
@@ -59,9 +64,31 @@ public partial class FineTuningViewModel : WorkspaceViewModel
 
     // Data Source
     [ObservableProperty] private string? _selectedDataPath;
-    [ObservableProperty] private int _fileCount;
-    [ObservableProperty] private long _totalSize;
-    [ObservableProperty] private string _dataFormat = "PlainText";
+
+    /// <summary>The data the model will learn from, and the JSONL options.</summary>
+    public TrainingDataSelectionViewModel Data { get; } = new();
+
+    // True while OutputPath holds the automatic "<base>_finetuned.bin" name (not one the user picked)
+    private bool _outputPathIsAutomatic = true;
+
+    partial void OnSelectedDataPathChanged(string? value)
+    {
+        _ = AnalyzeSelectedDataAsync(value);
+    }
+
+    private async Task AnalyzeSelectedDataAsync(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            Data.Clear();
+        }
+        else
+        {
+            await Data.AnalyzeAsync(path);
+        }
+
+        ValidateDataCompatibility();
+    }
 
     // Data Library Integration
     public ObservableCollection<DatasetEntry> AvailableDatasets { get; } = new();
@@ -75,6 +102,7 @@ public partial class FineTuningViewModel : WorkspaceViewModel
     // Training Progress
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowConfiguration))]
+    [NotifyCanExecuteChangedFor(nameof(StartFineTuningCommand))]
     private bool _isTraining;
 
     [ObservableProperty] private bool _isPaused;
@@ -167,12 +195,62 @@ public partial class FineTuningViewModel : WorkspaceViewModel
         await LoadAvailableDatasetsAsync();
     }
 
+    /// <summary>
+    /// Accepts a base model (Model Library's Fine-tune button) or a dataset (Data Library) from another screen.
+    /// </summary>
+    public override void ApplyNavigationParameter(object parameter)
+    {
+        if (IsTraining)
+        {
+            return;
+        }
+
+        if (TrainingComplete)
+        {
+            FineTuneAnother();
+        }
+
+        switch (parameter)
+        {
+            case ModelEntry model:
+                SelectedLibraryModel = AvailableModels.FirstOrDefault(m => m.Id == model.Id);
+                if (SelectedLibraryModel == null)
+                {
+                    SelectBaseModel(model.FilePath);
+                }
+
+                break;
+            case DatasetEntry dataset:
+                SelectedDataset = AvailableDatasets.FirstOrDefault(d => d.Id == dataset.Id);
+                SelectedDataPath = dataset.Path;
+                break;
+            case string path when path.EndsWith(".bin", StringComparison.OrdinalIgnoreCase):
+                SelectedLibraryModel = null;
+                SelectBaseModel(path);
+                break;
+            case string path:
+                SelectedDataset = null;
+                SelectedDataPath = path;
+                break;
+        }
+    }
+
     private async Task LoadAvailableModelsAsync()
     {
         AvailableModels.Clear();
         await foreach (var model in _modelRepository.GetByFormatAsync(ModelFormat.PrimaBinary))
         {
             AvailableModels.Add(model);
+        }
+
+        // Keep the picker in step with a base model chosen elsewhere
+        if (SelectedLibraryModel == null && !string.IsNullOrEmpty(BaseModelPath))
+        {
+            var match = AvailableModels.FirstOrDefault(m => string.Equals(m.FilePath, BaseModelPath, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+            {
+                SelectedLibraryModel = match;
+            }
         }
     }
 
@@ -183,15 +261,37 @@ public partial class FineTuningViewModel : WorkspaceViewModel
         {
             AvailableDatasets.Add(dataset);
         }
+
+        if (SelectedDataset == null && !string.IsNullOrEmpty(SelectedDataPath))
+        {
+            var match = AvailableDatasets.FirstOrDefault(d => string.Equals(d.Path, SelectedDataPath, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+            {
+                SelectedDataset = match;
+            }
+        }
+    }
+
+    private void SelectBaseModel(string path)
+    {
+        BaseModelPath = path;
+        LoadModelMetadata(path);
+        ValidateDataCompatibility();
+
+        if (_outputPathIsAutomatic || string.IsNullOrEmpty(OutputPath))
+        {
+            OutputPath = Path.Combine(
+                Path.GetDirectoryName(path) ?? string.Empty,
+                $"{Path.GetFileNameWithoutExtension(path)}_finetuned.bin");
+            _outputPathIsAutomatic = true;
+        }
     }
 
     partial void OnSelectedLibraryModelChanged(ModelEntry? value)
     {
         if (value != null)
         {
-            BaseModelPath = value.FilePath;
-            LoadModelMetadata(value.FilePath);
-            ValidateDataCompatibility();
+            SelectBaseModel(value.FilePath);
         }
     }
 
@@ -200,11 +300,7 @@ public partial class FineTuningViewModel : WorkspaceViewModel
         if (value != null)
         {
             SelectedDataPath = value.Path;
-            DataFormat = value.Format.ToString();
-            FileCount = value.FileCount;
-            TotalSize = value.TotalSize;
         }
-        ValidateDataCompatibility();
     }
 
     /// <summary>
@@ -214,37 +310,25 @@ public partial class FineTuningViewModel : WorkspaceViewModel
     {
         DataCompatibilityWarning = null;
 
-        if (_loadedMetadata == null || SelectedDataset == null)
+        if (_loadedMetadata == null || !Data.HasData)
         {
             OnPropertyChanged(nameof(HasDataCompatibilityWarning));
             return;
         }
 
-        var tokenizerType = _loadedMetadata.TokenizerType.ToString();
-
-        // Check for potential compatibility issues
+        // The base model's tokenizer (and its vocabulary) is reused as-is; Byte handles any text.
         var warnings = new List<string>();
-
-        // Byte tokenizer works with everything
-        if (tokenizerType != "Byte")
+        switch (_loadedMetadata.TokenizerType)
         {
-            // Character tokenizer may have issues with JSONL that has unicode
-            if (tokenizerType == "Character" && SelectedDataset.Format == DatasetFormat.JSONL)
-            {
-                warnings.Add("Character tokenizer may produce different results with JSONL format data.");
-            }
-
-            // Word tokenizer needs consistent vocabulary
-            if (tokenizerType == "Word")
-            {
-                warnings.Add("Word tokenizer requires vocabulary consistency. Ensure fine-tuning data uses similar vocabulary to original training.");
-            }
-
-            // BPE tokenizer is generally compatible but warn about domain shift
-            if (tokenizerType == "BPE")
-            {
-                warnings.Add("BPE tokenizer was trained on original data. Fine-tuning data from a different domain may have suboptimal tokenization.");
-            }
+            case TokenizerType.Character:
+                warnings.Add("This model uses a Character tokenizer learned from its original data: characters it has never seen become unknown tokens.");
+                break;
+            case TokenizerType.Word:
+                warnings.Add("This model uses a Word tokenizer learned from its original data: words outside that vocabulary become unknown tokens, so use text with similar vocabulary.");
+                break;
+            case TokenizerType.Bpe:
+                warnings.Add("This model's BPE tokenizer was learned from its original data. Text from a very different domain still works but splits into more, smaller pieces.");
+                break;
         }
 
         if (warnings.Count > 0)
@@ -274,8 +358,8 @@ public partial class FineTuningViewModel : WorkspaceViewModel
 
         if (path != null)
         {
-            BaseModelPath = path;
-            LoadModelMetadata(path);
+            SelectedLibraryModel = null;
+            SelectBaseModel(path);
         }
     }
 
@@ -292,8 +376,9 @@ public partial class FineTuningViewModel : WorkspaceViewModel
                 var config = _loadedMetadata.Configuration;
 
                 BaseModelName = config.ModelName;
-                BaseModelArchitecture = $"{config.NumberOfLayers} layers, {config.NumberOfHeads} heads, {config.EmbeddingDimension} embedding, {config.FeedForwardDimension} FF";
-                BaseModelTokenizer = $"{_loadedMetadata.TokenizerType} ({config.VocabularySize} tokens)";
+                BaseModelArchitecture = $"{Plural(config.NumberOfLayers, "layer")}, {Plural(config.NumberOfHeads, "head")}, {config.EmbeddingDimension} embedding, {config.FeedForwardDimension} FF";
+                string tokenizerName = _loadedMetadata.TokenizerType == TokenizerType.Bpe ? "BPE" : _loadedMetadata.TokenizerType.ToString();
+                BaseModelTokenizer = $"{tokenizerName} ({config.VocabularySize:N0} tokens)";
                 BaseModelContextSize = $"{config.ContextSize} tokens";
                 BaseModelInfo = $"Model: {config.ModelName}";
                 IsBaseModelLoaded = true;
@@ -322,6 +407,8 @@ public partial class FineTuningViewModel : WorkspaceViewModel
         }
     }
 
+    private static string Plural(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
     private static string FormatFileSize(long bytes)
     {
         string[] suffixes = ["B", "KB", "MB", "GB", "TB"];
@@ -343,8 +430,8 @@ public partial class FineTuningViewModel : WorkspaceViewModel
         var path = await _dialogService.PickFolderAsync("Select Fine-Tuning Data");
         if (path != null)
         {
+            SelectedDataset = null;
             SelectedDataPath = path;
-            AnalyzeDataFolder(path);
         }
     }
 
@@ -359,6 +446,7 @@ public partial class FineTuningViewModel : WorkspaceViewModel
         if (path != null)
         {
             OutputPath = path;
+            _outputPathIsAutomatic = false;
         }
     }
 
@@ -369,6 +457,18 @@ public partial class FineTuningViewModel : WorkspaceViewModel
         {
             await _dialogService.ShowErrorAsync("Validation Error",
                 "Please select a base model and data source.");
+            return;
+        }
+
+        if (Data.IsAnalyzing || Data.Path != SelectedDataPath)
+        {
+            await Data.AnalyzeAsync(SelectedDataPath);
+        }
+
+        var dataProblem = Data.ValidateForTraining();
+        if (dataProblem != null)
+        {
+            await _dialogService.ShowErrorAsync("Fine-Tuning Data", dataProblem);
             return;
         }
 
@@ -431,12 +531,19 @@ public partial class FineTuningViewModel : WorkspaceViewModel
             Dropout: 0.1f,
             TokenizerType: tokenizerType,
             VocabularyPath: null,
-            UseGpu: _gpuMonitorService.IsGpuAvailable,
+            UseGpu: true, // Auto: uses a supported GPU when there is one, otherwise the CPU
             AddToLibrary: shouldAddToLibrary,
-            BaseModelPath: BaseModelPath // Pass base model for fine-tuning
+            BaseModelPath: BaseModelPath, // Pass base model for fine-tuning
+            JsonlOptions: Data.BuildJsonlOptions()
         );
 
-        await _trainingService.StartFineTuningAsync(config);
+        var result = await _trainingService.StartFineTuningAsync(config);
+
+        // The service reports most outcomes through TrainingCompleted; make sure the form never stays stuck.
+        if (IsTraining)
+        {
+            OnTrainingCompleted(result);
+        }
     }
 
     private bool CanStartFineTuning() => IsBaseModelLoaded && !IsTraining;
@@ -456,27 +563,21 @@ public partial class FineTuningViewModel : WorkspaceViewModel
         }
     }
 
-    private void AnalyzeDataFolder(string path)
-    {
-        try
-        {
-            var files = System.IO.Directory.GetFiles(path, "*.*", System.IO.SearchOption.AllDirectories);
-            FileCount = files.Length;
-            TotalSize = 0;
-            foreach (var file in files)
-            {
-                TotalSize += new System.IO.FileInfo(file).Length;
-            }
-        }
-        catch
-        {
-            FileCount = 0;
-            TotalSize = 0;
-        }
-    }
-
     private void OnProgressUpdated(TrainingProgress progress)
     {
+        // Progress arrives on the training thread; update bound state on the UI thread.
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnProgressUpdated(progress));
+            return;
+        }
+
+        // Training shares the service; ignore runs this screen did not start.
+        if (!IsTraining)
+        {
+            return;
+        }
+
         CurrentEpoch = progress.CurrentEpoch;
         CurrentBatch = progress.CurrentBatch;
         TotalBatches = progress.TotalBatches;
@@ -502,6 +603,17 @@ public partial class FineTuningViewModel : WorkspaceViewModel
 
     private void OnTrainingCompleted(TrainingResult result)
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnTrainingCompleted(result));
+            return;
+        }
+
+        if (!IsTraining)
+        {
+            return;
+        }
+
         IsTraining = false;
         IsPaused = false;
 
@@ -547,7 +659,7 @@ public partial class FineTuningViewModel : WorkspaceViewModel
     [RelayCommand]
     private void TestWithInference()
     {
-        _navigationService.NavigateTo("inference");
+        _navigationService.NavigateTo("inference", CompletedModelPath);
     }
 
     [RelayCommand]
@@ -563,6 +675,8 @@ public partial class FineTuningViewModel : WorkspaceViewModel
         IsBaseModelLoaded = false;
         _loadedMetadata = null;
         SelectedLibraryModel = null;
+        OutputPath = null;
+        _outputPathIsAutomatic = true;
     }
 
     protected override void OnDispose()

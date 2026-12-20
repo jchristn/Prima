@@ -1,6 +1,7 @@
 namespace Prima.Core
 {
     using System;
+    using System.Collections.Concurrent;
     using System.Collections.Generic;
     using System.IO;
     using System.Linq;
@@ -13,6 +14,7 @@ namespace Prima.Core
     public class BpeTokenizer : ITokenizer
     {
         private const int SpecialTokenCount = 4; // PAD, BOS, EOS, UNK
+        private const int MaxEncodeCacheEntries = 200_000;
         private static readonly Regex DefaultPreTokenizePattern = new Regex(
             @"'s|'t|'re|'ve|'m|'ll|'d| ?\w+| ?\d+| ?[^\s\w\d]+|\s+(?!\S)|\s+",
             RegexOptions.Compiled);
@@ -22,6 +24,7 @@ namespace Prima.Core
         private readonly List<(string, string)> _merges;
         private readonly Dictionary<(string, string), string> _mergeCache;
         private readonly Regex _preTokenizePattern;
+        private readonly ConcurrentDictionary<string, long[]> _encodeCache = new ConcurrentDictionary<string, long[]>(StringComparer.Ordinal);
 
         /// <inheritdoc />
         public int PadToken => 0;
@@ -89,9 +92,8 @@ namespace Prima.Core
 
             // Add all unique bytes/characters
             int nextId = SpecialTokenCount;
-            foreach (char c in text.Distinct())
+            foreach (string s in SplitSymbols(text).Distinct())
             {
-                string s = c.ToString();
                 if (!vocab.ContainsKey(s))
                 {
                     vocab[s] = nextId++;
@@ -110,7 +112,7 @@ namespace Prima.Core
             // Split each word into characters
             var wordSplits = wordFreqs.ToDictionary(
                 kv => kv.Key,
-                kv => kv.Key.Select(c => c.ToString()).ToList());
+                kv => SplitSymbols(kv.Key));
 
             // Perform merges until vocabulary size reached
             while (vocab.Count < vocabSize)
@@ -167,6 +169,217 @@ namespace Prima.Core
             }
 
             return new BpeTokenizer(vocab, merges);
+        }
+
+        /// <summary>
+        /// Learns a BPE vocabulary and merge rules from a collection of documents.
+        /// </summary>
+        /// <remarks>
+        /// Produces the same kind of tokenizer as <see cref="Train(string, int)"/>, but counts pairs incrementally so it
+        /// stays fast on multi-megabyte corpora, and is deterministic (ties are broken by symbol order). Every character
+        /// seen in the documents is in the base vocabulary, so the training text never produces UNK.
+        /// </remarks>
+        /// <param name="texts">The training documents.</param>
+        /// <param name="vocabSize">Target vocabulary size, including the 4 special tokens. Training stops earlier when no pair occurs at least <paramref name="minPairFrequency"/> times.</param>
+        /// <param name="minPairFrequency">Minimum number of occurrences for a pair to be merged. Default 2.</param>
+        /// <returns>Trained BPE tokenizer.</returns>
+        public static BpeTokenizer Train(IEnumerable<string> texts, int vocabSize, int minPairFrequency = 2)
+        {
+            if (texts == null)
+            {
+                throw new ArgumentNullException(nameof(texts));
+            }
+
+            if (vocabSize < SpecialTokenCount)
+            {
+                throw new ArgumentOutOfRangeException(nameof(vocabSize), vocabSize, $"Vocabulary size must be at least {SpecialTokenCount}.");
+            }
+
+            // Count pre-tokenized words across all documents.
+            var wordFreqs = new Dictionary<string, long>(StringComparer.Ordinal);
+            var characters = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (string text in texts)
+            {
+                if (string.IsNullOrEmpty(text))
+                {
+                    continue;
+                }
+
+                foreach (Match match in DefaultPreTokenizePattern.Matches(text))
+                {
+                    wordFreqs[match.Value] = wordFreqs.GetValueOrDefault(match.Value) + 1;
+                }
+
+                foreach (string symbol in SplitSymbols(text))
+                {
+                    characters.Add(symbol);
+                }
+            }
+
+            var vocab = new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["<PAD>"] = 0,
+                ["<BOS>"] = 1,
+                ["<EOS>"] = 2,
+                ["<UNK>"] = 3,
+            };
+            var merges = new List<(string, string)>();
+
+            // Symbol table (symbol ID -> string); the base symbols are single characters (Unicode scalar values).
+            var symbols = new List<string>();
+            var symbolIds = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (string s in characters)
+            {
+                symbolIds[s] = symbols.Count;
+                symbols.Add(s);
+                if (!vocab.ContainsKey(s))
+                {
+                    vocab[s] = vocab.Count;
+                }
+            }
+
+            var words = new List<int[]>(wordFreqs.Count);
+            var freqs = new List<long>(wordFreqs.Count);
+            foreach (var (word, freq) in wordFreqs.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                int[] split = SplitSymbols(word).Select(symbol => symbolIds[symbol]).ToArray();
+
+                words.Add(split);
+                freqs.Add(freq);
+            }
+
+            var pairCounts = new Dictionary<long, long>();
+            var pairWords = new Dictionary<long, HashSet<int>>();
+            var heap = new PriorityQueue<long, (long NegativeCount, long Key)>();
+            var touched = new HashSet<long>();
+
+            void PushTouched()
+            {
+                foreach (long key in touched)
+                {
+                    long count = pairCounts.GetValueOrDefault(key);
+                    if (count > 0)
+                    {
+                        heap.Enqueue(key, (-count, key));
+                    }
+                }
+
+                touched.Clear();
+            }
+
+            void UpdateWordPairs(int wordIndex, int sign)
+            {
+                int[] split = words[wordIndex];
+                long delta = freqs[wordIndex] * sign;
+                for (int i = 0; i < split.Length - 1; i++)
+                {
+                    long key = ((long)split[i] << 32) | (uint)split[i + 1];
+                    long count = pairCounts.GetValueOrDefault(key) + delta;
+                    pairCounts[key] = count;
+                    if (sign > 0)
+                    {
+                        if (!pairWords.TryGetValue(key, out HashSet<int>? set))
+                        {
+                            set = new HashSet<int>();
+                            pairWords[key] = set;
+                        }
+
+                        set.Add(wordIndex);
+                    }
+
+                    touched.Add(key);
+                }
+            }
+
+            for (int w = 0; w < words.Count; w++)
+            {
+                UpdateWordPairs(w, +1);
+            }
+
+            PushTouched();
+
+            while (vocab.Count < vocabSize && heap.TryDequeue(out long bestKey, out var priority))
+            {
+                long currentCount = pairCounts.GetValueOrDefault(bestKey);
+                if (currentCount <= 0 || currentCount != -priority.NegativeCount)
+                {
+                    continue; // Stale heap entry.
+                }
+
+                if (currentCount < minPairFrequency)
+                {
+                    break;
+                }
+
+                int left = (int)(bestKey >> 32);
+                int right = (int)(bestKey & 0xFFFFFFFF);
+                string merged = symbols[left] + symbols[right];
+                if (!symbolIds.TryGetValue(merged, out int mergedId))
+                {
+                    mergedId = symbols.Count;
+                    symbolIds[merged] = mergedId;
+                    symbols.Add(merged);
+                }
+
+                if (!vocab.ContainsKey(merged))
+                {
+                    vocab[merged] = vocab.Count;
+                }
+
+                merges.Add((symbols[left], symbols[right]));
+
+                if (!pairWords.Remove(bestKey, out HashSet<int>? affected))
+                {
+                    continue;
+                }
+
+                foreach (int wordIndex in affected)
+                {
+                    int[] split = words[wordIndex];
+                    UpdateWordPairs(wordIndex, -1);
+
+                    var rewritten = new List<int>(split.Length);
+                    int i = 0;
+                    while (i < split.Length)
+                    {
+                        if (i < split.Length - 1 && split[i] == left && split[i + 1] == right)
+                        {
+                            rewritten.Add(mergedId);
+                            i += 2;
+                        }
+                        else
+                        {
+                            rewritten.Add(split[i]);
+                            i++;
+                        }
+                    }
+
+                    words[wordIndex] = rewritten.ToArray();
+                    UpdateWordPairs(wordIndex, +1);
+                }
+
+                pairCounts.Remove(bestKey);
+                touched.Remove(bestKey);
+                PushTouched();
+            }
+
+            return new BpeTokenizer(vocab, merges);
+        }
+
+        /// <summary>
+        /// Splits text into BPE base symbols: one per Unicode scalar value, so a character outside the
+        /// Basic Multilingual Plane (such as an emoji) is one symbol rather than two UTF-16 surrogates.
+        /// For text without surrogate pairs this is one symbol per character.
+        /// </summary>
+        private static List<string> SplitSymbols(string text)
+        {
+            var symbols = new List<string>(text.Length);
+            foreach (Rune rune in text.EnumerateRunes())
+            {
+                symbols.Add(rune.ToString());
+            }
+
+            return symbols;
         }
 
         /// <summary>
@@ -234,8 +447,13 @@ namespace Prima.Core
                 return new List<long>();
             }
 
+            if (_encodeCache.TryGetValue(word, out long[]? cached))
+            {
+                return new List<long>(cached);
+            }
+
             // Start with characters
-            var tokens = word.Select(c => c.ToString()).ToList();
+            var tokens = SplitSymbols(word);
 
             // Apply merges
             foreach (var (a, b) in _merges)
@@ -256,9 +474,16 @@ namespace Prima.Core
             }
 
             // Convert to IDs
-            return tokens.Select(t =>
+            List<long> ids = tokens.Select(t =>
                 _tokenToId.TryGetValue(t, out int id) ? (long)id : UnknownToken
             ).ToList();
+
+            if (_encodeCache.Count < MaxEncodeCacheEntries)
+            {
+                _encodeCache.TryAdd(word, ids.ToArray());
+            }
+
+            return ids;
         }
 
         /// <inheritdoc />
@@ -330,6 +555,18 @@ namespace Prima.Core
             return _tokenToId
                 .OrderBy(kv => kv.Value)
                 .Select(kv => kv.Key)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Gets the merge rules as ordered pairs. Unlike <see cref="GetMergesList"/>, this round-trips merges whose
+        /// tokens contain spaces (for example " t" + "he").
+        /// </summary>
+        /// <returns>List of merge rules as two-element arrays.</returns>
+        public List<string[]> GetMergePairs()
+        {
+            return _merges
+                .Select(m => new[] { m.Item1, m.Item2 })
                 .ToList();
         }
 

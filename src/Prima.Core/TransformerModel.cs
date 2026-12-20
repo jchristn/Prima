@@ -74,6 +74,100 @@ namespace Prima.Core
         public Device Device => DeviceManager.CurrentDevice;
 
         /// <summary>
+        /// Computes the logits for the token that follows <paramref name="tokens"/>. Only the last
+        /// context-size tokens are fed to the model. Runs in evaluation mode without gradients.
+        /// </summary>
+        /// <param name="tokens">The token sequence so far (at least one token).</param>
+        /// <returns>One logit per vocabulary entry, copied to the CPU.</returns>
+        public float[] GetNextTokenLogits(IReadOnlyList<long> tokens)
+        {
+            if (tokens == null)
+            {
+                throw new ArgumentNullException(nameof(tokens));
+            }
+
+            if (tokens.Count == 0)
+            {
+                throw new ArgumentException("At least one token is required.", nameof(tokens));
+            }
+
+            bool wasTraining = this.training;
+            this.eval();
+
+            try
+            {
+                using (no_grad())
+                using (DisposeScope scope = NewDisposeScope())
+                {
+                    int start = Math.Max(0, tokens.Count - _contextSize);
+                    long[] context = new long[tokens.Count - start];
+                    for (int i = 0; i < context.Length; i++)
+                    {
+                        context[i] = tokens[start + i];
+                    }
+
+                    Tensor input = tensor(context, dtype: ScalarType.Int64, device: DeviceManager.CurrentDevice).unsqueeze(0);
+                    Tensor logits = this.forward(input);
+                    Tensor last = logits[0, -1].to(ScalarType.Float32).cpu();
+                    return last.data<float>().ToArray();
+                }
+            }
+            finally
+            {
+                if (wasTraining)
+                {
+                    this.train();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Generates new tokens with full sampling control (temperature, top-k, top-p, repetition penalty).
+        /// </summary>
+        /// <param name="promptTokens">The starting token sequence (at least one token).</param>
+        /// <param name="options">Sampling options.</param>
+        /// <returns>The newly generated tokens only (not the prompt). Generation stops before the end-of-sequence token when <see cref="GenerationOptions.StopAtEndOfSequence"/> is set.</returns>
+        public IEnumerable<long> GenerateTokens(long[] promptTokens, GenerationOptions options)
+        {
+            if (promptTokens == null)
+            {
+                throw new ArgumentNullException(nameof(promptTokens));
+            }
+
+            if (promptTokens.Length == 0)
+            {
+                throw new ArgumentException("At least one prompt token is required.", nameof(promptTokens));
+            }
+
+            if (options == null)
+            {
+                throw new ArgumentNullException(nameof(options));
+            }
+
+            options.Validate();
+            return GenerateTokensIterator(promptTokens, options);
+        }
+
+        private IEnumerable<long> GenerateTokensIterator(long[] promptTokens, GenerationOptions options)
+        {
+            Random random = options.Seed.HasValue ? new Random(options.Seed.Value) : new Random();
+            List<long> context = new List<long>(promptTokens);
+
+            for (int i = 0; i < options.MaxNewTokens; i++)
+            {
+                float[] logits = GetNextTokenLogits(context);
+                long next = TokenSampler.SampleNextToken(logits, context, options, random);
+                if (options.StopAtEndOfSequence && next == _eosToken)
+                {
+                    yield break;
+                }
+
+                context.Add(next);
+                yield return next;
+            }
+        }
+
+        /// <summary>
         /// Forward pass through the transformer model.
         /// </summary>
         /// <param name="input">Input tensor of token indices [batch_size, sequence_length].</param>

@@ -27,7 +27,10 @@ namespace Test.Shared
             { "Desktop.TrainingRunRepository", "Runs" },
             { "Desktop.ThermalEventRepository", "Thermal" },
             { "Desktop.Migrations", "Migrate" },
-            { "Desktop.Infrastructure", "Infra" }
+            { "Desktop.Infrastructure", "Infra" },
+            { "Core.Sampling", "Sample" },
+            { "Core.Vocabulary", "Vocab" },
+            { "Core.DataDiscovery", "Discover" }
         };
 
         private static readonly Dictionary<string, string> TokenDisplayNames = new Dictionary<string, string>
@@ -151,6 +154,9 @@ namespace Test.Shared
                         PrimaCoreSuites.DeviceSuite(),
                         PrimaCoreSuites.TokenizerSuite(),
                         PrimaCoreDataSuites.DataSuite(),
+                        PrimaGenerationSuites.SamplingSuite(),
+                        PrimaGenerationSuites.VocabularySuite(),
+                        PrimaGenerationSuites.DataDiscoverySuite(),
                         PrimaSafetySuites.SafetySuite(),
                         PrimaTrainingSuites.TrainingWorkflowSuite(),
                         PrimaExportSuites.ExportSuite(),

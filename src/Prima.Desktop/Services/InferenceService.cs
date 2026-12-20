@@ -155,14 +155,31 @@ public class InferenceService : IInferenceService
                 yield break;
             }
 
-            foreach (var token in _model.GenerateStreaming(prompt, config.MaxLength, config.Temperature))
+            // One item per generated token (its text may be empty, e.g. the first byte of a multi-byte character)
+            foreach (var token in _model.GenerateTokens(prompt, CreateGenerationOptions(config)))
             {
                 if (_generationCts?.Token.IsCancellationRequested == true)
                     yield break;
 
-                yield return token;
+                yield return token.Text;
             }
         }
+    }
+
+    /// <summary>
+    /// Maps the Inference screen's settings to Prima.Core sampling options.
+    /// </summary>
+    internal static GenerationOptions CreateGenerationOptions(InferenceConfiguration config)
+    {
+        return new GenerationOptions
+        {
+            MaxNewTokens = Math.Max(0, config.MaxLength),
+            Temperature = Math.Max(0f, config.Temperature),
+            TopK = Math.Max(0, config.TopK),
+            TopP = config.TopP > 0f && config.TopP <= 1f ? config.TopP : 1.0f,
+            RepetitionPenalty = config.RepetitionPenalty > 0f ? config.RepetitionPenalty : 1.0f,
+            IncludeSpecialTokens = config.IncludeSpecialTokens,
+        };
     }
 
     private IEnumerable<string> GenerateTokensBatch(string prompt, InferenceConfiguration config)
@@ -174,13 +191,19 @@ public class InferenceService : IInferenceService
                 yield break;
             }
 
-            var result = _model.Generate(prompt, config.MaxLength, config.Temperature);
-
-            // Return the generated text (after the prompt) as a single "token"
-            // For non-streaming mode, we return the whole result at once
-            if (result.Length > prompt.Length)
+            // Generate everything first, then hand back one item per token so token counts stay accurate
+            var tokens = new List<string>();
+            foreach (var token in _model.GenerateTokens(prompt, CreateGenerationOptions(config)))
             {
-                yield return result.Substring(prompt.Length);
+                if (_generationCts?.Token.IsCancellationRequested == true)
+                    break;
+
+                tokens.Add(token.Text);
+            }
+
+            foreach (var text in tokens)
+            {
+                yield return text;
             }
         }
     }

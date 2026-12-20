@@ -699,6 +699,150 @@ namespace Prima.Core
         }
 
         /// <summary>
+        /// Generates a continuation of <paramref name="prompt"/> with full sampling control
+        /// (temperature, top-k, top-p, repetition penalty).
+        /// </summary>
+        /// <param name="prompt">The input prompt text.</param>
+        /// <param name="options">Sampling options.</param>
+        /// <returns>The original prompt followed by the generated text.</returns>
+        public string Generate(string prompt, GenerationOptions options)
+        {
+            StringBuilder result = new StringBuilder(prompt ?? throw new ArgumentNullException(nameof(prompt)));
+            foreach (GeneratedToken token in GenerateTokens(prompt, options))
+            {
+                result.Append(token.Text);
+            }
+
+            return result.ToString();
+        }
+
+        /// <summary>
+        /// Generates a continuation of <paramref name="prompt"/> one token at a time, with full sampling control
+        /// (temperature, top-k, top-p, repetition penalty).
+        /// </summary>
+        /// <remarks>
+        /// Each item carries the token ID and the text it adds, decoded so that concatenating the texts gives the same
+        /// result as decoding the whole sequence: word tokens are spaced correctly and multi-byte characters are not split.
+        /// An empty prompt starts from the beginning-of-sequence token.
+        /// </remarks>
+        /// <param name="prompt">The input prompt text (may be empty).</param>
+        /// <param name="options">Sampling options.</param>
+        /// <returns>The generated tokens, not including the prompt.</returns>
+        public IEnumerable<GeneratedToken> GenerateTokens(string prompt, GenerationOptions options)
+        {
+            if (_model == null)
+            {
+                throw new InvalidOperationException("Model has not been initialized. Call Initialize() or Train() first.");
+            }
+
+            if (prompt == null)
+            {
+                throw new ArgumentNullException(nameof(prompt));
+            }
+
+            if (options == null)
+            {
+                throw new ArgumentNullException(nameof(options));
+            }
+
+            options.Validate();
+            return GenerateTokensIterator(_model, prompt, options);
+        }
+
+        private IEnumerable<GeneratedToken> GenerateTokensIterator(TransformerModel model, string prompt, GenerationOptions options)
+        {
+            const int DecodeTailTokens = 16;
+            const int MaxPendingTokens = 3;
+
+            long[] promptTokens = _tokenizer.Encode(prompt);
+            List<long> context = new List<long>(promptTokens.Length + Math.Min(options.MaxNewTokens, 4096) + 1);
+            if (promptTokens.Length == 0)
+            {
+                context.Add(_tokenizer.BosToken);
+            }
+            else
+            {
+                context.AddRange(promptTokens);
+            }
+
+            Random random = options.Seed.HasValue ? new Random(options.Seed.Value) : new Random();
+
+            // Decode against a short tail of the prompt so spacing (word tokenizer) and multi-byte
+            // characters (byte tokenizer) come out the same as decoding the whole sequence.
+            List<long> decodeWindow = new List<long>();
+            for (int i = Math.Max(0, promptTokens.Length - DecodeTailTokens); i < promptTokens.Length; i++)
+            {
+                decodeWindow.Add(promptTokens[i]);
+            }
+
+            string decoded = _tokenizer.Decode(decodeWindow.ToArray());
+            string latest = decoded;
+            int pending = 0;
+
+            for (int i = 0; i < options.MaxNewTokens; i++)
+            {
+                float[] logits = model.GetNextTokenLogits(context);
+                long next = TokenSampler.SampleNextToken(logits, context, options, random);
+
+                if (options.StopAtEndOfSequence && next == _tokenizer.EosToken)
+                {
+                    // Flush any text held back while waiting for the rest of a multi-byte character.
+                    string tail = pending > 0 && latest.StartsWith(decoded, StringComparison.Ordinal)
+                        ? latest.Substring(decoded.Length)
+                        : string.Empty;
+                    if (options.IncludeSpecialTokens)
+                    {
+                        tail += _tokenizer.DecodeToken(next);
+                    }
+
+                    if (tail.Length > 0)
+                    {
+                        yield return new GeneratedToken(next, tail);
+                    }
+
+                    yield break;
+                }
+
+                context.Add(next);
+
+                if (IsSpecialToken(next))
+                {
+                    yield return new GeneratedToken(next, options.IncludeSpecialTokens ? _tokenizer.DecodeToken(next) : string.Empty);
+                    continue;
+                }
+
+                decodeWindow.Add(next);
+                string full = _tokenizer.Decode(decodeWindow.ToArray());
+                latest = full;
+
+                // An incomplete UTF-8 sequence decodes to U+FFFD; wait for the rest of the character
+                // (but never hold text back on the last token).
+                bool isLastToken = i == options.MaxNewTokens - 1;
+                if (full.Length > 0 && full[full.Length - 1] == '\uFFFD' && pending < MaxPendingTokens && !isLastToken)
+                {
+                    pending++;
+                    yield return new GeneratedToken(next, string.Empty);
+                    continue;
+                }
+
+                pending = 0;
+                string piece = full.StartsWith(decoded, StringComparison.Ordinal)
+                    ? full.Substring(decoded.Length)
+                    : _tokenizer.DecodeToken(next);
+                decoded = full;
+                yield return new GeneratedToken(next, piece);
+            }
+        }
+
+        private bool IsSpecialToken(long token)
+        {
+            return token == _tokenizer.PadToken
+                || token == _tokenizer.BosToken
+                || token == _tokenizer.EosToken
+                || _tokenizer.Decode(new[] { token }).Length == 0;
+        }
+
+        /// <summary>
         /// Disposes the model and releases resources.
         /// </summary>
         public void Dispose()

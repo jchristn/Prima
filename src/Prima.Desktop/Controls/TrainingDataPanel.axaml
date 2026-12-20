@@ -1,0 +1,100 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Prima.Desktop.ViewModels"
+             xmlns:conv="using:Prima.Desktop.Converters"
+             xmlns:mi="using:Material.Icons.Avalonia"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="300"
+             x:Class="Prima.Desktop.Controls.TrainingDataPanel"
+             x:DataType="vm:TrainingDataSelectionViewModel">
+
+    <UserControl.Resources>
+        <conv:BytesToHumanReadableConverter x:Key="BytesToHumanReadable" />
+    </UserControl.Resources>
+
+    <StackPanel Spacing="12">
+        <TextBlock Text="{Binding HelpText}" Classes="Helper" TextWrapping="Wrap" />
+
+        <!-- Selected data summary -->
+        <Border Classes="Inset" IsVisible="{Binding Path, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <StackPanel Spacing="8">
+                <TextBlock Text="{Binding Path}" Classes="Mono" TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="{Binding Path}" />
+                <WrapPanel ItemSpacing="20" IsVisible="{Binding HasData}">
+                    <StackPanel Classes="Meta">
+                        <mi:MaterialIcon Kind="FileMultipleOutline" />
+                        <TextBlock Text="{Binding FileCount, StringFormat={}{0} files used}" />
+                    </StackPanel>
+                    <StackPanel Classes="Meta">
+                        <mi:MaterialIcon Kind="HarddiskPlus" />
+                        <TextBlock Text="{Binding TotalSize, Converter={StaticResource BytesToHumanReadable}, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Classes="Meta">
+                        <mi:MaterialIcon Kind="FileDocumentOutline" />
+                        <TextBlock Text="{Binding FormatLabel}" />
+                    </StackPanel>
+                    <StackPanel Classes="Meta" IsVisible="{Binding IsJsonl}">
+                        <mi:MaterialIcon Kind="CodeJson" />
+                        <TextBlock Text="{Binding RecordSummary}" />
+                    </StackPanel>
+                </WrapPanel>
+                <TextBlock Text="Checking files…" Classes="Caption" IsVisible="{Binding IsAnalyzing}" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="{Binding Error}" Classes="ErrorText" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+
+        <Border Classes="Banner" IsVisible="{Binding HasNote}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                <mi:MaterialIcon Classes="BannerIcon" />
+                <TextBlock Grid.Column="1" Classes="BannerText" Text="{Binding Note}" />
+            </Grid>
+        </Border>
+
+        <!-- JSONL options: only when the data is JSONL -->
+        <StackPanel Spacing="12" IsVisible="{Binding IsJsonl}">
+            <ToggleButton x:Name="JsonlToggle" Classes="Disclosure">
+                <StackPanel Classes="BtnContent">
+                    <mi:MaterialIcon Classes="Chevron" />
+                    <TextBlock Text="JSONL options: which records and fields to use" />
+                    <TextBlock Text="Advanced" Classes="Caption" />
+                </StackPanel>
+            </ToggleButton>
+            <Border Classes="DisclosurePanel" IsVisible="{Binding #JsonlToggle.IsChecked}">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="{Binding JsonlContentSummary}" Classes="Helper" TextWrapping="Wrap" />
+                    <Grid ColumnDefinitions="*,2*" ColumnSpacing="16">
+                        <StackPanel Classes="Field">
+                            <StackPanel Classes="LabelRow">
+                                <TextBlock Text="Records to use" Classes="FieldLabel" />
+                                <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Records can carry a &quot;split&quot; field such as train, val or test. Training normally uses only the train split so the others stay unseen for checking the model." />
+                            </StackPanel>
+                            <ComboBox ItemsSource="{Binding SplitOptions}" SelectedItem="{Binding SelectedSplit}"
+                                      HorizontalAlignment="Stretch" AutomationProperties.Name="Records to use">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:JsonlSplitOption">
+                                        <TextBlock Text="{Binding Label}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Text="Filtered by each record's split field." Classes="Helper" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Classes="Field">
+                            <StackPanel Classes="LabelRow">
+                                <TextBlock Text="Add to the training text" Classes="FieldLabel" />
+                                <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Each record's text is always used. These add tagged lines before it, such as &lt;META:author=Mark Twain&gt;, so the model can learn to follow them in prompts." />
+                            </StackPanel>
+                            <WrapPanel ItemSpacing="20" LineSpacing="4">
+                                <CheckBox IsChecked="{Binding IncludeMetadata}" Content="Metadata (id, source, metadata)" />
+                                <CheckBox IsChecked="{Binding IncludeFeatures}" Content="Features" />
+                                <CheckBox IsChecked="{Binding IncludeAnnotations}" Content="Annotations" />
+                            </WrapPanel>
+                            <TextBlock Text="Each field becomes a tagged line before the record's text." Classes="Helper" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

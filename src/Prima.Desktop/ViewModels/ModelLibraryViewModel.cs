@@ -51,19 +51,10 @@ public partial class ModelLibraryViewModel : WorkspaceViewModel
     [ObservableProperty] private bool _copyToLibraryOnImport = true;
     [ObservableProperty] private bool _extractMetadataOnImport = true;
 
-    // Batch export
-    [ObservableProperty] private bool _isBatchExportMode;
-    [ObservableProperty] private bool _isExporting;
-    [ObservableProperty] private float _exportProgress;
-    [ObservableProperty] private string _exportProgressText = string.Empty;
-    [ObservableProperty] private int _exportedCount;
-    [ObservableProperty] private int _exportTotalCount;
-
     // File system watcher
     [ObservableProperty] private bool _isFileWatcherEnabled = true;
 
     public ObservableCollection<ModelEntry> Models { get; } = new();
-    public ObservableCollection<ModelEntry> SelectedModelsForExport { get; } = new();
     public ObservableCollection<string> FormatOptions { get; } = new() { "All", "PrimaBinary", "GGUF", "ONNX" };
     public ObservableCollection<string> StatusOptions { get; } = new() { "All", "Ready", "Training", "Failed", "Converting" };
     public ObservableCollection<string> SortOptions { get; } = new() { "Name", "Date (Newest)", "Date (Oldest)", "Size (Largest)", "Size (Smallest)" };
@@ -464,21 +455,19 @@ public partial class ModelLibraryViewModel : WorkspaceViewModel
     [RelayCommand]
     private void OpenInInference(ModelEntry model)
     {
-        // Navigate to inference with the model pre-selected
-        _navigationService.NavigateTo("inference");
-        // The inference view would need to pick this up - could use a messaging system
+        _navigationService.NavigateTo("inference", model);
     }
 
     [RelayCommand]
     private void OpenInFineTuning(ModelEntry model)
     {
-        _navigationService.NavigateTo("finetuning");
+        _navigationService.NavigateTo("finetuning", model);
     }
 
     [RelayCommand]
     private void OpenInConversion(ModelEntry model)
     {
-        _navigationService.NavigateTo("conversion");
+        _navigationService.NavigateTo("conversion", model);
     }
 
     [RelayCommand]
@@ -796,203 +785,6 @@ public partial class ModelLibraryViewModel : WorkspaceViewModel
 
         await LoadModels();
     }
-
-    #region Batch Export
-
-    [RelayCommand]
-    private void ToggleBatchExportMode()
-    {
-        IsBatchExportMode = !IsBatchExportMode;
-        if (!IsBatchExportMode)
-        {
-            SelectedModelsForExport.Clear();
-        }
-    }
-
-    [RelayCommand]
-    private void ToggleModelSelection(ModelEntry model)
-    {
-        if (SelectedModelsForExport.Contains(model))
-        {
-            SelectedModelsForExport.Remove(model);
-        }
-        else
-        {
-            SelectedModelsForExport.Add(model);
-        }
-    }
-
-    [RelayCommand]
-    private void SelectAllModels()
-    {
-        SelectedModelsForExport.Clear();
-        foreach (var model in Models.Where(m => m.Format == ModelFormat.PrimaBinary && m.Status == ModelStatus.Ready))
-        {
-            SelectedModelsForExport.Add(model);
-        }
-    }
-
-    [RelayCommand]
-    private void ClearSelection()
-    {
-        SelectedModelsForExport.Clear();
-    }
-
-    [RelayCommand]
-    private async Task BatchExport()
-    {
-        if (SelectedModelsForExport.Count == 0)
-        {
-            await _dialogService.ShowWarningAsync("No Models Selected",
-                "Please select at least one model to export.");
-            return;
-        }
-
-        // Only Prima Binary models can be exported
-        var exportableModels = SelectedModelsForExport
-            .Where(m => m.Format == ModelFormat.PrimaBinary && m.Status == ModelStatus.Ready)
-            .ToList();
-
-        if (exportableModels.Count == 0)
-        {
-            await _dialogService.ShowWarningAsync("No Exportable Models",
-                "Only Prima Binary (.bin) models can be exported to GGUF/ONNX format.");
-            return;
-        }
-
-        // Ask for export format
-        var formatChoice = await _dialogService.ShowChoiceAsync(
-            "Export Format",
-            "Select the target format for batch export:",
-            new[] { "GGUF (llama.cpp compatible)", "ONNX (cross-platform inference)" });
-
-        if (formatChoice < 0) return;
-
-        var targetFormat = formatChoice == 0 ? "gguf" : "onnx";
-
-        // Ask for quantization if GGUF
-        string? quantization = null;
-        if (targetFormat == "gguf")
-        {
-            var quantChoice = await _dialogService.ShowChoiceAsync(
-                "Quantization",
-                "Select quantization level:",
-                new[] { "F32 (Full precision)", "F16 (Half precision)", "Q8_0 (8-bit)", "Q4_0 (4-bit, smallest)" });
-
-            if (quantChoice < 0) return;
-            quantization = quantChoice switch
-            {
-                0 => "F32",
-                1 => "F16",
-                2 => "Q8_0",
-                _ => "Q4_0"
-            };
-        }
-
-        // Ask for output directory
-        var outputDir = await _dialogService.PickFolderAsync("Select Output Directory");
-        if (outputDir == null) return;
-
-        IsExporting = true;
-        ExportProgress = 0;
-        ExportedCount = 0;
-        ExportTotalCount = exportableModels.Count;
-
-        var successCount = 0;
-        var failedModels = new List<string>();
-
-        try
-        {
-            for (int i = 0; i < exportableModels.Count; i++)
-            {
-                var model = exportableModels[i];
-                ExportProgressText = $"Exporting {model.Name}... ({i + 1}/{ExportTotalCount})";
-                ExportProgress = (float)i / ExportTotalCount * 100;
-
-                try
-                {
-                    var outputPath = Path.Combine(outputDir, $"{model.Name}.{targetFormat}");
-
-                    // Check if file exists and create unique name if needed
-                    int counter = 1;
-                    while (File.Exists(outputPath))
-                    {
-                        outputPath = Path.Combine(outputDir, $"{model.Name}_{counter}.{targetFormat}");
-                        counter++;
-                    }
-
-                    await Task.Run(() =>
-                    {
-                        var metadataPath = Path.ChangeExtension(model.FilePath, ".json");
-                        Prima.Core.LanguageModel langModel;
-
-                        if (File.Exists(metadataPath))
-                        {
-                            var metadata = Prima.Core.ModelSerializer.LoadMetadata(metadataPath);
-                            langModel = Prima.Core.ModelSerializer.CreateModelFromMetadata(metadata);
-                        }
-                        else
-                        {
-                            var modelConfig = new Prima.Core.ModelConfiguration
-                            {
-                                DevicePreference = Prima.Core.DeviceManager.DevicePreference.Auto
-                            };
-                            langModel = new Prima.Core.LanguageModel(modelConfig);
-                        }
-
-                        langModel.Load(model.FilePath);
-
-                        if (targetFormat == "gguf")
-                        {
-                            var ggmlType = quantization switch
-                            {
-                                "F32" => Prima.Core.Export.GgufConstants.GgmlType.F32,
-                                "F16" => Prima.Core.Export.GgufConstants.GgmlType.F16,
-                                "Q8_0" => Prima.Core.Export.GgufConstants.GgmlType.Q8_0,
-                                _ => Prima.Core.Export.GgufConstants.GgmlType.Q4_0
-                            };
-                            langModel.ExportToGguf(outputPath, ggmlType);
-                        }
-                        else
-                        {
-                            langModel.ExportToOnnx(outputPath, 14);
-                        }
-
-                        langModel.Dispose();
-                    });
-
-                    successCount++;
-                    ExportedCount = successCount;
-                }
-                catch (Exception ex)
-                {
-                    failedModels.Add($"{model.Name}: {ex.Message}");
-                }
-            }
-
-            ExportProgress = 100;
-            ExportProgressText = "Export complete";
-
-            if (failedModels.Count == 0)
-            {
-                _notificationService.ShowSuccess("Export Complete", $"Successfully exported {successCount} model(s) to {outputDir}");
-            }
-            else
-            {
-                await _dialogService.ShowWarningAsync("Batch Export Complete",
-                    $"Exported {successCount} of {ExportTotalCount} models.\n\nFailed:\n{string.Join("\n", failedModels.Take(5))}" +
-                    (failedModels.Count > 5 ? $"\n... and {failedModels.Count - 5} more" : ""));
-            }
-        }
-        finally
-        {
-            IsExporting = false;
-            ExportProgress = 0;
-            ExportProgressText = string.Empty;
-        }
-    }
-
-    #endregion
 
     partial void OnSearchTextChanged(string value)
     {

@@ -8,11 +8,21 @@ namespace Prima.Desktop.Services;
 /// <summary>
 /// Configuration for inference generation.
 /// </summary>
+/// <param name="MaxLength">Maximum number of new tokens.</param>
+/// <param name="Temperature">Sampling temperature; 0 always picks the most likely token.</param>
+/// <param name="Stream">Show text as it is generated.</param>
+/// <param name="IncludeSpecialTokens">Show markers such as &lt;UNK&gt; and a final &lt;EOS&gt; in the output.</param>
+/// <param name="TopK">Sample only from the K most likely tokens; 0 turns it off.</param>
+/// <param name="TopP">Nucleus sampling threshold; 1 turns it off.</param>
+/// <param name="RepetitionPenalty">Penalty for tokens already in the context; 1 means none.</param>
 public record InferenceConfiguration(
     int MaxLength = 200,
     float Temperature = 0.8f,
     bool Stream = true,
-    bool IncludeSpecialTokens = false
+    bool IncludeSpecialTokens = false,
+    int TopK = 0,
+    float TopP = 1.0f,
+    float RepetitionPenalty = 1.0f
 );
 
 /// <summary>

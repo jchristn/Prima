@@ -39,4 +39,11 @@ public abstract partial class WorkspaceViewModel : ViewModelBase
     /// Called when the workspace is navigated away from.
     /// </summary>
     public virtual void OnNavigatedFrom() { }
+
+    /// <summary>
+    /// Called after navigation when another screen hands this workspace something to work on,
+    /// for example a model to chat with or a dataset to train on.
+    /// </summary>
+    /// <param name="parameter">The item passed by the caller (typically a <c>ModelEntry</c>, <c>DatasetEntry</c> or file path).</param>
+    public virtual void ApplyNavigationParameter(object parameter) { }
 }

@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Prima.Desktop.ViewModels"
+             xmlns:ctl="using:Prima.Desktop.Controls"
              xmlns:mi="using:Material.Icons.Avalonia"
              xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -130,20 +131,8 @@
                             </Button>
                         </Grid>
 
-                        <WrapPanel ItemSpacing="20" IsVisible="{Binding SelectedDataPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                            <StackPanel Classes="Meta">
-                                <mi:MaterialIcon Kind="FileMultipleOutline" />
-                                <TextBlock Text="{Binding FileCount, StringFormat='{}{0} files'}" />
-                            </StackPanel>
-                            <StackPanel Classes="Meta">
-                                <mi:MaterialIcon Kind="Harddisk" />
-                                <TextBlock Text="{Binding TotalSize, StringFormat='{}{0:N0} bytes'}" />
-                            </StackPanel>
-                            <StackPanel Classes="Meta">
-                                <mi:MaterialIcon Kind="FileDocumentOutline" />
-                                <TextBlock Text="{Binding DataFormat}" />
-                            </StackPanel>
-                        </WrapPanel>
+                        <!-- What will be read, plus JSONL options when the data is JSONL -->
+                        <ctl:TrainingDataPanel DataContext="{Binding Data}" />
 
                         <Border Classes="Banner Warning" IsVisible="{Binding HasDataCompatibilityWarning}">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
@@ -211,7 +200,7 @@
                             <Border Classes="StepBadge"><TextBlock Text="4" /></Border>
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="Save location" Classes="CardTitle" />
-                                <TextBlock Classes="CardSubtitle" Text="The fine-tuned model is saved as a new file — your base model is never changed." />
+                                <TextBlock Classes="CardSubtitle" Text="The fine-tuned model is saved as a new file (with its .json settings beside it), next to the base model unless you choose another place. Your base model is never changed." />
                             </StackPanel>
                         </Grid>
                         <StackPanel Classes="Field">
