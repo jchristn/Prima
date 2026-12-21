@@ -85,6 +85,7 @@ Prima/
 │   └── Pdf/                      #   Source PDFs (not read by the trainers)
 └── src/
     ├── Prima.sln                 # Solution file
+    ├── Directory.Build.props     # The version of Prima, for every project
     ├── Directory.Build.targets   # Adds Linux ARM64 libtorch to application projects
     ├── Prima.Core/               # The library: model, tokenizers, training, safety, export
     │   ├── LanguageModel.cs          # High-level API: train, generate, save, load, export
@@ -562,7 +563,7 @@ public static class GgufConstants
 
 ## Automated Tests
 
-All automated coverage lives in `src/Test.Shared` as Touchstone descriptors (289 cases) and runs through three front ends:
+All automated coverage lives in `src/Test.Shared` as Touchstone descriptors (290 cases) and runs through three front ends:
 
 ```bash
 dotnet run  --project src/Test.Automated -f net10.0   # console runner, one framework
@@ -570,7 +571,7 @@ dotnet test src/Test.Xunit                            # xUnit adapter, net8.0 an
 dotnet test src/Test.Nunit                            # NUnit adapter, net8.0 and net10.0
 ```
 
-Each front end runs the same 289 cases per target framework. The suite trains and exports tiny models on whatever device is available; checks that need a particular GPU (such as Apple Metal seeding) return early on machines without one.
+Each front end runs the same 290 cases per target framework. The suite trains and exports tiny models on whatever device is available; checks that need a particular GPU (such as Apple Metal seeding) return early on machines without one.
 
 The shared descriptors cover:
 

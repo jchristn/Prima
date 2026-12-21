@@ -3,11 +3,11 @@ using CommunityToolkit.Mvvm.Input;
 using Prima.Workbench.Data;
 using Prima.Workbench.Models;
 using Prima.Workbench.Services;
+using Prima.Workbench.Utilities;
 using System;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -127,7 +127,7 @@ public partial class SettingsViewModel : WorkspaceViewModel
         "Lower values reduce GPU stress but increase generation time. Higher values allow faster generation but may cause thermal throttling.";
 
     // About section
-    public string AppVersion => Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.0.0";
+    public string AppVersion => ProductVersion.Display;
     public string AppName => "Prima Desktop";
     public string AppDescription => "Desktop application for training, fine-tuning, and running inference with Prima language models.";
     public string DotNetVersion => RuntimeInformation.FrameworkDescription;

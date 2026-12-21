@@ -1,0 +1,6 @@
+<Project>
+  <!-- The version of Prima. Every app, tool, library and package takes it from here. -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+</Project>

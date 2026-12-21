@@ -160,7 +160,7 @@ When training finishes, the tool prints the model size, the loss per epoch, a sh
 
 ## Prima.FineTuning
 
-<img src="assets/screenshots/cli-finetuning.png" alt="Prima.FineTuning teaching the trained model a second book, with the loss falling from 2.36 to 1.81" width="720">
+<img src="assets/screenshots/cli-finetuning.png" alt="Prima.FineTuning teaching the trained model a second book, with the loss falling from 2.31 to 1.83" width="720">
 
 Continue training an existing model on new text. The base model is not modified unless you point `<output-path>` at the same file (the tool warns you if you do).
 
@@ -198,7 +198,7 @@ See the [Fine-Tuning Guide](FINE_TUNING.md) for choosing these values.
 
 ## Prima.Inference
 
-<img src="assets/screenshots/cli-inference.png" alt="Prima.Inference continuing a prompt with a trained model, at 82 tokens per second" width="720">
+<img src="assets/screenshots/cli-inference.png" alt="Prima.Inference continuing a prompt with a trained model" width="720">
 
 Generate text from a trained model.
 
@@ -339,8 +339,8 @@ Accepted by all three tools.
 
 ```text
 $ Prima.Training --version
-Prima.Training 1.0.0
-  Prima.Core  1.0.0
+Prima.Training 0.1.0
+  Prima.Core  0.1.0
   TorchSharp  0.107.0
   Runtime     .NET 10.0.14
 ```

@@ -64,7 +64,7 @@ public partial class HomeViewModel : WorkspaceViewModel
         }
     }
 
-    public string AppVersion => "v0.1.0";
+    public string AppVersion => ProductVersion.Display;
     public string Copyright => "(c)2026 Joel Christner";
     public string RepositoryUrl => WebLinks.Repository;
     public string LicenseUrl => WebLinks.License;

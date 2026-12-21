@@ -121,6 +121,15 @@ namespace Test.Shared
                         TestAssertion.Equal(2, (await second.LoadAsync(seen)).Count, "The changed list.");
                     }),
 
+                    TuiCase.App(_SuiteId, "OneVersion", "Every part of Prima shows the same version", (app, folder) =>
+                    {
+                        string shown = Prima.Workbench.Utilities.ProductVersion.Display;
+                        TestAssertion.Equal(shown, "v" + Prima.Tui.CommandLine.Version, "The terminal app.");
+                        TestAssertion.Equal(shown, ((HomeViewModel)app.Host.Shell.Pages["home"].ViewModel).AppVersion, "The Home screen.");
+                        TestAssertion.Equal(shown, ((SettingsViewModel)app.Host.Shell.Pages["settings"].ViewModel).AppVersion, "The Settings screen.");
+                        TestAssertion.Equal(shown, "v" + typeof(Prima.Core.LanguageModel).Assembly.GetName().Version!.ToString(3), "The library.");
+                    }),
+
                     Async("LoadsAtOnceAgree", "Screens that load a list at the same moment all get it", async folder =>
                     {
                         string file = Path.Combine(folder, "numbers.json");

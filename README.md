@@ -187,11 +187,11 @@ Longer runs with the default model size look like this:
 
 <p align="center">
   <img src="assets/screenshots/cli-training.png" alt="Prima.Training in a terminal: the run settings, hardware, safety limits, loss for each epoch and the commands to try next" width="49%">
-  <img src="assets/screenshots/cli-finetuning.png" alt="Prima.FineTuning teaching the trained model a second book, with the loss falling from 2.36 to 1.81" width="49%">
+  <img src="assets/screenshots/cli-finetuning.png" alt="Prima.FineTuning teaching the trained model a second book, with the loss falling from 2.31 to 1.83" width="49%">
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/cli-inference.png" alt="Prima.Inference continuing a prompt with a trained model, at 82 tokens per second" width="720">
+  <img src="assets/screenshots/cli-inference.png" alt="Prima.Inference continuing a prompt with a trained model" width="720">
 </p>
 
 To try things step by step instead, the interactive console trains, loads, prompts and shows tokens from one prompt. Start it with `dotnet run --project src/Test -f net10.0`:

@@ -18,6 +18,7 @@ All notable changes to Prima are recorded here, newest first. The format follows
 - In the desktop app, **Generate**, **Convert now** and the conversion queue's buttons become available as soon as a model or file is chosen. They could stay gray.
 - Lists no longer come up empty at times when two screens load at the same moment. The terminal app's Models screen did this when Prima was started on it.
 - The terminal app's Home screen counts the models and data in the library from the start.
+- Every app, tool and library shows the same version, 0.1.0. The command-line tools and the terminal app said 1.0.0. It is set in one place, `src/Directory.Build.props`.
 - The terminal app's default accent color is cyan when it uses the terminal's own colors. Blue was hard to read on dark backgrounds.
 
 ### Documentation
@@ -38,7 +39,7 @@ All notable changes to Prima are recorded here, newest first. The format follows
 
 ### TorchSharp built from source
 - TorchSharp 0.107.0's source is now included as a git subtree in `third_party/TorchSharp`, with Prima's patches applied. The package built from it is committed in `eng/packages` and restored through `nuget.config`. A normal clone and `dotnet build` still need no C++ toolchain.
-- `eng/torchsharp/build.sh` rebuilds the package. `eng/torchsharp/upstream.sh` turns Prima commits into upstream TorchSharp pull requests. Three have been submitted so far: Linux ARM64 support ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)), Metal seeding ([dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)) and the crash fix for numbers passed to libtorch ([dotnet/TorchSharp#1589](https://github.com/dotnet/TorchSharp/pull/1589)).
+- `eng/torchsharp/build.sh` rebuilds the package. `eng/torchsharp/upstream.sh` turns Prima commits into upstream TorchSharp pull requests. Four have been submitted so far: Linux ARM64 support ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)), Metal seeding ([dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)), the crash fix for numbers passed to libtorch ([dotnet/TorchSharp#1589](https://github.com/dotnet/TorchSharp/pull/1589)) and loading the packaged `libomp` on macOS ([dotnet/TorchSharp#1590](https://github.com/dotnet/TorchSharp/pull/1590)).
 
 ### Hardware safety
 - A new vendor-neutral **safety governor** applies to all training, fine-tuning and generation: the desktop app, the CLIs and the library. As temperatures rise it warns, throttles, pauses until the hardware cools, and finally saves a checkpoint and stops (exit code 75).
