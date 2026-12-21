@@ -1,6 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
-using Prima.Desktop.Data;
+using Prima.Workbench.Data;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 

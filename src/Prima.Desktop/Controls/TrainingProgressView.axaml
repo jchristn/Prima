@@ -76,10 +76,7 @@
             </Grid>
 
             <!-- Loss Chart -->
-            <controls:LossChart Series="{Binding #Root.LossChartSeries}"
-                                XAxes="{Binding #Root.LossChartXAxes}"
-                                YAxes="{Binding #Root.LossChartYAxes}"
-                                ChartHeight="180" />
+            <controls:LossChart Points="{Binding #Root.LossPoints}" />
 
             <!-- Control Buttons -->
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">

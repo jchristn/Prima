@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Prima terminal app. It is packed as the global .NET tool "prima"; scripts/<os>/install-tool builds and installs it.
+    A package holds the native libtorch of the platform it was built for, so it is not meant to be shared between platforms.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <AssemblyName>Prima.Tui</AssemblyName>
+    <RootNamespace>Prima.Tui</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <ApplicationIcon>..\Prima.Desktop\Assets\prima.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>prima</ToolCommandName>
+    <PackageId>Prima.Tui</PackageId>
+    <Title>Prima</Title>
+    <Authors>Joel Christner</Authors>
+    <Copyright>(c)2026 Joel Christner</Copyright>
+    <Description>Train, fine-tune and chat with small language models on your own computer, from the terminal.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/jchristn/Prima</PackageProjectUrl>
+    <PackageReadmeFile>TUI.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\TUI.md" Pack="true" PackagePath="\" Condition="Exists('..\..\TUI.md')" />
+    <EmbeddedResource Include="Locales\*.json" LogicalName="Prima.Tui.Locales.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\*.txt" LogicalName="Prima.Tui.Assets.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Prima.Workbench\Prima.Workbench.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TUIKit" Version="1.14.0" />
+  </ItemGroup>
+
+</Project>

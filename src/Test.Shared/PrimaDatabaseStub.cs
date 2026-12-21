@@ -2,7 +2,7 @@ namespace Test.Shared
 {
     using System.Threading.Tasks;
 
-    using Prima.Desktop.Data;
+    using Prima.Workbench.Data;
 
     internal sealed class PrimaDatabaseStub : IPrimaDatabase
     {

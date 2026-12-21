@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Prima.Desktop.Utilities;
+using Prima.Workbench.Utilities;
 
 namespace Prima.Desktop.Views;
 

@@ -8,7 +8,7 @@ namespace Test.Shared
     using System.Threading.Tasks;
 
     using Prima.Core;
-    using Prima.Desktop.ViewModels;
+    using Prima.Workbench.ViewModels;
     using Touchstone.Core;
 
     /// <summary>

@@ -82,7 +82,10 @@ namespace Prima.Core
             model.Save(modelPath);
 
             string optimizerPath = Path.Combine(directory, metadata.OptimizerFile);
-            optimizer.save_state_dict(optimizerPath);
+            using (torch.NewDisposeScope())
+            {
+                optimizer.save_state_dict(optimizerPath);
+            }
 
             using Tensor cpuRng = RngUtilities.CaptureCpuState();
             cpuRng.save(Path.Combine(directory, metadata.CpuRngStateFile));

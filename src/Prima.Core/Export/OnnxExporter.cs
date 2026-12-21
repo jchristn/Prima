@@ -68,6 +68,7 @@ namespace Prima.Core.Export
 
             foreach ((string name, TorchSharp.Modules.Parameter param) in _model.named_parameters())
             {
+                using DisposeScope scope = NewDisposeScope(); // Keeps the tensors in between alive while libtorch reads them
                 using Tensor cpuTensor = param.detach().cpu().to(ScalarType.Float32).contiguous();
                 float[] data = new float[cpuTensor.numel()];
                 cpuTensor.data<float>().CopyTo(data, 0);

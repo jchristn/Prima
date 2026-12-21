@@ -7,8 +7,8 @@ namespace Test.Shared
     using System.Threading.Tasks;
 
     using Prima.Core;
-    using Prima.Desktop.Models;
-    using Prima.Desktop.Services;
+    using Prima.Workbench.Models;
+    using Prima.Workbench.Services;
     using Touchstone.Core;
 
     /// <summary>

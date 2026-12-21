@@ -4,6 +4,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Prima.Desktop.Services;
+using Prima.Workbench.Services;
 using System;
 using System.Collections.ObjectModel;
 using System.Timers;

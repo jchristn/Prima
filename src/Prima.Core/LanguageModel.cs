@@ -677,6 +677,9 @@ namespace Prima.Core
 
         private float TrainStep(optim.Optimizer optimizer, TrainingBatch batch)
         {
+            // The scope keeps every tensor of this step alive until the step is done, and then frees them all at once.
+            // Without it the garbage collector may free a tensor that libtorch is still computing with, which crashes the process.
+            using DisposeScope scope = NewDisposeScope();
             optimizer.zero_grad();
 
             // Create tensors from batch data on the correct device

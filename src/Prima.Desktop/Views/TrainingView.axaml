@@ -1,10 +1,9 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:Prima.Desktop.ViewModels"
+             xmlns:vm="using:Prima.Workbench.ViewModels"
              xmlns:conv="using:Prima.Desktop.Converters"
              xmlns:ctl="using:Prima.Desktop.Controls"
              xmlns:mi="using:Material.Icons.Avalonia"
-             xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="1040" d:DesignHeight="760"
@@ -150,12 +149,7 @@
 
                     <!-- Loss chart -->
                     <Border Classes="Inset" Padding="8">
-                        <lvc:CartesianChart Height="200"
-                                            Series="{Binding LossChartSeries}"
-                                            XAxes="{Binding LossChartXAxes}"
-                                            YAxes="{Binding LossChartYAxes}"
-                                            TooltipPosition="Hidden"
-                                            ZoomMode="X" />
+                        <ctl:LossChart Points="{Binding LossPoints}" />
                     </Border>
 
                     <!-- Log (progressive disclosure) -->

@@ -1,0 +1,16 @@
+{
+  "DataLibraryViewModel.ImportDataCommand": "Not on a desktop screen either. Add folder does the same.",
+  "DataLibraryViewModel.LoadDatasetsCommand": "Runs when the screen opens. Refresh runs it again.",
+  "ModelLibraryViewModel.LoadModelsCommand": "Runs when the screen opens. Refresh runs it again.",
+  "GpuMonitorViewModel.ToggleExpandedCommand": "Expands the panel in the desktop side bar. Here the Monitor screen always shows everything.",
+  "TrainingViewModel.ToggleDataPreviewCommand": "The \"Preview the data\" row switches IsPreviewExpanded directly, as the desktop app does.",
+  "ShellViewModel.NavigateToCommand": "The menu, Alt with a digit and the command palette open screens.",
+  "ShellViewModel.NavigateToHomeCommand": "The menu, Alt with a digit and the command palette open screens.",
+  "ShellViewModel.NavigateToTrainingCommand": "The menu, Alt with a digit and the command palette open screens.",
+  "ShellViewModel.NavigateToFineTuningCommand": "The menu, Alt with a digit and the command palette open screens.",
+  "ShellViewModel.NavigateToInferenceCommand": "The menu, Alt with a digit and the command palette open screens.",
+  "ShellViewModel.NavigateToModelsCommand": "The menu, Alt with a digit and the command palette open screens.",
+  "ShellViewModel.NavigateToDataCommand": "The menu, Alt with a digit and the command palette open screens.",
+  "ShellViewModel.NavigateToConversionCommand": "The menu, Alt with a digit and the command palette open screens.",
+  "ShellViewModel.NavigateToSettingsCommand": "The menu, Alt with a digit and the command palette open screens."
+}

@@ -29,6 +29,13 @@ namespace Test.Shared
             { "Desktop.ThermalEventRepository", "Thermal" },
             { "Desktop.Migrations", "Migrate" },
             { "Desktop.Infrastructure", "Infra" },
+            { "Scripts", "Scripts" },
+            { "Memory", "Memory" },
+            { "Workbench", "Bench" },
+            { "Tui.Text", "TuiText" },
+            { "Tui.Shell", "TuiShell" },
+            { "Tui.Screens", "TuiScreen" },
+            { "Tui.Flows", "TuiFlow" },
             { "Core.Sampling", "Sample" },
             { "Core.Vocabulary", "Vocab" },
             { "Core.DataDiscovery", "Discover" }
@@ -164,6 +171,8 @@ namespace Test.Shared
                         PrimaResumeSuites.ResumeSuite(),
                         PrimaSettingsSuites.SettingsSuite(),
                         PrimaTrainingSuites.TrainingWorkflowSuite(),
+                        PrimaScriptSuites.ScriptSuite(),
+                        PrimaMemorySuites.MemorySuite(),
                         PrimaExportSuites.ExportSuite(),
                         PrimaDesktopSuites.BackgroundTaskSuite(),
                         PrimaDesktopSuites.ModelRepositorySuite(),
@@ -175,7 +184,12 @@ namespace Test.Shared
                         PrimaDesktopRepositorySuites.TrainingRunRepositorySuite(),
                         PrimaDesktopRepositorySuites.ThermalEventRepositorySuite(),
                         PrimaDesktopRepositorySuites.MigrationSuite(),
-                        PrimaDesktopInfrastructureSuites.InfrastructureSuite()
+                        PrimaDesktopInfrastructureSuites.InfrastructureSuite(),
+                        PrimaWorkbenchSuites.WorkbenchSuite(),
+                        PrimaTuiSuites.TextSuite(),
+                        PrimaTuiSuites.ShellSuite(),
+                        PrimaTuiScreenSuites.ScreenSuite(),
+                        PrimaTuiScreenSuites.FlowSuite()
                     });
             }
         }

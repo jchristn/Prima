@@ -6,7 +6,8 @@ namespace Test.Shared
 
     using Avalonia.Input;
     using Prima.Desktop.Services;
-    using Prima.Desktop.Utilities;
+    using Prima.Workbench.Services;
+    using Prima.Workbench.Utilities;
     using Touchstone.Core;
 
     /// <summary>

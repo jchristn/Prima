@@ -5,6 +5,7 @@ using Avalonia.Platform.Storage;
 using MsBox.Avalonia;
 using MsBox.Avalonia.Enums;
 using Prima.Desktop.Views;
+using Prima.Workbench.Services;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 

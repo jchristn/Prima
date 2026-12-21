@@ -294,6 +294,9 @@ namespace Prima.Core
         /// <returns>The next token, or null if generation should stop.</returns>
         private long? GenerateNextToken(List<long> currentTokens, float temperature)
         {
+            // Keeps the tensors alive while libtorch uses them, see LanguageModel.TrainStep.
+            using DisposeScope scope = NewDisposeScope();
+
             // Get the context window (last _contextSize tokens)
             int startIdx = Math.Max(0, currentTokens.Count - _contextSize);
             long[] contextTokens = currentTokens.Skip(startIdx).ToArray();

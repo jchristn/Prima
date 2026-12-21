@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:Prima.Desktop.ViewModels"
+             xmlns:vm="using:Prima.Workbench.ViewModels"
              xmlns:views="using:Prima.Desktop.Views"
              xmlns:conv="using:Prima.Desktop.Converters"
              xmlns:controls="using:Prima.Desktop.Controls"
@@ -76,7 +76,7 @@
                                         <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12">
                                             <Border Classes="NavIndicator" Width="3" Height="16" CornerRadius="2"
                                                     Margin="-8,0,-7,0" VerticalAlignment="Center" />
-                                            <mi:MaterialIcon Grid.Column="1" Kind="{Binding Icon}" Width="20" Height="20" />
+                                            <mi:MaterialIcon Grid.Column="1" Kind="{Binding NavigationKey, Converter={x:Static conv:NavigationIconConverter.Instance}}" Width="20" Height="20" />
                                             <TextBlock Grid.Column="2" Text="{Binding Label}" VerticalAlignment="Center" />
                                         </Grid>
                                     </Button>

@@ -1,8 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Prima.Desktop.Data;
+using Prima.Workbench.Data;
 using Prima.Desktop.Views;
+using Prima.Workbench.Services;
 using System.Threading.Tasks;
 
 namespace Prima.Desktop.Services;
@@ -72,18 +73,14 @@ public class FirstRunService : IFirstRunService
     /// <inheritdoc/>
     public async Task MarkFirstRunCompleteAsync()
     {
-        var settings = await _settingsRepository.LoadAsync();
-        settings.HasShownWelcomeWizard = true;
-        await _settingsRepository.SaveAsync(settings);
+        await _settingsRepository.UpdateAsync(s => s.HasShownWelcomeWizard = true);
         _isFirstRun = false;
     }
 
     /// <inheritdoc/>
     public async Task ResetFirstRunAsync()
     {
-        var settings = await _settingsRepository.LoadAsync();
-        settings.HasShownWelcomeWizard = false;
-        await _settingsRepository.SaveAsync(settings);
+        await _settingsRepository.UpdateAsync(s => s.HasShownWelcomeWizard = false);
         _isFirstRun = true;
     }
 }

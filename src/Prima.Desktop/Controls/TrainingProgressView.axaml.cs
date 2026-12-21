@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
-using LiveChartsCore;
-using LiveChartsCore.SkiaSharpView;
+using Prima.Workbench.Models;
+using System.Collections.Generic;
 using System.Windows.Input;
 
 namespace Prima.Desktop.Controls;
@@ -44,14 +44,8 @@ public partial class TrainingProgressView : UserControl
     public static readonly StyledProperty<bool> IsPausedProperty =
         AvaloniaProperty.Register<TrainingProgressView, bool>(nameof(IsPaused));
 
-    public static readonly StyledProperty<ISeries[]?> LossChartSeriesProperty =
-        AvaloniaProperty.Register<TrainingProgressView, ISeries[]?>(nameof(LossChartSeries));
-
-    public static readonly StyledProperty<Axis[]?> LossChartXAxesProperty =
-        AvaloniaProperty.Register<TrainingProgressView, Axis[]?>(nameof(LossChartXAxes));
-
-    public static readonly StyledProperty<Axis[]?> LossChartYAxesProperty =
-        AvaloniaProperty.Register<TrainingProgressView, Axis[]?>(nameof(LossChartYAxes));
+    public static readonly StyledProperty<IReadOnlyCollection<LossPoint>?> LossPointsProperty =
+        AvaloniaProperty.Register<TrainingProgressView, IReadOnlyCollection<LossPoint>?>(nameof(LossPoints));
 
     public static readonly StyledProperty<ICommand?> PauseCommandProperty =
         AvaloniaProperty.Register<TrainingProgressView, ICommand?>(nameof(PauseCommand));
@@ -134,22 +128,10 @@ public partial class TrainingProgressView : UserControl
         set => SetValue(IsPausedProperty, value);
     }
 
-    public ISeries[]? LossChartSeries
+    public IReadOnlyCollection<LossPoint>? LossPoints
     {
-        get => GetValue(LossChartSeriesProperty);
-        set => SetValue(LossChartSeriesProperty, value);
-    }
-
-    public Axis[]? LossChartXAxes
-    {
-        get => GetValue(LossChartXAxesProperty);
-        set => SetValue(LossChartXAxesProperty, value);
-    }
-
-    public Axis[]? LossChartYAxes
-    {
-        get => GetValue(LossChartYAxesProperty);
-        set => SetValue(LossChartYAxesProperty, value);
+        get => GetValue(LossPointsProperty);
+        set => SetValue(LossPointsProperty, value);
     }
 
     public ICommand? PauseCommand

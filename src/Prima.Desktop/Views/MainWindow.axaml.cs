@@ -1,7 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Platform;
 using Microsoft.Extensions.DependencyInjection;
-using Prima.Desktop.Data;
+using Prima.Workbench.Data;
 using System;
 
 namespace Prima.Desktop.Views;
@@ -86,21 +86,19 @@ public partial class MainWindow : Window
         try
         {
             var settingsRepo = App.Services.GetRequiredService<ISettingsRepository>();
-            var settings = await settingsRepo.LoadAsync();
-
-            // Save maximized state
-            settings.WindowMaximized = WindowState == WindowState.Maximized;
-
-            // Only save position/size if not maximized
-            if (WindowState != WindowState.Maximized)
+            await settingsRepo.UpdateAsync(settings =>
             {
-                settings.WindowX = Position.X;
-                settings.WindowY = Position.Y;
-                settings.WindowWidth = (int)Width;
-                settings.WindowHeight = (int)Height;
-            }
+                settings.WindowMaximized = WindowState == WindowState.Maximized;
 
-            await settingsRepo.SaveAsync(settings);
+                // Only save position/size if not maximized
+                if (WindowState != WindowState.Maximized)
+                {
+                    settings.WindowX = Position.X;
+                    settings.WindowY = Position.Y;
+                    settings.WindowWidth = (int)Width;
+                    settings.WindowHeight = (int)Height;
+                }
+            });
         }
         catch
         {

@@ -18,15 +18,17 @@
   <a href="#documentation">Documentation</a> ·
   <a href="COMPATIBILITY.md">Platform support</a> ·
   <a href="src/Prima.Desktop/README.md">Desktop app</a> ·
+  <a href="TUI.md">Terminal app</a> ·
   <a href="CLI.md">Command line</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 Prima turns a folder of text into a working language model. Point it at your documents, press **Start training**, and a few minutes later you have a GPT-style model that writes in the style of what it read: one you own outright, can fine-tune, chat with, and export to the standard GGUF and ONNX formats.
 
-It comes three ways, all built on the same engine:
+It comes four ways, all built on the same engine:
 
 - a **desktop app** that walks newcomers through data, model, training and chat step by step;
+- a **terminal app** with the same screens, opened by typing `prima`, that also works over SSH;
 - three scriptable **command-line tools** for training, fine-tuning and generation;
 - a **.NET library** (`Prima.Core`) for putting model training inside your own application.
 
@@ -62,13 +64,13 @@ Prima trains small models from scratch, from thousands to tens of millions of pa
 ## What You Can Do
 
 - **Train** a model from scratch on plain text, Markdown or JSONL files, with live loss, speed and time-remaining readouts.
-- **Stop and resume** a run from its last checkpoint, in the desktop app or with `--resume`.
+- **Stop and resume** a run from its last checkpoint, in the desktop app, the terminal app or with `--resume`.
 - **Fine-tune** an existing model on a smaller, focused dataset to teach it a style or task.
-- **Generate** text from a prompt in the desktop chat screen or with one command, with temperature, top-k, top-p and repetition controls.
+- **Generate** text from a prompt in the chat screen of either app or with one command, with temperature, top-k, top-p and repetition controls.
 - **Choose a tokenizer:** byte (the default, works for any language), or character, word or BPE learned from your data.
 - **Export** to GGUF for llama.cpp or to ONNX for ONNX Runtime *(see [Exporting Models](MODEL_EXPORT.md))*.
 - **Use your GPU** automatically (NVIDIA CUDA, or Metal on Apple silicon Macs), or run anywhere on the CPU.
-- **Stay within safe limits:** thermal throttling and shutdown, checkpoints, epoch cool-downs, thermal logs, power limits, and generation rate limits and timeouts. These apply in the desktop app, the CLIs and the library.
+- **Stay within safe limits:** thermal throttling and shutdown, checkpoints, epoch cool-downs, thermal logs, power limits, and generation rate limits and timeouts. These apply in both apps, the CLIs and the library.
 - **Script it:** every CLI has `--help`, meaningful exit codes, and a `--device-info` check, so runs fit into batch jobs and pipelines.
 
 <p align="center">
@@ -111,6 +113,19 @@ dotnet run --project src/Prima.Desktop -f net10.0
 3. When it finishes, click **Try it in Inference**, type a prompt and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>.
 
 The [desktop guide](src/Prima.Desktop/README.md) tours every screen.
+
+### Terminal App
+
+Install it once, then type `prima` in any terminal:
+
+```bash
+scripts/macos/install-tool.sh          # or scripts/linux, scripts/wsl, scripts/wsl2
+prima
+```
+
+On Windows, run `scripts\windows\install-tool.bat`. The app has the desktop app's screens and shares its models, data and settings. Each folder also has `reinstall-tool` (after `git pull`) and `remove-tool`. The tool takes about half a GB on disk, or up to 10 GB with CUDA for an NVIDIA GPU.
+
+The [terminal app guide](TUI.md) covers the screens, keys, options and fixes for common problems.
 
 ### Command Line
 
@@ -197,6 +212,7 @@ The [Developer Guide](DEVELOPER_GUIDE.md) covers JSONL data, fine-tuning, safety
 | Guide | Read it when you want to… |
 |---|---|
 | [Desktop App](src/Prima.Desktop/README.md) | Use Prima without a terminal: every screen, setting and shortcut |
+| [Terminal App](TUI.md) | Install `prima`, find your way around it, and look up its keys and options |
 | [Command-Line Reference](CLI.md) | Look up an option, default, exit code or scripting recipe for the three CLIs and the test console |
 | [Model Concepts](REFERENCE.md) | Understand layers, heads, context, embeddings and learning rate in plain language, and pick model sizes |
 | [How Training Works](TRAINING.md) | Follow a batch through training step by step, with tensor shapes and parameter counts |
@@ -213,15 +229,17 @@ The [Developer Guide](DEVELOPER_GUIDE.md) covers JSONL data, fine-tuning, safety
 
 ## How It's Built
 
-Prima is a decoder-only transformer (GPT-style: token and position embeddings, multi-head causal self-attention, feed-forward blocks, layer norm) written in C# on [TorchSharp](https://github.com/dotnet/TorchSharp), .NET's binding to PyTorch's libtorch. The desktop app uses [Avalonia](https://avaloniaui.net/), so the same UI runs on Windows, Linux and macOS.
+Prima is a decoder-only transformer (GPT-style: token and position embeddings, multi-head causal self-attention, feed-forward blocks, layer norm) written in C# on [TorchSharp](https://github.com/dotnet/TorchSharp), .NET's binding to PyTorch's libtorch. The desktop app uses [Avalonia](https://avaloniaui.net/), so the same UI runs on Windows, Linux and macOS. The terminal app uses [TUIKit](https://www.nuget.org/packages/TUIKit). Both apps run on the same data, services and view models, in `Prima.Workbench`.
 
-TorchSharp is included as source in `third_party/TorchSharp`, with a prebuilt package committed in `eng/packages`, so Prima can carry fixes (such as Linux ARM64 support and Metal seeding) before they ship upstream. Every change there is also offered back to TorchSharp. A normal build needs no C++ toolchain; see [TorchSharp in Prima](eng/torchsharp/README.md).
+TorchSharp is included as source in `third_party/TorchSharp`, with a prebuilt package committed in `eng/packages`, so Prima can carry fixes (such as Linux ARM64 support and Metal seeding) before they ship upstream. A normal build needs no C++ toolchain; see [TorchSharp in Prima](eng/torchsharp/README.md).
 
 ```text
 Prima/
 ├── assets/                 # Brand kit (logo, icons, palette) and screenshots
+├── archive/                # Finished plans
 ├── docs/design/            # Historical design plans
 ├── eng/                    # TorchSharp build: package, version, scripts, Linux ARM64 libtorch
+├── scripts/                # Install, reinstall and remove the terminal app, per operating system
 ├── sample/                 # Sample training data (Text/, JSONL/)
 ├── third_party/TorchSharp/ # TorchSharp source (0.107.0 + Prima's patches)
 ├── nuget.config            # Restores TorchSharp from eng/packages
@@ -232,7 +250,9 @@ Prima/
     ├── Prima.Training/     # CLI: train a new model
     ├── Prima.FineTuning/   # CLI: fine-tune an existing model
     ├── Prima.Inference/    # CLI: generate text
+    ├── Prima.Workbench/    # Data, services and view models shared by the two apps
     ├── Prima.Desktop/      # Avalonia desktop app
+    ├── Prima.Tui/          # Terminal app, installed as the tool `prima`
     ├── Test/               # Interactive test console
     └── Test.Shared/, Test.Automated/, Test.Xunit/, Test.Nunit/   # Automated tests (Touchstone)
 ```
@@ -245,7 +265,11 @@ A file-by-file tour is in the [Developer Guide](DEVELOPER_GUIDE.md#project-struc
 dotnet run --project src/Test.Automated -f net10.0
 ```
 
-The suite covers the model, tokenizers, training, safety, device selection and export formats, on both target frameworks. xUnit and NUnit adapters are also available; see [Developer Guide → Automated Tests](DEVELOPER_GUIDE.md#automated-tests).
+The suite covers the model, tokenizers, training, safety, device selection, export formats and every screen of the terminal app, on both target frameworks. xUnit and NUnit adapters are also available; see [Developer Guide → Automated Tests](DEVELOPER_GUIDE.md#automated-tests).
+
+## AOT Support
+
+Native AOT compilation is not supported. TorchSharp loads its native engine at run time and relies on reflection, and so do the JSON settings files and both apps. Everything runs on the regular .NET runtime.
 
 ## Contributing
 

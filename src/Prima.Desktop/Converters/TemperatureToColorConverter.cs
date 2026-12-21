@@ -1,7 +1,7 @@
 using Avalonia.Data.Converters;
 using Avalonia.Media;
 using Material.Icons;
-using Prima.Desktop.Data;
+using Prima.Workbench.Data;
 using System;
 using System.Collections.Generic;
 using System.Globalization;

@@ -222,6 +222,7 @@ namespace Prima.Core
             try
             {
                 var mpsDevice = new Device(DeviceType.MPS);
+                using var scope = NewDisposeScope();
                 using var a = ones(8, 8, device: mpsDevice);
                 using var b = a.matmul(a);
                 if (b.cpu().sum().item<float>() <= 0f)

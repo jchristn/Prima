@@ -13,7 +13,7 @@ public partial class ShellView : UserControl
     private void GpuMonitor_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
         // Toggle GPU monitor expansion
-        if (DataContext is ViewModels.ShellViewModel vm)
+        if (DataContext is Workbench.ViewModels.ShellViewModel vm)
         {
             vm.GpuMonitor.ToggleExpandedCommand.Execute(null);
         }

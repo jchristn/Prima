@@ -9,11 +9,22 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Prima.Core\Prima.Core.csproj" />
+    <ProjectReference Include="..\Prima.Workbench\Prima.Workbench.csproj" />
     <ProjectReference Include="..\Prima.Desktop\Prima.Desktop.csproj" />
+    <ProjectReference Include="..\Prima.Tui\Prima.Tui.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Touchstone.Core" Version="0.1.12" />
+  </ItemGroup>
+
+  <!-- Read by the parity test, which compares what the desktop app offers with the terminal app, and by the text checks. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../scripts/**/*.sh;../../scripts/**/*.bat" LogicalName="scripts/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Prima.Desktop\Views\*.axaml" LogicalName="desktop/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Prima.Desktop\Controls\TrainingDataPanel.axaml" LogicalName="desktop/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Prima.Tui\**\*.cs" Exclude="..\Prima.Tui\obj\**;..\Prima.Tui\bin\**" LogicalName="tui/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="parity.json" LogicalName="parity.json" />
   </ItemGroup>
 
 </Project>

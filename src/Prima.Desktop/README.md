@@ -266,16 +266,15 @@ Prima.Desktop/
 ├── Views/              # XAML views: ShellView (sidebar + workspace), HomeView, TrainingView,
 │                       #   FineTuningView, InferenceView, ModelLibraryView, DataLibraryView,
 │                       #   ConversionView, SettingsView, GpuMonitorView, WelcomeWizard, dialogs
-├── ViewModels/         # MVVM view models (one per view)
-├── Services/           # Training, inference, conversion, GPU monitor, navigation, dialogs, shortcuts
-├── Data/               # Library database and repositories (models, datasets, runs, settings, thermal events)
-├── Models/             # Settings and option types
+├── Services/           # What needs Avalonia: dialogs, clipboard, appearance, UI thread
 ├── Controls/           # Reusable controls (loss chart, toasts, tooltips, lineage view)
 ├── Behaviors/          # File drop and list reordering
 ├── Converters/         # Value converters
 ├── Utilities/          # Chart optimization, debouncing, virtualization
 └── Styles/             # Colors, base styles, animations, accessibility
 ```
+
+The view models, services, models and data access are in `src/Prima.Workbench`, which the [terminal app](../../TUI.md) uses too.
 
 ### Dependencies
 

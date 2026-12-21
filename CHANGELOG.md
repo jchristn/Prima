@@ -4,6 +4,16 @@ All notable changes to Prima are recorded here, newest first. The format follows
 
 ## [Unreleased]
 
+### Terminal app
+- **New: `prima`, a terminal app with the desktop app's screens.** Train, fine-tune, chat, manage models and data, convert and monitor from the keyboard or mouse, from 80 by 24 characters up and over SSH. It shares models, data, settings and run history with the desktop app. See the [terminal app guide](TUI.md).
+- Its Tools screen shows how text is split into tokens, writes sample data and lists the hardware sensors found.
+- Quitting, closing the terminal window or stopping the process during training saves a checkpoint first.
+- `scripts/` installs, reinstalls and removes it on macOS, Linux, WSL 1, WSL 2 and Windows. It is built on your machine for your GPU, as the global .NET tool `prima`.
+- The code behind the desktop app's screens moved to a new library, `Prima.Workbench`, which both apps use.
+
+### Reliability
+- **Training no longer crashes at random in Release builds.** The garbage collector could free tensors and numbers that libtorch was still using, which ended the process without a message. This affected the desktop app and the CLIs too. Generation and export are protected the same way.
+
 ### Platforms
 - **Apple Metal GPU support.** Training, fine-tuning and generation run on the GPU of any Apple silicon Mac. `--device=mps` selects Metal, `--device=gpu` selects whichever GPU is present, and `auto` (the default) prefers CUDA, then Metal, then CPU. The desktop app and the interactive console pick it up too.
 - **Native Windows on ARM64 builds** run on the ARM64 CPU, with no x64 emulation. They are built but not yet run on hardware.
@@ -60,6 +70,9 @@ All notable changes to Prima are recorded here, newest first. The format follows
   - The Training screen fills in the automatic file name as soon as it opens, and **Train another model** picks a new name instead of overwriting the model just trained.
   - The splash screen stays for at least two seconds and shows the logo, tagline, copyright, and GitHub and Discord links.
   - On macOS the Dock and app switcher show the Prima icon when the app is run without an app bundle.
+  - The loss chart starts at the first real loss instead of zero.
+  - Settings, and the model and data lists, no longer lose changes when both apps are open.
+  - Data status filters and duplicated list entries are fixed.
   - The Convert screen offers only the conversions that work: Prima to GGUF and Prima to ONNX.
 
 ### Command line

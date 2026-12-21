@@ -7,10 +7,10 @@ namespace Test.Shared
     using System.Threading.Tasks;
 
     using Prima.Core;
-    using Prima.Desktop.Data;
-    using Prima.Desktop.Models;
-    using Prima.Desktop.Services;
-    using Prima.Desktop.ViewModels;
+    using Prima.Workbench.Data;
+    using Prima.Workbench.Models;
+    using Prima.Workbench.Services;
+    using Prima.Workbench.ViewModels;
     using Touchstone.Core;
 
     /// <summary>

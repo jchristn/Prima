@@ -1,6 +1,6 @@
 # TorchSharp in Prima
 
-Prima builds TorchSharp from its own copy of the source, so TorchSharp changes can be made, tested and shipped from this repository without waiting for an upstream release. Each change is also submitted upstream; once a change is merged and released, the local copy is updated and the patch goes away.
+Prima builds TorchSharp from its own copy of the source, so TorchSharp changes can be made, tested and shipped from this repository without waiting for an upstream release. Changes are meant to go upstream too; once a change is merged and released, the local copy is updated and the patch goes away.
 
 **What this covers:** the layout, which patches are applied, how to rebuild the package, how to send a change upstream, and how to update to a new TorchSharp release.
 **Who it's for:** contributors changing TorchSharp itself. Building Prima needs none of this: a plain `dotnet build` restores the committed package.
@@ -26,6 +26,7 @@ The libtorch binaries themselves (70 MB to several GB per platform) are not rebu
 |---|---|---|
 | Linux ARM64 (aarch64) CPU support: `linux-arm64` native layer, runtime detection, packaging | Prima runs on Linux ARM64 (Graviton, Grace, Ampere, DGX Spark, Raspberry Pi 5) | [dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587) (open) |
 | `torch.manual_seed` also seeds the Apple Metal (MPS) generator, as in PyTorch | Seeded training on Apple silicon GPUs is reproducible | [dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588) (open) |
+| A `Scalar` stays alive until the native call that uses it is over (`Scalar.cs`) | The garbage collector could free a number while libtorch still read it, which crashed training in Release builds | Not submitted yet |
 
 `git log -- third_party/TorchSharp` lists them.
 

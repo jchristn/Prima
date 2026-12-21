@@ -41,7 +41,7 @@ Prima performs all tensor computation through [TorchSharp](https://github.com/do
 1. **LibTorchSharp**: TorchSharp's native shim, shipped inside the `TorchSharp` package.
 2. **libtorch**: PyTorch's native library, shipped in `libtorch-*` packages (or, for Linux ARM64, in PyTorch's official CPU wheel).
 
-Prima builds TorchSharp itself from `third_party/TorchSharp` (a `git subtree` of dotnet/TorchSharp at the 0.107.0 release commit, plus patches) and restores it from the committed package `eng/packages/TorchSharp.0.107.1-prima.1.nupkg` through the repository's `nuget.config`. A plain clone and `dotnet build` still need no C++ toolchain. The patches add Linux ARM64 CPU support ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)) and make `torch.manual_seed` seed the Apple Metal generator ([dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)); both are open upstream. Details, rebuilding and sending changes upstream: [TorchSharp in Prima](eng/torchsharp/README.md).
+Prima builds TorchSharp itself from `third_party/TorchSharp` (a `git subtree` of dotnet/TorchSharp at the 0.107.0 release commit, plus patches) and restores it from the committed package `eng/packages/TorchSharp.0.107.1-prima.2.nupkg` through the repository's `nuget.config`. A plain clone and `dotnet build` still need no C++ toolchain. The patches add Linux ARM64 CPU support ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)) and make `torch.manual_seed` seed the Apple Metal generator ([dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)), both open upstream. A third keeps numbers passed to libtorch alive until the call is over, which fixes a crash. Details, rebuilding and sending changes upstream: [TorchSharp in Prima](eng/torchsharp/README.md).
 
 What is available with Prima's TorchSharp build (libtorch 2.10.0):
 
@@ -56,7 +56,7 @@ Prima picks the package for the **target** platform; see [Package selection](#pa
 
 ### Package selection by target platform
 
-`src/Prima.Core/Prima.Core.csproj` always references Prima's `TorchSharp` build (version `PrimaTorchSharpVersion` in `eng/TorchSharp.props`, currently `0.107.1-prima.1`; it contains the LibTorchSharp shim for every supported platform) and adds one libtorch backend chosen for the platform being **built for**: `$(RuntimeIdentifier)` when one is given (`dotnet publish -r <rid>`), otherwise the build machine's own runtime identifier (`$(NETCoreSdkRuntimeIdentifier)`). Override it with `-p:PrimaTorchRid=<rid>`.
+`src/Prima.Core/Prima.Core.csproj` always references Prima's `TorchSharp` build (version `PrimaTorchSharpVersion` in `eng/TorchSharp.props`, currently `0.107.1-prima.2`; it contains the LibTorchSharp shim for every supported platform) and adds one libtorch backend chosen for the platform being **built for**: `$(RuntimeIdentifier)` when one is given (`dotnet publish -r <rid>`), otherwise the build machine's own runtime identifier (`$(NETCoreSdkRuntimeIdentifier)`). Override it with `-p:PrimaTorchRid=<rid>`.
 
 | Target RID | `PrimaTorchBackend` | libtorch | Backends |
 |---|---|---|---|

@@ -8,9 +8,9 @@ namespace Test.Shared
 
     using Avalonia.Media;
     using Prima.Desktop.Converters;
-    using Prima.Desktop.Data;
-    using Prima.Desktop.Models;
-    using Prima.Desktop.Services;
+    using Prima.Workbench.Data;
+    using Prima.Workbench.Models;
+    using Prima.Workbench.Services;
     using Touchstone.Core;
 
     /// <summary>

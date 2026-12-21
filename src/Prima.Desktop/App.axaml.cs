@@ -6,10 +6,13 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Microsoft.Extensions.DependencyInjection;
-using Prima.Desktop.Data;
+using Prima.Workbench.Data;
+using Prima.Workbench.Hosting;
 using Prima.Desktop.Services;
+using Prima.Workbench.Services;
 using Prima.Desktop.Utilities;
-using Prima.Desktop.ViewModels;
+using Prima.Workbench.Utilities;
+using Prima.Workbench.ViewModels;
 using Prima.Desktop.Views;
 using System;
 using System.Diagnostics;
@@ -170,13 +173,13 @@ public partial class App : Application
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => splash.UpdateMessage("Checking database..."));
 
                     // Run database migrations
-                    PerformMigrations();
+                    WorkbenchHost.Migrate(Services);
                     AppLog.Detail("Migrations complete");
 
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => splash.UpdateMessage("Creating backup..."));
 
                     // Create startup backup
-                    CreateStartupBackup();
+                    WorkbenchHost.CreateStartupBackup(Services);
                     AppLog.Detail("Startup backup complete");
 
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => splash.UpdateMessage("Applying settings..."));
@@ -238,50 +241,6 @@ public partial class App : Application
         {
             using var png = Avalonia.Platform.AssetLoader.Open(new Uri("avares://Prima.Desktop/Assets/prima-dock.png"));
             AppLog.Detail($"Dock icon applied: {MacDockIcon.TryApply(png)}");
-        }
-    }
-
-    private void PerformMigrations()
-    {
-        try
-        {
-            var migrationService = Services.GetRequiredService<IDatabaseMigrationService>();
-            if (migrationService.IsMigrationNeededAsync().GetAwaiter().GetResult())
-            {
-                AppLog.Detail("Migration needed, running migrations...");
-                var result = migrationService.MigrateAsync().GetAwaiter().GetResult();
-                if (result.Success)
-                {
-                    AppLog.Detail($"Migrated from {result.FromVersion} to {result.ToVersion}");
-                }
-                else
-                {
-                    AppLog.Problem($"Migration failed: {result.ErrorMessage}");
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            AppLog.Problem("Migration check failed", ex);
-        }
-    }
-
-    private void CreateStartupBackup()
-    {
-        try
-        {
-            var migrationService = Services.GetRequiredService<IDatabaseMigrationService>();
-            var backupPath = migrationService.CreateBackupAsync().GetAwaiter().GetResult();
-            if (backupPath != null)
-            {
-                AppLog.Detail($"Created backup at: {backupPath}");
-            }
-            // Clean up old backups (keep last 7)
-            migrationService.CleanupBackupsAsync(7).GetAwaiter().GetResult();
-        }
-        catch (Exception ex)
-        {
-            AppLog.Problem("Backup creation failed", ex);
         }
     }
 
@@ -361,63 +320,12 @@ public partial class App : Application
 
     private static void ConfigureServices(IServiceCollection services)
     {
-        AppLog.Detail("ConfigureServices starting...");
-
-        // Get application data path
-        var appDataPath = GetAppDataPath();
-        AppLog.Detail($"App data path: {appDataPath}");
-        Directory.CreateDirectory(appDataPath);
-
-        // Database
-        var dbPath = Path.Combine(appDataPath, "prima.db");
-        AppLog.Detail($"Database path: {dbPath}");
-        AppLog.Detail("Initializing database...");
-        services.AddSingleton<IPrimaDatabase>(sp =>
-        {
-            AppLog.Detail("IPrimaDatabase factory called");
-            return PrimaDatabase.InitializeAsync(dbPath).GetAwaiter().GetResult();
-        });
-
-        // Repositories
-        services.AddSingleton<ISettingsRepository, SettingsRepository>();
-        services.AddSingleton<IModelRepository, ModelRepository>();
-        services.AddSingleton<IDatasetRepository, DatasetRepository>();
-        services.AddSingleton<ITrainingRunRepository, TrainingRunRepository>();
-        services.AddSingleton<IConversionJobRepository, ConversionJobRepository>();
-        services.AddSingleton<IThermalEventRepository, ThermalEventRepository>();
-
-        // Migration service
-        services.AddSingleton<IDatabaseMigrationService, DatabaseMigrationService>();
-
-        // Services
-        services.AddSingleton<INavigationService, NavigationService>();
+        services.AddWorkbench(WorkbenchHost.DefaultDataPath);
+        services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
+        services.AddSingleton<IClipboardService, AvaloniaClipboardService>();
+        services.AddSingleton<IAppearanceService, DesktopAppearanceService>();
         services.AddSingleton<IDialogService, DialogService>();
-        services.AddSingleton<INotificationService, NotificationService>();
-        services.AddSingleton<IGpuMonitorService, GpuMonitorService>();
-        services.AddSingleton<IBackgroundTaskService, BackgroundTaskService>();
-        services.AddSingleton<ITrainingService, TrainingService>();
-        services.AddSingleton<IInferenceService, InferenceService>();
-        services.AddSingleton<IConversionService, ConversionService>();
         services.AddSingleton<IKeyboardShortcutService, KeyboardShortcutService>();
-
-        // ViewModels
         services.AddSingleton<MainWindowViewModel>();
-        services.AddSingleton<ShellViewModel>();
-        services.AddTransient<HomeViewModel>();
-        services.AddTransient<TrainingViewModel>();
-        services.AddTransient<FineTuningViewModel>();
-        services.AddTransient<InferenceViewModel>();
-        services.AddTransient<ModelLibraryViewModel>();
-        services.AddTransient<DataLibraryViewModel>();
-        services.AddTransient<ConversionViewModel>();
-        services.AddTransient<SettingsViewModel>();
-        services.AddTransient<GpuMonitorViewModel>();
     }
-
-    private static string GetAppDataPath()
-    {
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        return Path.Combine(appData, "Prima");
-    }
-
 }

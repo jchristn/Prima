@@ -55,8 +55,8 @@ dotnet run --project src/Prima.Training -f net10.0 -- --help
 
 Prima builds TorchSharp from source in the repository instead of using the nuget.org package, so TorchSharp fixes can ship without waiting for an upstream release:
 
-- `third_party/TorchSharp/` is a `git subtree` of [dotnet/TorchSharp](https://github.com/dotnet/TorchSharp) at the 0.107.0 release commit (`c20b6a1c`), plus Prima's patches: Linux ARM64 CPU support ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)) and `torch.manual_seed` seeding the Apple Metal generator ([dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)), both open upstream.
-- The built package, `eng/packages/TorchSharp.0.107.1-prima.1.nupkg` (about 4 MB), is committed. The repository-root `nuget.config` maps the `TorchSharp` package to that folder; everything else comes from nuget.org. The version is `PrimaTorchSharpVersion` in `eng/TorchSharp.props`.
+- `third_party/TorchSharp/` is a `git subtree` of [dotnet/TorchSharp](https://github.com/dotnet/TorchSharp) at the 0.107.0 release commit (`c20b6a1c`), plus Prima's patches: Linux ARM64 CPU support ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)) and `torch.manual_seed` seeding the Apple Metal generator ([dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)), both open upstream, and keeping numbers passed to libtorch alive until the call is over (not submitted yet).
+- The built package, `eng/packages/TorchSharp.0.107.1-prima.2.nupkg` (about 4 MB), is committed. The repository-root `nuget.config` maps the `TorchSharp` package to that folder; everything else comes from nuget.org. The version is `PrimaTorchSharpVersion` in `eng/TorchSharp.props`.
 - A plain clone and `dotnet build` need neither a C++ toolchain nor a second repository. The libtorch binaries are not rebuilt; they come from PyTorch's official builds.
 - After changing `third_party/TorchSharp`, rebuild the package with `eng/torchsharp/build.sh`; send the change upstream with `eng/torchsharp/upstream.sh`.
 
@@ -128,7 +128,14 @@ Prima/
     ├── Prima.Training/           # CLI: train a new model
     ├── Prima.FineTuning/         # CLI: fine-tune an existing model
     ├── Prima.Inference/          # CLI: generate text
+    ├── Prima.Workbench/          # Shared by both apps: data, models, services, view models. No UI framework
+    │   └── Hosting/WorkbenchHost.cs  # Service registration, backup and migration at startup
     ├── Prima.Desktop/            # Avalonia desktop app (see its README)
+    ├── Prima.Tui/                # Terminal app on TUIKit, packed as the global tool `prima` (see TUI.md)
+    │   ├── Hosting/                  # Runs the app and moves background work onto its loop
+    │   ├── Shell/, Pages/, Dialogs/  # Frame, scrolling form pages, dialogs
+    │   ├── Screens/                  # One class per screen
+    │   └── Locales/en.json           # All text the terminal app owns
     ├── Test/                     # Interactive test console (REPL)
     ├── Test.Shared/              # Touchstone test descriptors (all automated tests)
     ├── Test.Automated/           # Touchstone console runner
@@ -555,7 +562,7 @@ public static class GgufConstants
 
 ## Automated Tests
 
-All automated coverage lives in `src/Test.Shared` as Touchstone descriptors (231 cases) and runs through three front ends:
+All automated coverage lives in `src/Test.Shared` as Touchstone descriptors (283 cases) and runs through three front ends:
 
 ```bash
 dotnet run  --project src/Test.Automated -f net10.0   # console runner, one framework
@@ -563,7 +570,7 @@ dotnet test src/Test.Xunit                            # xUnit adapter, net8.0 an
 dotnet test src/Test.Nunit                            # NUnit adapter, net8.0 and net10.0
 ```
 
-Each front end runs the same 231 cases per target framework. The suite trains and exports tiny models on whatever device is available; checks that need a particular GPU (such as Apple Metal seeding) return early on machines without one.
+Each front end runs the same 283 cases per target framework. The suite trains and exports tiny models on whatever device is available; checks that need a particular GPU (such as Apple Metal seeding) return early on machines without one.
 
 The shared descriptors cover:
 
@@ -574,7 +581,15 @@ The shared descriptors cover:
 - GGUF export with every implemented quantization (F32, F16, Q8_0, Q4_0), file-size ordering (F32 > F16 > Q8_0 > Q4_0), tensor names and shapes, and metadata;
 - standard ONNX export (protobuf structure, opsets, metadata) and configuration round-trip; GGUF block sizes, alignment and required llama.cpp metadata;
 - quantization accuracy bounds (Q8_0 ≤ 2%, Q4_0 ≤ 20% error) and forward-pass determinism;
-- desktop repositories (models, datasets, conversion jobs, settings, training runs, thermal events), database migrations, background tasks, value converters, safety-setting mapping and infrastructure helpers (notifications, shortcuts, debouncing, throttling, chart optimization).
+- desktop repositories (models, datasets, conversion jobs, settings, training runs, thermal events), database migrations, background tasks, value converters, safety-setting mapping and infrastructure helpers (notifications, shortcuts, debouncing, throttling, chart optimization);
+- the install scripts: complete set, matching options, line endings and shell syntax;
+- native memory: training and export leave no tensor to the garbage collector, and training works while it runs all the time;
+- the terminal app: every screen at several sizes, focus, dialogs, keys, text catalog and command line, and training, generating, fine-tuning and converting a model through the screens. These run on TUIKit's headless terminal.
+
+`src/Test.Shared/parity.json` lists the commands and settings of the shared view models that the terminal app leaves out on purpose, each with a reason. A test fails when any other one has no place in the terminal app, so add new features to both apps or add a reason there.
+
+> [!IMPORTANT]
+> Wrap code that chains tensor operations in `using DisposeScope scope = NewDisposeScope();`. A tensor in the middle of a chain has no variable that keeps it alive. In Release builds the garbage collector can free it while libtorch still reads it, which crashes the process.
 
 `src/Test` is a separate interactive console for poking at a model by hand; it is not part of the automated run.
 
