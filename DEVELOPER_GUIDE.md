@@ -55,7 +55,7 @@ dotnet run --project src/Prima.Training -f net10.0 -- --help
 
 Prima builds TorchSharp from source in the repository instead of using the nuget.org package, so TorchSharp fixes can ship without waiting for an upstream release:
 
-- `third_party/TorchSharp/` is a `git subtree` of [dotnet/TorchSharp](https://github.com/dotnet/TorchSharp) at the 0.107.0 release commit (`c20b6a1c`), plus Prima's patches: Linux ARM64 CPU support ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)) and `torch.manual_seed` seeding the Apple Metal generator ([dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)), both open upstream, and keeping numbers passed to libtorch alive until the call is over (not submitted yet).
+- `third_party/TorchSharp/` is a `git subtree` of [dotnet/TorchSharp](https://github.com/dotnet/TorchSharp) at the 0.107.0 release commit (`c20b6a1c`), plus Prima's patches: Linux ARM64 CPU support ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)), `torch.manual_seed` seeding the Apple Metal generator ([dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)), and keeping numbers passed to libtorch alive until the call is over ([dotnet/TorchSharp#1589](https://github.com/dotnet/TorchSharp/pull/1589)). All are open upstream.
 - The built package, `eng/packages/TorchSharp.0.107.1-prima.2.nupkg` (about 4 MB), is committed. The repository-root `nuget.config` maps the `TorchSharp` package to that folder; everything else comes from nuget.org. The version is `PrimaTorchSharpVersion` in `eng/TorchSharp.props`.
 - A plain clone and `dotnet build` need neither a C++ toolchain nor a second repository. The libtorch binaries are not rebuilt; they come from PyTorch's official builds.
 - After changing `third_party/TorchSharp`, rebuild the package with `eng/torchsharp/build.sh`; send the change upstream with `eng/torchsharp/upstream.sh`.
@@ -590,6 +590,8 @@ The shared descriptors cover:
 
 > [!IMPORTANT]
 > Wrap code that chains tensor operations in `using DisposeScope scope = NewDisposeScope();`. A tensor in the middle of a chain has no variable that keeps it alive. In Release builds the garbage collector can free it while libtorch still reads it, which crashes the process.
+
+GitHub Actions (`.github/workflows/tests.yml`) runs the suite on Linux for every push that changes more than documentation. To cover Windows and macOS and try the install scripts too, start it by hand: `gh workflow run tests.yml`.
 
 `src/Test` is a separate interactive console for poking at a model by hand; it is not part of the automated run.
 

@@ -26,7 +26,7 @@ The libtorch binaries themselves (70 MB to several GB per platform) are not rebu
 |---|---|---|
 | Linux ARM64 (aarch64) CPU support: `linux-arm64` native layer, runtime detection, packaging | Prima runs on Linux ARM64 (Graviton, Grace, Ampere, DGX Spark, Raspberry Pi 5) | [dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587) (open) |
 | `torch.manual_seed` also seeds the Apple Metal (MPS) generator, as in PyTorch | Seeded training on Apple silicon GPUs is reproducible | [dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588) (open) |
-| A `Scalar` stays alive until the native call that uses it is over (`Scalar.cs`) | The garbage collector could free a number while libtorch still read it, which crashed training in Release builds | Not submitted yet |
+| A `Scalar` stays alive until the native call that uses it is over (`Scalar.cs`) | The garbage collector could free a number while libtorch still read it, which crashed training in Release builds | [dotnet/TorchSharp#1589](https://github.com/dotnet/TorchSharp/pull/1589) (open) |
 
 `git log -- third_party/TorchSharp` lists them.
 

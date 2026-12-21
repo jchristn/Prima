@@ -1,0 +1,104 @@
+name: Tests
+
+# Kept small on purpose, because the included Actions minutes run out:
+# - Every push and pull request runs the suite once, on Linux, the cheapest runner.
+# - "Run workflow" on the Actions tab (or: gh workflow run tests.yml) runs it on Linux, Windows and macOS,
+#   and also installs, runs, reinstalls and removes the terminal app with the scripts.
+# - Commits that change only documentation or screenshots run nothing, and a newer push cancels the older run.
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['**/*.md', 'assets/screenshots/**']
+  pull_request:
+    paths-ignore: ['**/*.md', 'assets/screenshots/**']
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
+jobs:
+  test:
+    name: Full suite (${{ matrix.os }})
+    # A pull request from a branch of this repository was already tested by its push.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ matrix.os }}-${{ hashFiles('src/**/*.csproj', 'eng/TorchSharp.props') }}
+          restore-keys: nuget-${{ matrix.os }}-
+
+      # The runners have no NVIDIA GPU, so the CPU build of libtorch replaces the CUDA one of several GB.
+      - name: Build
+        run: |
+          case "$RUNNER_OS" in
+            Linux) backend="-p:PrimaTorchBackend=cpu-linux-x64" ;;
+            Windows) backend="-p:PrimaTorchBackend=cpu-win-x64" ;;
+            *) backend="" ;;
+          esac
+          dotnet build src/Prima.sln $backend
+
+      # The xUnit and NUnit adapters are built but not run: they repeat the same cases.
+      - name: Test (net8.0)
+        run: dotnet src/Test.Automated/bin/Debug/net8.0/Test.Automated.dll --results results-net8.0.json
+
+      - name: Test (net10.0)
+        if: always()
+        run: dotnet src/Test.Automated/bin/Debug/net10.0/Test.Automated.dll --results results-net10.0.json
+
+      - name: Install scripts (Linux and macOS)
+        if: github.event_name == 'workflow_dispatch' && runner.os != 'Windows'
+        run: |
+          folder=$([ "$RUNNER_OS" = macOS ] && echo macos || echo linux)
+          options=$([ "$RUNNER_OS" = Linux ] && echo --cpu || true)
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          scripts/$folder/install-tool.sh $options
+          prima --version
+          scripts/$folder/reinstall-tool.sh $options
+          prima --help
+          scripts/$folder/remove-tool.sh
+          test ! -e "$HOME/.dotnet/tools/prima"
+
+      - name: Install scripts (Windows)
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call scripts\windows\install-tool.bat --cpu || exit /b 1
+          "%USERPROFILE%\.dotnet\tools\prima.exe" --version || exit /b 1
+          call scripts\windows\reinstall-tool.bat --cpu || exit /b 1
+          "%USERPROFILE%\.dotnet\tools\prima.exe" --help || exit /b 1
+          call scripts\windows\remove-tool.bat || exit /b 1
+          if exist "%USERPROFILE%\.dotnet\tools\prima.exe" exit /b 1
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.os }}
+          path: results-*.json
+          retention-days: 7

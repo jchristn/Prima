@@ -14,6 +14,9 @@ All notable changes to Prima are recorded here, newest first. The format follows
 ### Reliability
 - **Training no longer crashes at random in Release builds.** The garbage collector could free tensors and numbers that libtorch was still using, which ended the process without a message. This affected the desktop app and the CLIs too. Generation and export are protected the same way.
 
+### Continuous integration
+- GitHub Actions runs the test suite on Linux for every push. Started by hand, it also covers Windows and macOS and tries the install scripts.
+
 ### Platforms
 - **Apple Metal GPU support.** Training, fine-tuning and generation run on the GPU of any Apple silicon Mac. `--device=mps` selects Metal, `--device=gpu` selects whichever GPU is present, and `auto` (the default) prefers CUDA, then Metal, then CPU. The desktop app and the interactive console pick it up too.
 - **Native Windows on ARM64 builds** run on the ARM64 CPU, with no x64 emulation. They are built but not yet run on hardware.
@@ -24,7 +27,7 @@ All notable changes to Prima are recorded here, newest first. The format follows
 
 ### TorchSharp built from source
 - TorchSharp 0.107.0's source is now included as a git subtree in `third_party/TorchSharp`, with Prima's patches applied. The package built from it is committed in `eng/packages` and restored through `nuget.config`. A normal clone and `dotnet build` still need no C++ toolchain.
-- `eng/torchsharp/build.sh` rebuilds the package. `eng/torchsharp/upstream.sh` turns Prima commits into upstream TorchSharp pull requests. Two have been submitted so far: Linux ARM64 support ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)) and Metal seeding ([dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)).
+- `eng/torchsharp/build.sh` rebuilds the package. `eng/torchsharp/upstream.sh` turns Prima commits into upstream TorchSharp pull requests. Three have been submitted so far: Linux ARM64 support ([dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)), Metal seeding ([dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588)) and the crash fix for numbers passed to libtorch ([dotnet/TorchSharp#1589](https://github.com/dotnet/TorchSharp/pull/1589)).
 
 ### Hardware safety
 - A new vendor-neutral **safety governor** applies to all training, fine-tuning and generation: the desktop app, the CLIs and the library. As temperatures rise it warns, throttles, pauses until the hardware cools, and finally saves a checkpoint and stops (exit code 75).
