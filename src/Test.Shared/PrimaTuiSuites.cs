@@ -162,6 +162,18 @@ namespace Test.Shared
                 displayName: "Terminal App Window",
                 cases: new List<TestCaseDescriptor>
                 {
+                    TuiCase.Plain(_Shell, "NewPathsStartOver", "A full path typed behind the suggested folder replaces it, on every system", () =>
+                    {
+                        TestAssertion.Equal("/", PathDialog.FindNewStart("/home/me//", false), "A slash.");
+                        TestAssertion.Equal("~", PathDialog.FindNewStart("/home/me/~", false), "The home folder.");
+                        TestAssertion.Equal("D:", PathDialog.FindNewStart("C:\\Users\\me\\D:", true), "A drive.");
+                        TestAssertion.Equal("~", PathDialog.FindNewStart("C:\\Users\\me\\~", true), "The home folder on Windows.");
+                        TestAssertion.Equal(null, PathDialog.FindNewStart("C:", true), "The first drive is the path itself.");
+                        TestAssertion.Equal(null, PathDialog.FindNewStart("C:\\Users\\me\\D", true), "A folder name.");
+                        TestAssertion.Equal(null, PathDialog.FindNewStart("/home/me/a:", false), "Colons are ordinary elsewhere.");
+                        TestAssertion.Equal(null, PathDialog.FindNewStart("/home/me/a", false), "A name.");
+                    }),
+
                     TuiCase.App(_Shell, "KeysOpenScreens", "Alt and a digit open each screen", (app, folder) =>
                     {
                         foreach (NavEntry entry in ShellView.Entries)

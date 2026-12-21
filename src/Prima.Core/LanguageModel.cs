@@ -333,6 +333,37 @@ namespace Prima.Core
         }
 
         /// <summary>
+        /// The loss of the batches since the last progress report. Training adds to it; the progress timer reads it.
+        /// </summary>
+        private sealed class LossWindow
+        {
+            private readonly object _lock = new object();
+            private double _sum;
+            private int _count;
+
+            public void Add(double loss)
+            {
+                lock (_lock)
+                {
+                    _sum += loss;
+                    _count++;
+                }
+            }
+
+            /// <summary>Returns the average since the last call and starts over, or null when no batch has finished.</summary>
+            public double? Take()
+            {
+                lock (_lock)
+                {
+                    double? average = _count > 0 ? _sum / _count : null;
+                    _sum = 0;
+                    _count = 0;
+                    return average;
+                }
+            }
+        }
+
+        /// <summary>
         /// Per-run state shared by both Train overloads: optimizer, governor and step counter.
         /// </summary>
         private sealed class TrainingSession : IDisposable
@@ -604,6 +635,7 @@ namespace Prima.Core
             double loss = 0.0;
             int batchCount = 0;
             int batchIndex = skipped;
+            LossWindow recentLoss = new LossWindow();
 
             System.Threading.Timer? progressTimer = null;
             try
@@ -612,6 +644,7 @@ namespace Prima.Core
                     report,
                     progressInterval,
                     () => Volatile.Read(ref batchIndex),
+                    recentLoss,
                     totalBatches,
                     progressPrefix,
                     () => unitStopwatch.Elapsed,
@@ -657,6 +690,7 @@ namespace Prima.Core
 
                     float batchLoss = TrainStep(session.Optimizer, batch);
                     loss += batchLoss;
+                    recentLoss.Add(batchLoss);
                     batchCount++;
                     Interlocked.Increment(ref batchIndex);
                     session.CompleteStep(batchLoss);
@@ -855,6 +889,7 @@ namespace Prima.Core
             Action<string> report,
             int intervalMs,
             Func<int> getBatchIndex,
+            LossWindow recentLoss,
             int totalBatches,
             string progressPrefix,
             Func<TimeSpan> fileElapsed,
@@ -872,8 +907,10 @@ namespace Prima.Core
                     double percent = totalBatches > 0
                         ? Math.Min(1.0, batchIndex / (double)totalBatches)
                         : 1.0;
+                    double? loss = recentLoss.Take();
+                    string lossText = loss.HasValue ? FormattableString.Invariant($" | loss: {loss.Value:F4}") : string.Empty;
                     report(
-                        FormattableString.Invariant($"\r{progressPrefix} {batchIndex:N0}/{totalBatches:N0} ({percent * 100:F0}%) | file {FormatElapsed(fileElapsed())} | run {FormatElapsed(runElapsed())}"));
+                        FormattableString.Invariant($"\r{progressPrefix} {batchIndex:N0}/{totalBatches:N0} ({percent * 100:F0}%){lossText} | file {FormatElapsed(fileElapsed())} | run {FormatElapsed(runElapsed())}"));
                 },
                 null,
                 intervalMs,

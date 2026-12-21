@@ -10,6 +10,7 @@ namespace Test.Shared
     using Prima.Tui.Hosting;
     using Prima.Workbench.Data;
     using Prima.Workbench.Models;
+    using Prima.Workbench.Services;
     using Prima.Workbench.Utilities;
     using Prima.Workbench.ViewModels;
     using Touchstone.Core;
@@ -42,6 +43,38 @@ namespace Test.Shared
                             List<string> unwanted = assembly.GetReferencedAssemblies().Select(name => name.Name!).Where(name => name.StartsWith("Avalonia", StringComparison.Ordinal) || name == "Prima.Desktop").ToList();
                             TestAssertion.True(unwanted.Count == 0, assembly.GetName().Name + " refers to " + string.Join(", ", unwanted));
                         }
+                    }),
+
+                    TuiCase.Plain(_SuiteId, "ProgressFollowsTheLoss", "Training progress counts batches, not messages, and tells the loss while a file is still running", () =>
+                    {
+                        TrainingProgressTracker tracker = new TrainingProgressTracker(2, 10, 100);
+                        tracker.Read("Epoch 1/2");
+                        TestAssertion.False(tracker.Read("\r  [1/2] a.txt | 9 bytes | 9 seq | 0/1,000 (0%) | file 0:00 | run 0:00"), "Nothing is trained yet.");
+                        TestAssertion.True(tracker.Read("\r  [1/2] a.txt | 9 bytes | 9 seq | 500/1,000 (50%) | loss: 4.0000 | file 0:01 | run 0:01"), "A new loss.");
+                        TestAssertion.Equal(4f, tracker.Loss, "The loss in the first half.");
+                        TestAssertion.Equal(0.125, tracker.Fraction, "Half of the first of two files, in the first of two epochs.");
+                        TestAssertion.Equal(500000f, tracker.Describe(TimeSpan.FromSeconds(1), true).TokensPerSecond, "Tokens per second.");
+                        TestAssertion.Equal(TimeSpan.FromSeconds(7), tracker.Describe(TimeSpan.FromSeconds(1), true).EstimatedRemaining, "Time remaining.");
+                        TestAssertion.True(tracker.Read("\r  [1/2] a.txt | 9 bytes | 9 seq | 900/1,000 (90%) | loss: 2.0000 | file 0:02 | run 0:02"), "A newer loss.");
+                        TestAssertion.False(tracker.Read("\r  [1/2] a.txt | 9 bytes | 9 seq | 1,000/1,000 (100%) | loss: 3.1000 | file 0:02 | run 0:02\n"), "A file average is no new loss.");
+                        TestAssertion.Equal(2f, tracker.Loss, "The newest loss stays.");
+                        TestAssertion.True(tracker.Read("\r  [2/2] b.txt | 9 bytes | 9 seq | 10/10 (100%) | loss: 1.5000 | file 0:00 | run 0:02\n"), "A short file has only its average.");
+                        TestAssertion.Equal(1010L, tracker.BatchesTrained, "All batches.");
+                        tracker.Read("  Epoch 1 complete - Average Loss: 2.9000");
+                        TestAssertion.Equal(2.9f, tracker.LastEpochLoss, "The epoch's average.");
+                        TestAssertion.Equal(0.5, tracker.Fraction, "One of two epochs.");
+                    }),
+
+                    TuiCase.Plain(_SuiteId, "ProgressAfterResuming", "A resumed run counts only the batches that it trains itself", () =>
+                    {
+                        TrainingProgressTracker tracker = new TrainingProgressTracker(4, 1, 1);
+                        tracker.Read("Epoch 3/4");
+                        tracker.Read("\r  [1/1] a.txt | 9 seq | 80/100 (80%) | file 0:00 | run 0:00");
+                        TestAssertion.Equal(0L, tracker.BatchesTrained, "The skipped batches do not count.");
+                        tracker.Read("\r  [1/1] a.txt | 9 seq | 90/100 (90%) | loss: 1.0000 | file 0:01 | run 0:01");
+                        TestAssertion.Equal(10L, tracker.BatchesTrained, "The trained ones do.");
+                        double seconds = tracker.Describe(TimeSpan.FromSeconds(10), true).EstimatedRemaining!.Value.TotalSeconds;
+                        TestAssertion.True(Math.Abs(seconds - 110) < 0.1, "110 batches are left at 1 per second, not " + seconds);
                     }),
 
                     Async("SettingsSavedOnExit", "Closing waits for settings that are still being written", async folder =>

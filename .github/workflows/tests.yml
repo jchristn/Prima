@@ -57,11 +57,13 @@ jobs:
       - name: Build
         run: |
           case "$RUNNER_OS" in
-            Linux) backend="-p:PrimaTorchBackend=cpu-linux-x64" ;;
-            Windows) backend="-p:PrimaTorchBackend=cpu-win-x64" ;;
-            *) backend="" ;;
+            # Hard links, because a copy of libtorch in every output folder fills the runner's disk.
+            Linux) options="-p:PrimaTorchBackend=cpu-linux-x64 -p:CreateHardLinksForCopyLocalIfPossible=true -p:CreateHardLinksForCopyFilesToOutputDirectoryIfPossible=true" ;;
+            Windows) options="-p:PrimaTorchBackend=cpu-win-x64" ;;
+            *) options="" ;;
           esac
-          dotnet build src/Prima.sln $backend
+          dotnet build src/Prima.sln $options
+          df -h .
 
       # The xUnit and NUnit adapters are built but not run: they repeat the same cases.
       - name: Test (net8.0)
@@ -72,7 +74,7 @@ jobs:
         run: dotnet src/Test.Automated/bin/Debug/net10.0/Test.Automated.dll --results results-net10.0.json
 
       - name: Install scripts (Linux and macOS)
-        if: github.event_name == 'workflow_dispatch' && runner.os != 'Windows'
+        if: always() && github.event_name == 'workflow_dispatch' && runner.os != 'Windows'
         run: |
           folder=$([ "$RUNNER_OS" = macOS ] && echo macos || echo linux)
           options=$([ "$RUNNER_OS" = Linux ] && echo --cpu || true)
@@ -85,7 +87,7 @@ jobs:
           test ! -e "$HOME/.dotnet/tools/prima"
 
       - name: Install scripts (Windows)
-        if: github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
+        if: always() && github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
         shell: cmd
         run: |
           call scripts\windows\install-tool.bat --cpu || exit /b 1

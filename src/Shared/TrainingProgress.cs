@@ -222,6 +222,7 @@ namespace Prima.Cli
             }
 
             double fraction = Math.Min(1.0, done / (double)total);
+            string liveLoss = match.Groups["loss"].Success ? $"loss {match.Groups["loss"].Value} {Ui.Dot} " : string.Empty;
             string eta = batchesPerSecond > 0 && done > 0
                 ? Ui.Duration(TimeSpan.FromSeconds(Math.Max(0, total - done) / batchesPerSecond))
                 : "--:--";
@@ -232,7 +233,7 @@ namespace Prima.Cli
             {
                 Ui.Live(
                     $"  {Ui.Cyan(fileLabel)}  {Ui.Bar(fraction, 24)} {fraction * 100,3:0}%  " +
-                    Ui.Dim($"{counts} {Ui.Dot} {batchesPerSecond:0.0} batch/s {Ui.Dot} {Ui.Count(tokensPerSecond)} tok/s {Ui.Dot} ETA {eta}") + gpu);
+                    Ui.Dim($"{liveLoss}{counts} {Ui.Dot} {batchesPerSecond:0.0} batch/s {Ui.Dot} {Ui.Count(tokensPerSecond)} tok/s {Ui.Dot} ETA {eta}") + gpu);
                 return;
             }
 
@@ -240,7 +241,7 @@ namespace Prima.Cli
             if (done > 0 && _file.Elapsed - _lastPlainEmit >= TimeSpan.FromSeconds(30))
             {
                 _lastPlainEmit = _file.Elapsed;
-                Ui.Line($"    {fileLabel} {fraction * 100:0}% {counts} {Ui.Dot} {batchesPerSecond:0.0} batch/s {Ui.Dot} ETA {eta}{Ui.StripAnsi(gpu)}");
+                Ui.Line($"    {fileLabel} {fraction * 100:0}% {liveLoss}{counts} {Ui.Dot} {batchesPerSecond:0.0} batch/s {Ui.Dot} ETA {eta}{Ui.StripAnsi(gpu)}");
             }
         }
 

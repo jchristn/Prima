@@ -103,6 +103,28 @@ namespace Prima.Tui.Dialogs
             return extensions;
         }
 
+        /// <summary>
+        /// Finds the start of a new full path typed behind a folder: "/" or "~", or on Windows a drive such as "C:" or "~".
+        /// </summary>
+        /// <param name="typed">The text in the field.</param>
+        /// <param name="windows">Whether Windows paths apply.</param>
+        /// <returns>The new path so far, or null if the text goes on with the old one.</returns>
+        public static string? FindNewStart(string typed, bool windows)
+        {
+            ArgumentNullException.ThrowIfNull(typed);
+            int length = windows && typed.EndsWith(':') ? 2 : 1;
+            if (typed.Length < length + 2)
+            {
+                return null;
+            }
+
+            string start = typed.Substring(typed.Length - length);
+            char before = typed[typed.Length - length - 1];
+            bool behindFolder = before == '/' || (windows && before == '\\');
+            bool begins = start == "~" || (windows ? length == 2 && char.IsAsciiLetter(start[0]) : start == "/");
+            return behindFolder && begins ? start : null;
+        }
+
         /// <inheritdoc/>
         public override bool HandlePaste(string text)
         {
@@ -254,18 +276,13 @@ namespace Prima.Tui.Dialogs
             return path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal) ? Path.Combine(home, path.Substring(2)) : path;
         }
 
-        // The path is filled in to begin with. Typing "/" or "~" behind it means a new path from the top.
+        // The path is filled in to begin with. Typing the start of a full path behind it means a new path from the top.
         private void StartOver(KeyEvent key)
         {
-            string typed = _Field.Value;
-            if (key.Code != KeyCode.Character || typed.Length < 3 || !Path.EndsInDirectorySeparator(typed.Substring(0, typed.Length - 1)))
+            string? start = key.Code == KeyCode.Character ? FindNewStart(_Field.Value, OperatingSystem.IsWindows()) : null;
+            if (start != null)
             {
-                return;
-            }
-
-            if (typed[typed.Length - 1] == '~' || (!OperatingSystem.IsWindows() && typed[typed.Length - 1] == '/'))
-            {
-                _Field.Value = typed.Substring(typed.Length - 1);
+                _Field.Value = start;
             }
         }
 

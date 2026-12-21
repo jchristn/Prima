@@ -25,7 +25,7 @@ public class TrainingService : ITrainingService
     private LanguageModel? _currentModel;
 
     // Track loss history updates - don't write on every batch to avoid excessive I/O
-    private const int LossHistoryUpdateInterval = 10; // Update every N batches
+    private const int LossHistoryUpdateInterval = 10; // Save every N readings of the loss
     private int _batchesSinceLastLossUpdate;
     private Guid _currentRunId;
 
@@ -108,12 +108,7 @@ public class TrainingService : ITrainingService
 
             // Track progress
             var stopwatch = Stopwatch.StartNew();
-            float currentLoss = 0f;
-            float totalLoss = 0f;
-            int totalBatches = 0;
-            int currentEpoch = 0;
-            int currentBatch = 0;
-            int batchesInEpoch = 0;
+            var tracker = new TrainingProgressTracker(config.Epochs, config.BatchSize, config.ContextLength);
 
             // Train with progress callback
             await Task.Run(() =>
@@ -127,38 +122,14 @@ public class TrainingService : ITrainingService
                         if (_cancellationTokenSource?.Token.IsCancellationRequested == true)
                             return;
 
-                        // Parse progress message from Prima.Core
-                        // Format: "Epoch X/Y" or progress with loss info
-                        ParseProgressMessage(progressMessage, ref currentEpoch, ref currentBatch, ref batchesInEpoch, ref currentLoss);
-
-                        if (currentLoss > 0)
+                        bool hasNewLoss = tracker.Read(progressMessage);
+                        if (hasNewLoss && ++_batchesSinceLastLossUpdate >= LossHistoryUpdateInterval)
                         {
-                            totalLoss += currentLoss;
-                            totalBatches++;
-
-                            // Periodically update loss history in repository
-                            _batchesSinceLastLossUpdate++;
-                            if (_batchesSinceLastLossUpdate >= LossHistoryUpdateInterval)
-                            {
-                                _batchesSinceLastLossUpdate = 0;
-                                _ = _trainingRunRepository.UpdateLossHistoryAsync(_currentRunId, currentLoss);
-                            }
+                            _batchesSinceLastLossUpdate = 0;
+                            _ = _trainingRunRepository.UpdateLossHistoryAsync(_currentRunId, tracker.Loss);
                         }
 
-                        var elapsed = stopwatch.Elapsed;
-                        var progress = new TrainingProgress(
-                            CurrentEpoch: currentEpoch,
-                            TotalEpochs: config.Epochs,
-                            CurrentBatch: currentBatch,
-                            TotalBatches: Math.Max(batchesInEpoch, 1),
-                            Loss: currentLoss,
-                            RunningAverageLoss: totalBatches > 0 ? totalLoss / totalBatches : currentLoss,
-                            TokensPerSecond: totalBatches > 0 ? totalBatches * config.BatchSize * config.ContextLength / (float)elapsed.TotalSeconds : 0,
-                            Elapsed: elapsed,
-                            EstimatedRemaining: EstimateRemaining(currentEpoch, config.Epochs, currentBatch, batchesInEpoch, elapsed)
-                        );
-
-                        ProgressUpdated?.Invoke(progress);
+                        ProgressUpdated?.Invoke(tracker.Describe(stopwatch.Elapsed, hasNewLoss));
 
                         // Handle pause
                         while (_isPaused && !_cancellationTokenSource!.Token.IsCancellationRequested)
@@ -173,7 +144,7 @@ public class TrainingService : ITrainingService
             _cancellationTokenSource.Token.ThrowIfCancellationRequested();
             if (config.ResumeCheckpointPath == null) // A resumed run may have had only the final save left
             {
-                EnsureTrainingRan(totalBatches, _currentModel.Configuration.ContextSize);
+                EnsureTrainingRan(tracker.BatchesTrained, _currentModel.Configuration.ContextSize);
             }
 
             // Save the model
@@ -194,7 +165,7 @@ public class TrainingService : ITrainingService
                 return await CompleteSafetyStopAsync(_currentModel, config, startTime);
             }
 
-            var finalLoss = totalBatches > 0 ? totalLoss / totalBatches : currentLoss;
+            var finalLoss = tracker.LastEpochLoss > 0 ? tracker.LastEpochLoss : tracker.AverageLoss;
             var duration = DateTime.UtcNow - startTime;
             var result = new TrainingResult(true, config.OutputPath, finalLoss, duration, null);
 
@@ -295,7 +266,7 @@ public class TrainingService : ITrainingService
         }
     }
 
-    private static void EnsureTrainingRan(int batchesReported, int contextSize)
+    private static void EnsureTrainingRan(long batchesReported, int contextSize)
     {
         if (batchesReported == 0)
         {
@@ -331,51 +302,6 @@ public class TrainingService : ITrainingService
             TokenizerType = tokenizerType,
             TokenizerVocabularyPath = config.VocabularyPath
         };
-    }
-
-    private static void ParseProgressMessage(string message, ref int epoch, ref int batch, ref int totalBatches, ref float loss)
-    {
-        // Parse epoch: "Epoch X/Y"
-        var epochMatch = Regex.Match(message, @"Epoch\s+(\d+)/(\d+)");
-        if (epochMatch.Success)
-        {
-            epoch = int.Parse(epochMatch.Groups[1].Value);
-        }
-
-        // Parse batch progress: "X/Y (Z%)"
-        var batchMatch = Regex.Match(message, @"(\d[\d,]*)/(\d[\d,]*)\s*\(");
-        if (batchMatch.Success)
-        {
-            batch = int.Parse(batchMatch.Groups[1].Value.Replace(",", ""), CultureInfo.InvariantCulture);
-            totalBatches = int.Parse(batchMatch.Groups[2].Value.Replace(",", ""), CultureInfo.InvariantCulture);
-        }
-
-        // Parse loss: "loss: X.XXXX"
-        var lossMatch = Regex.Match(message, @"loss:\s*([0-9.]+)");
-        if (lossMatch.Success && float.TryParse(lossMatch.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedLoss))
-        {
-            loss = parsedLoss;
-        }
-    }
-
-    private static TimeSpan? EstimateRemaining(int currentEpoch, int totalEpochs, int currentBatch, int totalBatches, TimeSpan elapsed)
-    {
-        if (currentEpoch <= 0 || totalEpochs <= 0 || elapsed.TotalSeconds < 1)
-            return null;
-
-        // Calculate total progress
-        var completedBatches = (currentEpoch - 1) * totalBatches + currentBatch;
-        var totalTotalBatches = totalEpochs * Math.Max(totalBatches, 1);
-
-        if (completedBatches <= 0)
-            return null;
-
-        var progress = (double)completedBatches / totalTotalBatches;
-        if (progress <= 0 || progress >= 1)
-            return null;
-
-        var totalEstimated = TimeSpan.FromSeconds(elapsed.TotalSeconds / progress);
-        return totalEstimated - elapsed;
     }
 
     public async Task<TrainingResult> StartFineTuningAsync(TrainingConfiguration config, CancellationToken cancellationToken = default)
@@ -434,12 +360,7 @@ public class TrainingService : ITrainingService
 
             // Track progress
             var stopwatch = Stopwatch.StartNew();
-            float currentLoss = 0f;
-            float totalLoss = 0f;
-            int totalBatches = 0;
-            int currentEpoch = 0;
-            int currentBatch = 0;
-            int batchesInEpoch = 0;
+            var tracker = new TrainingProgressTracker(config.Epochs, config.BatchSize, modelConfig.ContextSize);
 
             // Train with progress callback
             await Task.Run(() =>
@@ -453,36 +374,14 @@ public class TrainingService : ITrainingService
                         if (_cancellationTokenSource?.Token.IsCancellationRequested == true)
                             return;
 
-                        ParseProgressMessage(progressMessage, ref currentEpoch, ref currentBatch, ref batchesInEpoch, ref currentLoss);
-
-                        if (currentLoss > 0)
+                        bool hasNewLoss = tracker.Read(progressMessage);
+                        if (hasNewLoss && ++_batchesSinceLastLossUpdate >= LossHistoryUpdateInterval)
                         {
-                            totalLoss += currentLoss;
-                            totalBatches++;
-
-                            // Periodically update loss history in repository
-                            _batchesSinceLastLossUpdate++;
-                            if (_batchesSinceLastLossUpdate >= LossHistoryUpdateInterval)
-                            {
-                                _batchesSinceLastLossUpdate = 0;
-                                _ = _trainingRunRepository.UpdateLossHistoryAsync(_currentRunId, currentLoss);
-                            }
+                            _batchesSinceLastLossUpdate = 0;
+                            _ = _trainingRunRepository.UpdateLossHistoryAsync(_currentRunId, tracker.Loss);
                         }
 
-                        var elapsed = stopwatch.Elapsed;
-                        var progress = new TrainingProgress(
-                            CurrentEpoch: currentEpoch,
-                            TotalEpochs: config.Epochs,
-                            CurrentBatch: currentBatch,
-                            TotalBatches: Math.Max(batchesInEpoch, 1),
-                            Loss: currentLoss,
-                            RunningAverageLoss: totalBatches > 0 ? totalLoss / totalBatches : currentLoss,
-                            TokensPerSecond: totalBatches > 0 ? totalBatches * config.BatchSize * modelConfig.ContextSize / (float)elapsed.TotalSeconds : 0,
-                            Elapsed: elapsed,
-                            EstimatedRemaining: EstimateRemaining(currentEpoch, config.Epochs, currentBatch, batchesInEpoch, elapsed)
-                        );
-
-                        ProgressUpdated?.Invoke(progress);
+                        ProgressUpdated?.Invoke(tracker.Describe(stopwatch.Elapsed, hasNewLoss));
 
                         // Handle pause
                         while (_isPaused && !_cancellationTokenSource!.Token.IsCancellationRequested)
@@ -497,7 +396,7 @@ public class TrainingService : ITrainingService
             _cancellationTokenSource.Token.ThrowIfCancellationRequested();
             if (config.ResumeCheckpointPath == null) // A resumed run may have had only the final save left
             {
-                EnsureTrainingRan(totalBatches, _currentModel.Configuration.ContextSize);
+                EnsureTrainingRan(tracker.BatchesTrained, _currentModel.Configuration.ContextSize);
             }
 
             // Save the model
@@ -518,7 +417,7 @@ public class TrainingService : ITrainingService
                 return await CompleteSafetyStopAsync(_currentModel, config, startTime);
             }
 
-            var finalLoss = totalBatches > 0 ? totalLoss / totalBatches : currentLoss;
+            var finalLoss = tracker.LastEpochLoss > 0 ? tracker.LastEpochLoss : tracker.AverageLoss;
             var duration = DateTime.UtcNow - startTime;
             var result = new TrainingResult(true, config.OutputPath, finalLoss, duration, null);
 

@@ -61,6 +61,10 @@ FILES=()
 if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
   command -v cmake >/dev/null || { echo "cmake is required (brew install cmake)" >&2; exit 1; }
   echo "==> Building TorchSharp (managed + osx-arm64 native)"
+  # Without a target the library would run only on this Mac's macOS version and later. 11.0 is libtorch's minimum too.
+  # CMake remembers the target of its first run, so its cache goes.
+  export MACOSX_DEPLOYMENT_TARGET=11.0
+  rm -f "$TS/bin/obj/arm64.Release/Native/CMakeCache.txt"
   # TorchSharp's build.sh runs 'make install' only once (.install.guard) and its install step edits rpaths, which
   # fails on an already-installed library. Remove both so every run relinks and reinstalls the native layer.
   rm -f "$TS/bin/obj/arm64.Release/Native/.install.guard" "$TS/bin/obj/arm64.Release/Native/LibTorchSharp/libLibTorchSharp.dylib"

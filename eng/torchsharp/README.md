@@ -27,6 +27,7 @@ The libtorch binaries themselves (70 MB to several GB per platform) are not rebu
 | Linux ARM64 (aarch64) CPU support: `linux-arm64` native layer, runtime detection, packaging | Prima runs on Linux ARM64 (Graviton, Grace, Ampere, DGX Spark, Raspberry Pi 5) | [dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587) (open) |
 | `torch.manual_seed` also seeds the Apple Metal (MPS) generator, as in PyTorch | Seeded training on Apple silicon GPUs is reproducible | [dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588) (open) |
 | A `Scalar` stays alive until the native call that uses it is over (`Scalar.cs`) | The garbage collector could free a number while libtorch still read it, which crashed training in Release builds | [dotnet/TorchSharp#1589](https://github.com/dotnet/TorchSharp/pull/1589) (open) |
+| On macOS, load the `libomp` from the libtorch package before libtorch (`Torch.cs`) | libtorch refers to it by its Homebrew path, so without `brew install libomp` nothing worked | Not submitted yet |
 
 `git log -- third_party/TorchSharp` lists them.
 
@@ -35,7 +36,7 @@ The libtorch binaries themselves (70 MB to several GB per platform) are not rebu
 | Part | Source |
 |---|---|
 | Managed `TorchSharp.dll` (`net8.0`, `netstandard2.0`) | Built from `third_party/TorchSharp` |
-| `osx-arm64` native layer | Built from `third_party/TorchSharp` on an Apple silicon Mac |
+| `osx-arm64` native layer | Built from `third_party/TorchSharp` on an Apple silicon Mac, for macOS 11 and later |
 | `linux-arm64` native layer | Built from `third_party/TorchSharp` in a `manylinux_2_28` container (needs glibc 2.17 or later) |
 | `linux-x64`, `win-x64`, `win-arm64` native layers | Official TorchSharp 0.107.0 binaries, built by upstream from the same source commit |
 

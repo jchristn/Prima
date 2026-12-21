@@ -18,6 +18,8 @@ All notable changes to Prima are recorded here, newest first. The format follows
 - GitHub Actions runs the test suite on Linux for every push. Started by hand, it also covers Windows and macOS and tries the install scripts.
 
 ### Platforms
+- **Macs without Homebrew's `libomp` work.** libtorch looks for it in Homebrew's folder, so on other Macs no Prima app could train or generate. Prima now loads the copy that comes with libtorch.
+- The TorchSharp library for macOS runs on macOS 11 and later. It needed macOS 26 before.
 - **Apple Metal GPU support.** Training, fine-tuning and generation run on the GPU of any Apple silicon Mac. `--device=mps` selects Metal, `--device=gpu` selects whichever GPU is present, and `auto` (the default) prefers CUDA, then Metal, then CPU. The desktop app and the interactive console pick it up too.
 - **Native Windows on ARM64 builds** run on the ARM64 CPU, with no x64 emulation. They are built but not yet run on hardware.
 - **Native Linux on ARM64 builds** run on the ARM64 CPU, for example on Graviton, Ampere, Grace or Raspberry Pi 5 machines. libtorch comes from PyTorch's official CPU wheel, which is downloaded once and checked against a pinned SHA-256 hash. Cross-publishing with `dotnet publish -r linux-arm64` from another machine works. So far this is tested in ARM64 Linux containers, not on physical hardware.
@@ -73,7 +75,9 @@ All notable changes to Prima are recorded here, newest first. The format follows
   - The Training screen fills in the automatic file name as soon as it opens, and **Train another model** picks a new name instead of overwriting the model just trained.
   - The splash screen stays for at least two seconds and shows the logo, tagline, copyright, and GitHub and Discord links.
   - On macOS the Dock and app switcher show the Prima icon when the app is run without an app bundle.
-  - The loss chart starts at the first real loss instead of zero.
+  - The loss, its chart and the average change while an epoch is running. They changed only at the end of a file or epoch, so the chart was mostly flat.
+  - Tokens per second, time remaining and the overall progress bar are correct. They counted messages instead of batches.
+  - The final loss is the average of the last epoch.
   - Settings, and the model and data lists, no longer lose changes when both apps are open.
   - Data status filters and duplicated list entries are fixed.
   - The Convert screen offers only the conversions that work: Prima to GGUF and Prima to ONNX.
@@ -82,7 +86,7 @@ All notable changes to Prima are recorded here, newest first. The format follows
 - The three CLIs and the interactive console share one console layer: consistent `--help`, color that respects `NO_COLOR`, live progress, errors on stderr with hints, and validation of unknown options.
 - Exit codes are documented: 0 success, 1 failure, 2 usage, 3 input not found, 4 device, 5 safety check refused to start, 75 safety stop, 130 cancelled.
 - Training ends with a summary, a text sample and suggested next commands.
-- Batch counts in progress readouts are now correct for every data path.
+- Batch counts in progress readouts are now correct for every data path, and the live line shows the current loss.
 - In the console, `config device=gpu` means any GPU.
 
 ### Library

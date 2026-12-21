@@ -563,22 +563,24 @@ public partial class FineTuningViewModel : WorkspaceViewModel
         ElapsedTime = progress.Elapsed.ToString(@"hh\:mm\:ss");
         EstimatedRemaining = progress.EstimatedRemaining?.ToString(@"hh\:mm\:ss") ?? "--:--:--";
 
-        EpochProgress = (double)progress.CurrentEpoch / progress.TotalEpochs * 100;
+        EpochProgress = progress.Fraction * 100;
         BatchProgress = (double)progress.CurrentBatch / progress.TotalBatches * 100;
 
-        if (progress.Loss <= 0)
+        if (progress.Loss <= 0 || !progress.HasNewLoss)
         {
-            return; // No batch has finished yet, so there is no loss to draw
+            return; // Nothing new to draw
         }
 
         LossHistory.Add(progress.Loss);
 
-        // Add point to chart (limit to last 200 points for performance)
-        int batchNumber = (progress.CurrentEpoch - 1) * progress.TotalBatches + progress.CurrentBatch;
-        LossPoints.Add(new LossPoint(batchNumber, progress.Loss));
-        if (LossPoints.Count > 200)
+        // The chart shows the whole run. When it has many points, every other older one goes.
+        LossPoints.Add(new LossPoint(progress.BatchesTrained, progress.Loss));
+        if (LossPoints.Count > 300)
         {
-            LossPoints.RemoveAt(0);
+            for (int i = LossPoints.Count - 2; i > 0; i -= 2)
+            {
+                LossPoints.RemoveAt(i);
+            }
         }
     }
 

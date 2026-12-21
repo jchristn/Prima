@@ -17,7 +17,10 @@ public record TrainingProgress(
     float RunningAverageLoss,
     float TokensPerSecond,
     TimeSpan Elapsed,
-    TimeSpan? EstimatedRemaining
+    TimeSpan? EstimatedRemaining,
+    double Fraction = 0,
+    long BatchesTrained = 0,
+    bool HasNewLoss = true
 );
 
 /// <summary>
