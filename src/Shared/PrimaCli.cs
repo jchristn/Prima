@@ -143,7 +143,7 @@ namespace Prima.Cli
 
         public static void AddJsonlOptions(CliSpec spec)
         {
-            spec.Add(Groups.Data, "--jsonl", null, "Read *.jsonl records from <input-dir> instead of *.txt files");
+            spec.Add(Groups.Data, "--jsonl", null, "Read .jsonl records from <input-dir> instead of text files");
             spec.Add(Groups.Data, "--jsonl-split", "name", "Only use records with this split; pass an empty value for all", "train");
             spec.Add(Groups.Data, "--jsonl-no-metadata", null, "Do not inject metadata lines into the training text");
             spec.Add(Groups.Data, "--jsonl-features", null, "Inject feature lines into the training text");
@@ -165,7 +165,7 @@ namespace Prima.Cli
             spec.Add(Groups.Safety, "--power-limit-watts", "w", "GPU power limit via nvidia-smi -pl (needs admin; restored afterwards); 0 keeps the default", "0");
             spec.Add(Groups.Safety, "--allow-memory-overflow", null, "Skip the GPU memory (VRAM) estimate check");
             spec.Add(Groups.Safety, "--allow-large-context", null, "Allow --context above 1024");
-            spec.Add(Groups.Safety, "--no-gc-between-epochs", null, "Skip garbage collection between epochs");
+            spec.Add(Groups.Safety, "--no-gc-between-epochs", null, "Skip garbage collection between epochs (performance mode already does)");
             spec.Add(Groups.Safety, "--disable-thermal-protection", null, "Turn off temperature monitoring and all thermal actions");
             spec.Add(Groups.Safety, "--thermal-log", "path", "Append thermal readings and safety events to this file");
             spec.Add(Groups.Safety, "--i-accept-the-risk", null, "Required with --safety-mode=unrestricted");
@@ -236,30 +236,89 @@ namespace Prima.Cli
 
         // ----- Inputs ------------------------------------------------------------------
 
-        /// <summary>Validates a training data directory and returns a short description of what it holds.</summary>
-        public static string DescribeDataDirectory(string directory, bool jsonl, string tool)
+        /// <summary>
+        /// Finds the training files with the same rules as the desktop app: the .txt, .md and .text files (or .jsonl
+        /// with --jsonl) directly inside a folder, in name order, or a single file.
+        /// </summary>
+        public static TrainingDataSource FindTrainingData(string path, bool jsonl, out string description)
         {
-            if (!Directory.Exists(directory))
+            string wanted = jsonl ? ".jsonl" : ".txt or .md";
+            TrainingDataSource source;
+            try
+            {
+                source = TrainingDataSource.Discover(path);
+            }
+            catch (FileNotFoundException)
             {
                 throw new CliException(
                     ExitCodes.NotFound,
-                    $"Data directory not found: {directory}",
-                    $"Pass a folder containing {(jsonl ? "*.jsonl" : "*.txt")} files as <input-dir>.");
+                    $"Training data not found: {path}",
+                    $"Pass a folder containing {wanted} files, or a single file, as <input-dir>.");
             }
 
-            string pattern = jsonl ? "*.jsonl" : "*.txt";
-            FileInfo[] files = new DirectoryInfo(directory).GetFiles(pattern);
-            if (files.Length == 0)
+            IReadOnlyList<FileInfo> files = jsonl ? source.JsonlFiles : source.TextFiles;
+            if (files.Count == 0)
             {
-                bool otherKind = new DirectoryInfo(directory).GetFiles(jsonl ? "*.txt" : "*.jsonl").Length > 0;
+                bool otherKind = (jsonl ? source.TextFiles : source.JsonlFiles).Count > 0;
                 string hint = otherKind
-                    ? (jsonl ? "The folder has *.txt files; drop --jsonl to train on them." : "The folder has *.jsonl files; add --jsonl to train on them.")
-                    : $"Add one or more {pattern} files (UTF-8 text) to {directory}.";
-                throw new CliException(ExitCodes.NotFound, $"No {pattern} files found in {directory}", hint);
+                    ? (jsonl ? "Text files were found; drop --jsonl to train on them." : "JSONL files were found; add --jsonl to train on them.")
+                    : source.IsSingleFile ? $"Use a {wanted} file." : $"Add one or more {wanted} files (UTF-8 text) directly inside {path}; subfolders are not searched.";
+                throw new CliException(ExitCodes.NotFound, $"No {wanted} files found in {path}", hint);
             }
 
             long total = files.Sum(f => f.Length);
-            return $"{directory}  {Ui.Dim($"({files.Length} {(jsonl ? "JSONL" : "text")} file{(files.Length == 1 ? string.Empty : "s")}, {Ui.Bytes(total)})")}";
+            description = $"{path}  {Ui.Dim($"({files.Count} {(jsonl ? "JSONL" : "text")} file{(files.Count == 1 ? string.Empty : "s")}, {Ui.Bytes(total)})")}";
+            return source;
+        }
+
+        // ----- Resuming ----------------------------------------------------------------
+
+        public static void AddResumeOption(CliSpec spec)
+        {
+            spec.Add(Groups.Training, "--resume", null, "Continue an interrupted run from its newest checkpoint, using the same data and settings");
+        }
+
+        /// <summary>Where a run keeps its checkpoints: --checkpoint-dir, or &lt;output&gt;-checkpoints.</summary>
+        private static string CheckpointDirectoryFor(ModelConfiguration configuration, string outputPath)
+        {
+            if (!string.IsNullOrWhiteSpace(configuration.CheckpointDirectory))
+            {
+                return configuration.CheckpointDirectory!;
+            }
+
+            string full = Path.GetFullPath(outputPath);
+            return Path.Combine(Path.GetDirectoryName(full) ?? ".", Path.GetFileNameWithoutExtension(full) + "-checkpoints");
+        }
+
+        /// <summary>Finds the checkpoint for --resume (exit 3 if there is none), or returns null without the option.</summary>
+        public static TrainingCheckpoint? FindCheckpoint(ParsedArgs args, ModelConfiguration configuration, string outputPath)
+        {
+            if (!args.Has("--resume"))
+            {
+                return null;
+            }
+
+            string root = CheckpointDirectoryFor(configuration, outputPath);
+            return TrainingCheckpoint.FindLatest(root, configuration.ModelName)
+                ?? throw new CliException(
+                    ExitCodes.NotFound,
+                    $"Nothing to resume: no checkpoint of an unfinished \"{configuration.ModelName}\" run in {root}",
+                    "Checkpoints are saved periodically, on Ctrl-C and on a safety stop. Drop --resume to start a new run, or use Prima.FineTuning to train a finished model further.");
+        }
+
+        /// <summary>Fails with exit 2 if the run's settings or data do not match the checkpoint.</summary>
+        public static void RequireResumable(TrainingCheckpoint checkpoint, LanguageModel model, Func<string> dataFingerprint)
+        {
+            string? conflict = checkpoint.DescribeConflict(model.Configuration, model.Tokenizer, dataFingerprint());
+            if (conflict != null)
+            {
+                throw new CliException(
+                    ExitCodes.Usage,
+                    $"Cannot resume: {conflict}.",
+                    "Repeat the original command with --resume added, or drop --resume to start over.");
+            }
+
+            model.ResumeFromCheckpoint = checkpoint.Directory;
         }
 
         /// <summary>Checks that a model file and its metadata JSON both exist.</summary>
@@ -513,10 +572,6 @@ namespace Prima.Cli
                     {
                         Ui.Warning(issue.Substring("Warning:".Length).Trim());
                     }
-                    else if (configuration.AllowMemoryOverflow || configuration.AllowLargeContext)
-                    {
-                        Ui.Warning(issue + " (continuing because an --allow-* override was given)");
-                    }
                     else
                     {
                         throw new CliException(
@@ -538,8 +593,7 @@ namespace Prima.Cli
         {
             if (string.IsNullOrWhiteSpace(configuration.CheckpointDirectory) && !string.IsNullOrWhiteSpace(outputPath))
             {
-                string full = Path.GetFullPath(outputPath);
-                configuration.CheckpointDirectory = Path.Combine(Path.GetDirectoryName(full) ?? ".", Path.GetFileNameWithoutExtension(full) + "-checkpoints");
+                configuration.CheckpointDirectory = CheckpointDirectoryFor(configuration, outputPath);
             }
 
             SafetyGovernor governor;

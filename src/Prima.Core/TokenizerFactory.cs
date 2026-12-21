@@ -97,7 +97,7 @@ namespace Prima.Core
             {
                 "ascii" => CharacterTokenizer.CreateAscii(),
                 "extended" => CharacterTokenizer.CreateExtendedAscii(),
-                _ => new CharacterTokenizer(config.CharacterSet)
+                _ => CharacterTokenizer.FromText(config.CharacterSet)
             };
         }
 
@@ -186,7 +186,7 @@ namespace Prima.Core
         /// Splits a legacy "left right" merge line. When a token itself contains spaces, picks the split whose
         /// halves and concatenation are all in the vocabulary.
         /// </summary>
-        private static (string, string) SplitLegacyMerge(string merge, Dictionary<string, int> vocab)
+        internal static (string, string) SplitLegacyMerge(string merge, Dictionary<string, int> vocab)
         {
             for (int i = merge.IndexOf(' '); i >= 0; i = merge.IndexOf(' ', i + 1))
             {

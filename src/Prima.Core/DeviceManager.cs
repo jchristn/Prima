@@ -10,6 +10,9 @@ namespace Prima.Core
     {
         private static bool _initialized = false;
         private static readonly object _lock = new();
+        private static DevicePreference _preference;
+        private static int _minMemoryMb;
+        private static int _loadedModels;
 
         /// <summary>
         /// Device preference options.
@@ -93,6 +96,9 @@ namespace Prima.Core
             {
                 if (_initialized)
                     return IsGpu;
+
+                _preference = preference;
+                _minMemoryMb = minMemoryMb;
 
                 // Check for environment variable override
                 var forceCpu = Environment.GetEnvironmentVariable("FORCE_CPU");
@@ -362,6 +368,36 @@ namespace Prima.Core
                 Console.WriteLine($"CUDA Device Count: {cuda.device_count()}");
             }
         }
+
+        /// <summary>
+        /// Chooses the device again if the settings differ from the ones in effect. The device is shared by the whole
+        /// process, so it can only change while no model is loaded.
+        /// </summary>
+        /// <param name="preference">Device preference setting.</param>
+        /// <param name="minMemoryMb">Minimum dedicated GPU memory required in MB (CUDA only).</param>
+        /// <returns>False if a loaded model keeps the current device in use; otherwise true.</returns>
+        public static bool TrySwitch(DevicePreference preference, int minMemoryMb = 512)
+        {
+            lock (_lock)
+            {
+                if (_initialized && (_preference != preference || _minMemoryMb != minMemoryMb))
+                {
+                    if (Volatile.Read(ref _loadedModels) > 0)
+                    {
+                        return false;
+                    }
+
+                    Reset();
+                }
+
+                Initialize(preference, minMemoryMb);
+                return true;
+            }
+        }
+
+        internal static void ModelLoaded() => Interlocked.Increment(ref _loadedModels);
+
+        internal static void ModelUnloaded() => Interlocked.Decrement(ref _loadedModels);
 
         /// <summary>
         /// Reset initialization state (primarily for testing).

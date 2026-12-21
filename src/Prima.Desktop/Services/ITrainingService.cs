@@ -50,7 +50,9 @@ public record TrainingConfiguration(
     int TokenizerVocabularySize = 0,
     StructuredTrainingOptions? JsonlOptions = null,
     string? SafetyMode = null, // Conservative / Balanced / Performance / Unrestricted; null uses the app default
-    bool ThermalProtectionEnabled = true
+    bool ThermalProtectionEnabled = true,
+    string? Device = null, // GPU / CPU; null or Auto uses the preferred device from Settings
+    string? ResumeCheckpointPath = null // Checkpoint folder to continue from
 );
 
 /// <summary>
@@ -99,6 +101,12 @@ public interface ITrainingService
     /// Start a fine-tuning session (training with a base model).
     /// </summary>
     Task<TrainingResult> StartFineTuningAsync(TrainingConfiguration config, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Find an interrupted run that this configuration would continue: same model name, model settings and data.
+    /// Returns null if there is none, or if "Resume from checkpoints" is off in Settings.
+    /// </summary>
+    Task<TrainingCheckpoint?> FindInterruptedRunAsync(TrainingConfiguration config);
 
     /// <summary>
     /// Pause the current training session.

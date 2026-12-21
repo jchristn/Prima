@@ -261,8 +261,8 @@ All ~900,000 parameters are loaded from the `.bin` file.
 **Code**: `Prima.FineTuning/Program.cs`
 
 ```csharp
-new TextDataLoader(inputDirectory)          // *.txt files
-new StructuredDataLoader(inputDirectory)    // *.jsonl files, with --jsonl
+data.CreateTextLoader()          // .txt, .md and .text files
+data.CreateStructuredLoader()    // .jsonl files, with --jsonl
 ```
 
 The fine-tuning data should be:
@@ -569,7 +569,7 @@ From a source checkout, run it as `dotnet run --project src/Prima.FineTuning -f 
 └── base.json     # Metadata file (required, must match the .bin name)
 
 ./shakespeare/
-└── *.txt         # Fine-tuning text files (or *.jsonl with --jsonl)
+└── *.txt         # Fine-tuning text files, .md too (or *.jsonl with --jsonl)
 ```
 
 ### Desktop App

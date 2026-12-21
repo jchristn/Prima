@@ -797,8 +797,34 @@ public partial class TrainingViewModel : WorkspaceViewModel
             TokenizerVocabularySize: IsVocabularySizeEditable ? VocabularySize : 0,
             JsonlOptions: Data.BuildJsonlOptions(),
             SafetyMode: SafetyMode,
-            ThermalProtectionEnabled: ThermalProtectionEnabled
+            ThermalProtectionEnabled: ThermalProtectionEnabled,
+            Device: DeviceType
         );
+
+        if (await _trainingService.FindInterruptedRunAsync(config) is { } checkpoint)
+        {
+            var metadata = checkpoint.Metadata;
+            int choice = await _dialogService.ShowChoiceAsync(
+                "Continue the Interrupted Run?",
+                $"Training of \"{metadata.ModelName}\" with these settings stopped in epoch {metadata.Epoch} of {metadata.TotalEpochs} " +
+                $"(checkpoint from {metadata.CreatedUtc.ToLocalTime():g}). You can continue where it stopped, or start over.",
+                ["Continue", "Start over"]);
+            if (choice < 0)
+            {
+                IsTraining = false;
+                return;
+            }
+
+            if (choice == 0)
+            {
+                config = config with { ResumeCheckpointPath = checkpoint.Directory };
+                AddLogMessage($"Continuing from {checkpoint.Directory}");
+            }
+            else
+            {
+                checkpoint.Dismiss(); // Do not ask about this run again
+            }
+        }
 
         _trainingCts?.Dispose();
         _trainingCts = new CancellationTokenSource();
@@ -840,7 +866,7 @@ public partial class TrainingViewModel : WorkspaceViewModel
 
         var confirmed = await _dialogService.ShowConfirmAsync(
             "Stop Training",
-            "Are you sure you want to stop training? Progress will be lost.");
+            "Stop training? A checkpoint is saved so that you can continue later by starting training again with the same settings and data.");
 
         if (confirmed)
         {

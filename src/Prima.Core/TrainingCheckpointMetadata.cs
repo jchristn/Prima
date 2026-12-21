@@ -18,7 +18,7 @@ namespace Prima.Core
         public string ModelName { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the completed epoch index (0-based).
+        /// Gets or sets the epoch the checkpoint was taken in (1-based).
         /// </summary>
         public int Epoch { get; set; }
 
@@ -31,6 +31,31 @@ namespace Prima.Core
         /// Gets or sets the global batch step count.
         /// </summary>
         public long GlobalStep { get; set; }
+
+        /// <summary>
+        /// Gets or sets the identifier shared by every checkpoint of one training run, including after it is resumed.
+        /// </summary>
+        public string? RunId { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether the run can still be continued from this checkpoint. Cleared once the run finishes.
+        /// </summary>
+        public bool Resumable { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets a hash of the training text, used to check that a run is resumed on the same data.
+        /// </summary>
+        public string? DataFingerprint { get; set; }
+
+        /// <summary>
+        /// Gets or sets the sum of batch losses so far in the current epoch.
+        /// </summary>
+        public double EpochLossSum { get; set; }
+
+        /// <summary>
+        /// Gets or sets the number of batches trained so far in the current epoch.
+        /// </summary>
+        public int EpochBatchCount { get; set; }
 
         /// <summary>
         /// Gets or sets the random seed used for the run.

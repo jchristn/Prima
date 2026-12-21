@@ -26,7 +26,7 @@
 | **GGUF** | `name.gguf` (GGUF v3, llama.cpp `gpt2` architecture) | Desktop **Convert**, `LanguageModel.ExportToGguf` | llama.cpp and other GGUF runtimes; the `gguf` Python package | ✅ Verified in llama.cpp (byte, character and BPE tokenizers) |
 
 > [!NOTE]
-> There is **no command-line export** today. `Prima.Training`, `Prima.FineTuning` and `Prima.Inference` have no `--export-*` options; use the desktop app or a few lines of C#. Importing GGUF or ONNX back into Prima is also not implemented yet (the desktop Convert screen offers it but reports "not yet supported").
+> There is **no command-line export** today. `Prima.Training`, `Prima.FineTuning` and `Prima.Inference` have no `--export-*` options; use the desktop app or a few lines of C#. Importing GGUF or ONNX back into Prima is not implemented.
 
 ## Export from the Desktop App
 

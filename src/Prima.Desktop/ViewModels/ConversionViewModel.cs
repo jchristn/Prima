@@ -139,8 +139,7 @@ public partial class ConversionViewModel : WorkspaceViewModel
     // Model library integration
     [ObservableProperty] private ModelEntry? _selectedLibraryModel;
 
-    public ObservableCollection<string> SourceFormats { get; } = new() { "PrimaBinary", "GGUF", "ONNX" };
-    public ObservableCollection<string> TargetFormats { get; } = new() { "PrimaBinary", "GGUF", "ONNX" };
+    public ObservableCollection<string> TargetFormats { get; } = new() { "GGUF", "ONNX" };
     public ObservableCollection<string> Quantizations { get; } = new() { "F32", "F16", "Q8_0", "Q4_0" };
     public ObservableCollection<ConversionQueueItem> ConversionQueue { get; } = new();
     public ObservableCollection<ConversionJob> ConversionHistory { get; } = new();

@@ -2,9 +2,11 @@ using Prima.Core;
 using Prima.Desktop.Data;
 using Prima.Desktop.Models;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -87,25 +89,22 @@ public class TrainingService : ITrainingService
 
         try
         {
-            // Create Prima.Core configuration from Desktop configuration
-            var modelConfig = CreateModelConfiguration(config);
+            var settings = await _settingsRepository.TryLoadAsync();
 
             // Find the training files (a folder's .txt/.md/.jsonl files, or a single file)
             var dataSource = DiscoverTrainingData(config.DataPath);
             var jsonlOptions = config.JsonlOptions ?? new StructuredTrainingOptions();
             ValidateTrainingData(dataSource, jsonlOptions);
 
-            // Character, Word and BPE learn their vocabulary from the training data unless a vocabulary file is given;
-            // the tokenizer is saved in the model's .json metadata so Inference and Fine-Tuning reuse it.
-            var tokenizer = await Task.Run(() => TokenizerBuilder.CreateForTraining(
-                modelConfig,
-                () => dataSource.EnumerateTrainingTexts(jsonlOptions),
-                new TokenizerBuildOptions { VocabularySize = config.TokenizerVocabularySize }), _cancellationTokenSource.Token);
+            var (modelConfig, tokenizer) = await Task.Run(
+                () => PlanModel(config, dataSource, jsonlOptions), _cancellationTokenSource.Token);
+            ApplyDevice(modelConfig, config, settings);
 
             // Create model
             _currentModel = new LanguageModel(modelConfig, tokenizer);
             _currentModel.Initialize();
-            using var safetyGovernor = AttachSafetyGovernor(_currentModel, config, await LoadSettingsAsync());
+            using var safetyGovernor = AttachSafetyGovernor(_currentModel, config, settings);
+            _currentModel.ResumeFromCheckpoint = config.ResumeCheckpointPath;
 
             // Track progress
             var stopwatch = Stopwatch.StartNew();
@@ -172,7 +171,10 @@ public class TrainingService : ITrainingService
             }, _cancellationTokenSource.Token);
 
             _cancellationTokenSource.Token.ThrowIfCancellationRequested();
-            EnsureTrainingRan(totalBatches, _currentModel.Configuration.ContextSize);
+            if (config.ResumeCheckpointPath == null) // A resumed run may have had only the final save left
+            {
+                EnsureTrainingRan(totalBatches, _currentModel.Configuration.ContextSize);
+            }
 
             // Save the model
             var outputDir = Path.GetDirectoryName(config.OutputPath);
@@ -327,10 +329,7 @@ public class TrainingService : ITrainingService
             BatchSize = config.BatchSize,
             LearningRate = config.LearningRate,
             TokenizerType = tokenizerType,
-            TokenizerVocabularyPath = config.VocabularyPath,
-            DevicePreference = config.UseGpu
-                ? DeviceManager.DevicePreference.Auto
-                : DeviceManager.DevicePreference.Cpu
+            TokenizerVocabularyPath = config.VocabularyPath
         };
     }
 
@@ -420,56 +419,18 @@ public class TrainingService : ITrainingService
             var jsonlOptions = config.JsonlOptions ?? new StructuredTrainingOptions();
             ValidateTrainingData(dataSource, jsonlOptions);
 
-            // Load base model metadata to create matching configuration
-            var metadataPath = Path.ChangeExtension(config.BaseModelPath, ".json");
-            ModelMetadata? baseMetadata = null;
+            var settings = await _settingsRepository.TryLoadAsync();
+            var (modelConfig, tokenizer) = await Task.Run(
+                () => PlanModel(config, dataSource, jsonlOptions), _cancellationTokenSource.Token);
+            ApplyDevice(modelConfig, config, settings);
 
-            if (File.Exists(metadataPath))
-            {
-                baseMetadata = ModelSerializer.LoadMetadata(metadataPath);
-
-                // Respect the device chosen for this run rather than the one the base model was trained on
-                baseMetadata.Configuration.DevicePreference = config.UseGpu
-                    ? DeviceManager.DevicePreference.Auto
-                    : DeviceManager.DevicePreference.Cpu;
-            }
-
-            // Create model configuration from base model or config
-            var modelConfig = new ModelConfiguration
-            {
-                ModelName = config.ModelName,
-                NumberOfLayers = baseMetadata?.Configuration.NumberOfLayers ?? config.Layers,
-                NumberOfHeads = baseMetadata?.Configuration.NumberOfHeads ?? config.Heads,
-                EmbeddingDimension = baseMetadata?.Configuration.EmbeddingDimension ?? config.EmbeddingDim,
-                FeedForwardDimension = baseMetadata?.Configuration.FeedForwardDimension ?? config.FeedForwardDim,
-                ContextSize = baseMetadata?.Configuration.ContextSize ?? config.ContextLength,
-                VocabularySize = baseMetadata?.Configuration.VocabularySize ?? 259,
-                DropoutRate = config.Dropout,
-                Epochs = config.Epochs,
-                BatchSize = config.BatchSize,
-                LearningRate = config.LearningRate,
-                TokenizerType = baseMetadata?.TokenizerType ?? TokenizerType.Byte,
-                DevicePreference = config.UseGpu
-                    ? DeviceManager.DevicePreference.Auto
-                    : DeviceManager.DevicePreference.Cpu
-            };
-
-            // Create model with same architecture
-            _currentModel = baseMetadata != null
-                ? ModelSerializer.CreateModelFromMetadata(baseMetadata)
-                : new LanguageModel(modelConfig);
-
+            _currentModel = new LanguageModel(modelConfig, tokenizer);
             _currentModel.Initialize();
 
             // Load weights from base model
             _currentModel.Load(config.BaseModelPath);
-            using var safetyGovernor = AttachSafetyGovernor(_currentModel, config, await LoadSettingsAsync());
-
-            // Update configuration for new training parameters
-            _currentModel.Configuration.Epochs = config.Epochs;
-            _currentModel.Configuration.BatchSize = config.BatchSize;
-            _currentModel.Configuration.LearningRate = config.LearningRate;
-            _currentModel.Configuration.ModelName = config.ModelName;
+            using var safetyGovernor = AttachSafetyGovernor(_currentModel, config, settings);
+            _currentModel.ResumeFromCheckpoint = config.ResumeCheckpointPath;
 
             // Track progress
             var stopwatch = Stopwatch.StartNew();
@@ -516,7 +477,7 @@ public class TrainingService : ITrainingService
                             TotalBatches: Math.Max(batchesInEpoch, 1),
                             Loss: currentLoss,
                             RunningAverageLoss: totalBatches > 0 ? totalLoss / totalBatches : currentLoss,
-                            TokensPerSecond: totalBatches > 0 ? totalBatches * config.BatchSize * (baseMetadata?.Configuration.ContextSize ?? config.ContextLength) / (float)elapsed.TotalSeconds : 0,
+                            TokensPerSecond: totalBatches > 0 ? totalBatches * config.BatchSize * modelConfig.ContextSize / (float)elapsed.TotalSeconds : 0,
                             Elapsed: elapsed,
                             EstimatedRemaining: EstimateRemaining(currentEpoch, config.Epochs, currentBatch, batchesInEpoch, elapsed)
                         );
@@ -534,7 +495,10 @@ public class TrainingService : ITrainingService
             }, _cancellationTokenSource.Token);
 
             _cancellationTokenSource.Token.ThrowIfCancellationRequested();
-            EnsureTrainingRan(totalBatches, _currentModel.Configuration.ContextSize);
+            if (config.ResumeCheckpointPath == null) // A resumed run may have had only the final save left
+            {
+                EnsureTrainingRan(totalBatches, _currentModel.Configuration.ContextSize);
+            }
 
             // Save the model
             var outputDir = Path.GetDirectoryName(config.OutputPath);
@@ -641,25 +605,100 @@ public class TrainingService : ITrainingService
         _cancellationTokenSource?.Cancel();
     }
 
-    /// <summary>
-    /// Attaches the shared Prima.Core safety governor (throttle, pause until cooled, periodic checkpoints,
-    /// checkpoint-and-stop) to the model and forwards its events to <see cref="SafetyEventRaised"/>.
-    /// Checkpoints go to "&lt;output&gt;-checkpoints" beside the output model.
-    /// </summary>
-    private async Task<AppSettings?> LoadSettingsAsync()
+    public async Task<TrainingCheckpoint?> FindInterruptedRunAsync(TrainingConfiguration config)
     {
-        if (_settingsRepository == null)
+        var settings = await _settingsRepository.TryLoadAsync() ?? new AppSettings();
+        if (!settings.ResumeFromCheckpoint)
         {
             return null;
         }
 
-        try
+        return await Task.Run(() =>
         {
-            return await _settingsRepository.LoadAsync();
+            // The Training screen gives each run a new timestamped file name, so look through every run's folder.
+            var candidates = CheckpointFolders(config, settings)
+                .Select(folder => TrainingCheckpoint.FindLatest(folder, config.ModelName))
+                .OfType<TrainingCheckpoint>()
+                .OrderByDescending(c => c.Metadata.CreatedUtc)
+                .ToList();
+            if (candidates.Count == 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                var dataSource = DiscoverTrainingData(config.DataPath);
+                var jsonlOptions = config.JsonlOptions ?? new StructuredTrainingOptions();
+                var (modelConfig, tokenizer) = PlanModel(config, dataSource, jsonlOptions);
+                var fingerprint = dataSource.Kind == TrainingDataKind.Jsonl
+                    ? TrainingDataFingerprint.Compute(dataSource.CreateStructuredLoader(), jsonlOptions)
+                    : TrainingDataFingerprint.Compute(dataSource.CreateTextLoader());
+                return candidates.FirstOrDefault(c =>
+                    c.Metadata.DataFingerprint != null && c.DescribeConflict(modelConfig, tokenizer, fingerprint) == null);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or UnauthorizedAccessException)
+            {
+                return null; // Starting the run reports the problem properly.
+            }
+        });
+    }
+
+    private static IEnumerable<string> CheckpointFolders(TrainingConfiguration config, AppSettings settings)
+    {
+        string? root = string.IsNullOrWhiteSpace(settings.CheckpointPath)
+            ? Path.GetDirectoryName(Path.GetFullPath(config.OutputPath))
+            : settings.CheckpointPath;
+        return root != null && Directory.Exists(root)
+            ? Directory.GetDirectories(root, string.IsNullOrWhiteSpace(settings.CheckpointPath) ? "*-checkpoints" : "*")
+            : Array.Empty<string>();
+    }
+
+    /// <summary>
+    /// Works out the model settings and tokenizer a run will use: the base model's for fine-tuning, otherwise the
+    /// form's, with a vocabulary learned from the data where the tokenizer needs one.
+    /// </summary>
+    private static (ModelConfiguration Configuration, ITokenizer Tokenizer) PlanModel(
+        TrainingConfiguration config,
+        TrainingDataSource dataSource,
+        StructuredTrainingOptions jsonlOptions)
+    {
+        ModelConfiguration modelConfig;
+        ITokenizer tokenizer;
+        var metadataPath = config.BaseModelPath != null ? Path.ChangeExtension(config.BaseModelPath, ".json") : null;
+        if (metadataPath != null && File.Exists(metadataPath))
+        {
+            var metadata = ModelSerializer.LoadMetadata(metadataPath);
+            modelConfig = metadata.Configuration;
+            tokenizer = TokenizerFactory.Create(metadata);
         }
-        catch
+        else
         {
-            return null; // Fall back to the safety mode's defaults
+            // Character, Word and BPE learn their vocabulary from the training data unless a vocabulary file is given;
+            // the tokenizer is saved in the model's .json metadata so Inference and Fine-Tuning reuse it.
+            modelConfig = CreateModelConfiguration(config);
+            tokenizer = TokenizerBuilder.CreateForTraining(
+                modelConfig,
+                () => dataSource.EnumerateTrainingTexts(jsonlOptions),
+                new TokenizerBuildOptions { VocabularySize = config.TokenizerVocabularySize });
+        }
+
+        // These always come from this run.
+        modelConfig.ModelName = config.ModelName;
+        modelConfig.Epochs = config.Epochs;
+        modelConfig.BatchSize = config.BatchSize;
+        modelConfig.LearningRate = config.LearningRate;
+        return (modelConfig, tokenizer);
+    }
+
+    private void ApplyDevice(ModelConfiguration target, TrainingConfiguration config, AppSettings? settings)
+    {
+        if (!ComputeDevice.Apply(target, settings, config.UseGpu ? config.Device : "CPU"))
+        {
+            SafetyEventRaised?.Invoke(new SafetyEventArgs(
+                SafetyEventKind.Info,
+                $"Using {DeviceManager.DeviceDescription}: the model loaded in Inference is using it. Unload that model to switch devices.",
+                null, 0, 0));
         }
     }
 
@@ -683,6 +722,7 @@ public class TrainingService : ITrainingService
         target.ThermalLogPath = settings?.EnableThermalLogging == true
             ? Path.Combine(outputDir, outputName + "-thermal.log")
             : null;
+        target.CheckpointOnPause = settings?.AutoCheckpointOnThermalPause ?? defaults.AutoCheckpointOnThermalPause;
 
         if (settings == null)
         {

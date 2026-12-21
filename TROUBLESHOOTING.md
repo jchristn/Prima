@@ -23,7 +23,7 @@ CLI errors go to stderr as `error: …` followed by `hint: …`, and the exit co
 | Exit code | Category | First thing to check |
 |---|---|---|
 | `2` | Usage | The `hint:` line usually has the corrected option ("Did you mean …?"). Run the tool with `--help`. |
-| `3` | Input not found | The path, and that `name.json` sits next to `name.bin`. Data folders need `*.txt` files directly inside them (or `*.jsonl` with `--jsonl`). |
+| `3` | Input not found | The path, and that `name.json` sits next to `name.bin`. Data folders need `.txt` or `.md` files directly inside them (or `*.jsonl` with `--jsonl`). |
 | `4` | Device unavailable | You asked for `--device=gpu`, `cuda` or `mps` and that device isn't usable; the `hint:` line names the right choice for this machine. See [GPU Not Detected](#gpu-not-detected), or use `--device=auto`. |
 | `5` | Safety check | Lower `--batch` / `--context`, or pass the `--allow-*` override named in the message. |
 | `75` | Safety stop | The device reached the shutdown temperature (or stayed too hot while paused). See [Training Slows Down, Pauses or Stops for Safety](#training-slows-down-pauses-or-stops-for-safety). |
@@ -38,7 +38,7 @@ The full table is in the [Command-Line Reference](CLI.md#output-errors-and-exit-
 
 **My options are ignored or treated as arguments.** With `dotnet run`, put the tool's arguments after `--`.
 
-**"No *.txt files found".** Prima only reads files directly inside `<input-dir>`, not subfolders. For the samples, point at a collection folder such as `"sample/Text/Mark Twain"`, not `sample/Text`. If the folder has `.jsonl` files, add `--jsonl`.
+**"No .txt or .md files found".** Prima only reads files directly inside `<input-dir>`, not subfolders. For the samples, point at a collection folder such as `"sample/Text/Mark Twain"`, not `sample/Text`. If the folder has `.jsonl` files, add `--jsonl`.
 
 **"Model metadata not found".** Every model is two files, `name.bin` and `name.json`. Copy both together.
 
@@ -106,7 +106,7 @@ If the pre-flight check refuses to start ("Estimated VRAM usage … exceeds 95%"
 The safety governor prints what it does in the run log (`! Throttling: GPU 86°C ≥ throttle limit 80°C`, `! Paused: ...`, `✓ Resumed after 40s: ...`, `✗ Stopping for safety: ...`).
 
 - **Throttling or pauses** mean the device is hot. Improve airflow, lower `--batch`, or use `--eco-mode` / `--safety-mode=conservative` to act earlier. `--safety-mode=performance` raises the limits for well-cooled hardware.
-- **A safety stop (exit code 75)** saves a checkpoint (`<output>-checkpoints/...-safety-stop/`, path printed) and the partial model. Once the machine has cooled, continue with `Prima.FineTuning <checkpoint>/model.bin <data> <output>`.
+- **A safety stop (exit code 75)** saves a checkpoint (`<output>-checkpoints/...-safety-stop/`, path printed) and the partial model. Once the machine has cooled, repeat the same command with `--resume` to continue.
 - **"setting the GPU power limit needs administrator rights"** — `--power-limit-watts` and eco mode's power cap use `nvidia-smi -pl`, which needs root/administrator. Training continues on the temperature limits alone.
 - **"Telemetry none" in the Safety block** — no sensor was readable (common in containers and on some Windows desktops), so temperature limits cannot trigger. Checkpoints, cool-downs and generation limits still work. Run `--device-info` to see each provider.
 - **On a Mac** (CPU or Apple Metal) there is no temperature reading without root; Prima uses macOS thermal pressure (`fair` warns, `serious` throttles, `critical` pauses).
@@ -115,13 +115,13 @@ The safety governor prints what it does in the run log (`! Throttling: GPU 86°C
 
 ## Desktop App
 
-**"No GPU detected"** — same causes as [GPU Not Detected](#gpu-not-detected). The device is chosen once per app session, so restart the app after fixing drivers, then check with **Settings → Compute device → Run test**. On the Training screen, make sure **Device** is not set to CPU.
+**"No GPU detected"** — same causes as [GPU Not Detected](#gpu-not-detected). Restart the app after fixing drivers, then check with **Settings → Compute device → Run test**. Make sure **Always use the CPU** is off, and that neither **Preferred device** nor **Device** on the Training screen is set to CPU.
 
 **Thermal warnings appear** — ensure good ventilation and see [Training Slows Down, Pauses or Stops for Safety](#training-slows-down-pauses-or-stops-for-safety). Training pauses automatically at the critical temperature and resumes when the device cools.
 
 **Training ignores some files** — desktop training reads the `.txt`, `.md`, `.text` and `.jsonl` files directly inside the chosen folder (or a single file of those types). Files in subfolders and other file types are skipped.
 
-**Word or BPE tokenizer from the CLI fails** — the desktop app learns the character, word or BPE vocabulary from your training data, but `Prima.Training` does not yet: with `--tokenizer=word` pass `--vocab`, and with `--tokenizer=bpe` pass both `--vocab` and `--merges`. Or use the default byte tokenizer, which needs no files.
+**"Cannot resume"** — the settings or data differ from the interrupted run; the message names the difference. Repeat the original command exactly and add `--resume`, or drop it to start over. The desktop app offers to continue only when the model name, settings and data all match.
 
 More in the [desktop app guide](src/Prima.Desktop/README.md).
 

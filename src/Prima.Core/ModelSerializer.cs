@@ -76,6 +76,14 @@ namespace Prima.Core
                 throw new InvalidOperationException("Failed to deserialize model metadata.");
             }
 
+            // Turning safeguards off is a choice for one run on one machine; a model file must not carry it to the next.
+            if (metadata.Configuration.SafetyMode == SafetyMode.Unrestricted)
+            {
+                metadata.Configuration.SafetyMode = SafetyMode.Balanced;
+            }
+
+            metadata.Configuration.DisableThermalProtection = false;
+
             return metadata;
         }
 

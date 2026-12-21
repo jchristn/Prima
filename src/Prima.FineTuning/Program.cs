@@ -28,10 +28,11 @@ namespace Prima.FineTuning
             spec.UsageLines.Add($"{Tool} <model-path> <input-dir> <output-path> [options]");
             spec.UsageLines.Add($"{Tool} --device-info [--device=<type>]");
             spec.Positionals.Add(("model-path", "Base model to start from (.bin, with its .json metadata beside it)"));
-            spec.Positionals.Add(("input-dir", "Folder of *.txt files to fine-tune on (or *.jsonl with --jsonl)"));
+            spec.Positionals.Add(("input-dir", "Folder of .txt and .md files to fine-tune on (or .jsonl with --jsonl), or a single file"));
             spec.Positionals.Add(("output-path", "Where to write the fine-tuned model (.bin); the base model is not modified"));
 
             PrimaCli.AddTrainingLoopOptions(spec, "5", "16", "0.0001");
+            PrimaCli.AddResumeOption(spec);
             PrimaCli.AddJsonlOptions(spec);
             spec.AddCommonOptions("fine-tuning");
             PrimaCli.AddTrainingSafetyOptions(spec);
@@ -41,7 +42,7 @@ namespace Prima.FineTuning
             spec.Examples.Add(("Gentle on a consumer GPU", $"{Tool} ./models/base.bin ./data ./models/ft.bin --safety-mode=conservative"));
             spec.Notes.Add("The model shape and tokenizer come from the base model's metadata; only training settings can change.");
             spec.Notes.Add("A low learning rate preserves what the base model already learned; lower --batch if memory runs out.");
-            spec.Notes.Add("Options accept --name=value or --name value. Press Ctrl-C once to stop and save, twice to quit.");
+            spec.Notes.Add("Options accept --name=value or --name value. Press Ctrl-C once to stop and save (continue later with --resume), twice to quit.");
             return spec;
         }
 
@@ -64,7 +65,8 @@ namespace Prima.FineTuning
             PrimaCli.Banner();
 
             string metadataPath = PrimaCli.RequireModelFiles(modelPath, "model-path");
-            string dataDescription = PrimaCli.DescribeDataDirectory(inputDirectory, useJsonl, Tool);
+            TrainingDataSource data = PrimaCli.FindTrainingData(inputDirectory, useJsonl, out string dataDescription);
+            StructuredTrainingOptions jsonlOptions = PrimaCli.BuildJsonlOptions(args);
 
             if (Path.GetFullPath(modelPath) == Path.GetFullPath(outputPath))
             {
@@ -90,6 +92,7 @@ namespace Prima.FineTuning
             configuration.AllowLargeContext = false;
             configuration.GcBetweenEpochs = true;
             configuration.CheckpointDirectory = null;
+            configuration.CheckpointOnPause = false;
             configuration.ThermalLogPath = null;
             PrimaCli.ApplyTrainingSafetyOptions(args, configuration);
             PrimaCli.RequireRiskAcceptance(configuration, acceptRisk);
@@ -101,6 +104,7 @@ namespace Prima.FineTuning
                 ("Output", outputPath + Ui.Dim($"  (+ {Path.GetFileName(Path.ChangeExtension(outputPath, ".json"))})")),
             });
 
+            TrainingCheckpoint? checkpoint = PrimaCli.FindCheckpoint(args, configuration, outputPath);
             PrimaCli.InitializeDevice(devicePreference);
             using GpuMonitor monitor = new GpuMonitor();
             PrimaCli.PrintHardware(monitor);
@@ -124,6 +128,12 @@ namespace Prima.FineTuning
             using LanguageModel model = ModelSerializer.CreateModelFromMetadata(metadata);
             Ui.Step("Loading base model weights");
             model.Load(modelPath);
+            if (checkpoint != null)
+            {
+                PrimaCli.RequireResumable(checkpoint, model, () => useJsonl
+                    ? TrainingDataFingerprint.Compute(data.CreateStructuredLoader(), jsonlOptions)
+                    : TrainingDataFingerprint.Compute(data.CreateTextLoader()));
+            }
 
             model.SafetyGovernor = governor;
 
@@ -135,11 +145,11 @@ namespace Prima.FineTuning
             {
                 if (useJsonl)
                 {
-                    model.Train(new StructuredDataLoader(inputDirectory), PrimaCli.BuildJsonlOptions(args), progress.Handle, cancel.Token, progressIntervalMs: progressIntervalMs);
+                    model.Train(data.CreateStructuredLoader(), jsonlOptions, progress.Handle, cancel.Token, progressIntervalMs: progressIntervalMs);
                 }
                 else
                 {
-                    model.Train(new TextDataLoader(inputDirectory), progress.Handle, cancel.Token, progressIntervalMs: progressIntervalMs);
+                    model.Train(data.CreateTextLoader(), progress.Handle, cancel.Token, progressIntervalMs: progressIntervalMs);
                 }
             }
             finally
@@ -191,6 +201,11 @@ namespace Prima.FineTuning
             Ui.KeyValues(summary);
             Ui.Line();
             Ui.Section("Next steps");
+            if ((cancelled || safetyStopped) && model.LastCheckpointPath != null)
+            {
+                Ui.Line($"  {Ui.Cyan("Repeat the same command with --resume")} {Ui.Dim("to continue this run")}");
+            }
+
             Ui.Line($"  {Ui.Cyan($"Prima.Inference {PrimaCli.Quote(outputPath)} \"Once upon a time\"")}");
             if (Ui.Quiet)
             {

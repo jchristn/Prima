@@ -86,7 +86,7 @@ Directory: ./data/
 ```
 
 **What happens**:
-1. Find all `.txt` files directly inside the directory (subfolders are not searched)
+1. Find all `.txt`, `.md` and `.text` files directly inside the directory, in name order (subfolders are not searched)
 2. Process each file one at a time (sequentially, so only one file is in memory at once)
 3. Read file contents as a string
 
@@ -613,7 +613,7 @@ Save model to disk
 - **throttles**: sleeps 100 ms (balanced) before each batch above the throttle temperature, more when hotter, until 3 °C below it;
 - **pauses** at the critical temperature until the device cools to the cool-down target, then carries on where it left off;
 - **checkpoints and stops** at the shutdown temperature: the weights, optimizer and RNG state go to `<output>-checkpoints/<model>-epoch<E>-step<S>-safety-stop/`, the partial model is saved, and the CLI exits with code 75;
-- saves a **periodic checkpoint** every 15 minutes (balanced), keeping the three newest;
+- saves a **periodic checkpoint** every 15 minutes (balanced), keeping the three newest, so an interrupted run can be continued with [`--resume`](CLI.md#resuming-a-run);
 - **cools down between epochs** for up to 30 s (balanced), stopping early once the device is cool.
 
 Throttling and pauses add wall-clock time but do not change what is learned: the same batches run in the same order. Details, per-platform sensors and every option: [GPUs and Hardware Safety](GPU_DETECTION.md#hardware-safety).

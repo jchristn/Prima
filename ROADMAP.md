@@ -29,6 +29,7 @@
 - **Linux ARM64 CPU:** a `linux-arm64` native layer in Prima's TorchSharp build (upstream: [dotnet/TorchSharp#1587](https://github.com/dotnet/TorchSharp/pull/1587)) plus PyTorch's official CPU wheel for libtorch. Verified in Docker on an Apple silicon Mac, not yet on physical ARM hardware. See [Linux on ARM64](COMPATIBILITY.md#linux-on-arm64).
 - **TorchSharp built from source** in `third_party/TorchSharp`, so fixes ship without waiting for an upstream release; a plain clone still builds without a C++ toolchain. See [TorchSharp in Prima](eng/torchsharp/README.md).
 - **Live throughput:** the CLIs show batches/s and tokens/s, and the desktop app shows tokens/s, while training.
+- **Resume from a checkpoint:** training and fine-tuning continue where they stopped (`--resume`, or a prompt in the desktop app), restoring weights, optimizer, CPU random state and position in the data. On the CPU the result is identical to an uninterrupted run. See [Resuming a Run](CLI.md#resuming-a-run).
 
 ---
 
@@ -37,9 +38,9 @@
 **Goal:** Make runs repeatable and recoverable.
 
 - Deterministic seeding for training, shuffling and generation. *Partly there:* `RngUtilities.SeedAll` seeds CPU, CUDA and Metal, `GenerationOptions.Seed` makes sampling repeatable, and batches are shuffled with a fixed seed; still open are a seed option in the CLIs and desktop and a configurable shuffle seed.
-- Checkpoints with model weights, optimizer state and RNG state. *Partly there:* the safety governor's periodic and safety-stop checkpoints save weights, AdamW state, the CPU RNG state and metadata; GPU RNG state is not saved.
-- Resume from a checkpoint for training and fine-tuning. *Open:* checkpoints load in `Prima.Inference` and `Prima.FineTuning` as models, but no run restores optimizer and RNG state to continue where it stopped. (The desktop's **Resume from checkpoints** setting is stored but not yet used.)
-- Persist run configuration and dataset hashes in metadata. *Partly there:* checkpoint metadata stores the configuration, and `DatasetHasher` and `TrainingRunMetadata` exist, but hashes are not written yet.
+- Checkpoints with model weights, optimizer state and RNG state. *Partly there:* the safety governor's checkpoints save weights, AdamW state, the CPU RNG state and metadata; GPU RNG state is not saved.
+- Resume from a checkpoint for training and fine-tuning. *Done;* still open is saving GPU random state, so that GPU runs with dropout also resume exactly.
+- Persist run configuration and dataset hashes in metadata. *Partly there:* checkpoints store the configuration and a hash of the training text; the finished model's metadata has no hash yet.
 
 **Why it matters:** Long training runs will fail or be preempted in real systems. You need to recover safely.
 
@@ -127,7 +128,7 @@ Done so far: Apple Metal, Windows ARM64 and Linux ARM64 CPU builds, cross-platfo
 
 A minimal SaaS-ready core:
 
-1. Checkpointing + resume
+1. Checkpointing + resume (done)
 2. Validation/evaluation loop + early stopping
 3. Streaming tokenization + packing
 4. LR scheduling + gradient clipping
@@ -138,10 +139,10 @@ A minimal SaaS-ready core:
 
 ## Notes on Integration with the Current Codebase
 
-- **LanguageModel**: Extend training loops to load checkpoints and run evaluation. `TrainingCheckpoint.Load` already reads a checkpoint, and `TrainingRunOptions` (checkpoint and resume directories) is defined but not yet used.
+- **LanguageModel**: Extend training loops to run evaluation.
 - **TextDataLoader / StructuredDataLoader**: Add streaming and packing.
 - **ModelSerializer**: Store run config, dataset hashes, and checkpoint metadata.
-- **CLI apps and desktop**: Add flags for seeds, resume paths, validation splits, and evaluation intervals (the CLIs already have `--checkpoint-dir`), and wire up the desktop's **Resume from checkpoints** setting.
+- **CLI apps and desktop**: Add flags for seeds, validation splits, and evaluation intervals.
 
 ---
 

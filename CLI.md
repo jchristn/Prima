@@ -75,8 +75,8 @@ Running a tool with no arguments prints a short usage summary and exits with cod
 - **stderr** carries problems, always in the same shape, and is shown even with `--quiet`:
 
   ```text
-  error: Data directory not found: ./nope
-    hint: Pass a folder containing *.txt files as <input-dir>.
+  error: Training data not found: ./nope
+    hint: Pass a folder containing .txt or .md files, or a single file, as <input-dir>.
   ```
 
   Warnings use `warning: …` with an optional `hint: …`.
@@ -88,7 +88,7 @@ Running a tool with no arguments prints a short usage summary and exits with cod
 | `0` | Success | |
 | `1` | Run failed | Training, loading or generation error |
 | `2` | Usage error | Unknown option, missing argument, bad value, `--embedding` not divisible by `--heads` |
-| `3` | Input not found | Model file, its `.json` metadata, a `--vocab` / `--merges` file, or the data directory (or no `*.txt` / `*.jsonl` files in it) |
+| `3` | Input not found | Model file, its `.json` metadata, a `--vocab` / `--merges` file, the training data (or no usable files in the folder), or nothing to `--resume` |
 | `4` | Device unavailable | `--device=gpu` with no usable GPU, or `--device=cuda` / `--device=mps` when that backend isn't available. The hint names what to use instead (for example, asking for `cuda` on an Apple silicon Mac suggests `--device=mps`) |
 | `5` | Refused by a safety check | `--safety-mode=unrestricted` without `--i-accept-the-risk`; batch, context or memory limits (see [Hardware Safety](GPU_DETECTION.md#what-is-enforced)) |
 | `75` | Stopped by the safety governor | The device reached the shutdown temperature, or stayed too hot for 10 minutes while paused. Training and fine-tuning save a checkpoint and the partial model first; inference keeps the text generated so far |
@@ -106,7 +106,7 @@ Prima.Training --device-info [--device=<type>]
 | Argument | Description |
 |---|---|
 | `<model-name>` | Name stored with the model, e.g. `MyGPT` |
-| `<input-dir>` | Folder of `*.txt` files to learn from (or `*.jsonl` with `--jsonl`). Only files directly in the folder are read, not subfolders. |
+| `<input-dir>` | Folder of `.txt`, `.md` and `.text` files to learn from (or `.jsonl` with `--jsonl`), or a single file. Only files directly in the folder are read, in name order; subfolders are not searched. |
 | `<output-path>` | Where to write the model, e.g. `./models/mygpt.bin`. The metadata is written beside it as `mygpt.json`. Missing folders are created. |
 
 **Model options** (the architecture; see [Model Concepts](REFERENCE.md) for what each one means):
@@ -125,9 +125,10 @@ Prima.Training --device-info [--device=<type>]
 | Option | Default | Description |
 |---|---|---|
 | `--tokenizer=<type>` | `byte` | `byte`, `character` (alias `char`), `word` or `bpe` |
-| `--vocab=<path>` | | Vocabulary file, one entry per line (required for `word` and `bpe`) |
-| `--merges=<path>` | | Merges file, one `left right` pair per line (required for `bpe`) |
-| `--charset=<set>` | `ascii` | Character tokenizer set: `ascii`, `extended`, or a literal list of characters |
+| `--vocab=<path>` | | Vocabulary file for `word` or `bpe`. Without it, the vocabulary is learned from the training data |
+| `--merges=<path>` | | Merges file for `bpe`; give it together with `--vocab` |
+| `--vocab-size=<n>` | `20000` word, `4000` bpe | Largest vocabulary to learn from the data |
+| `--charset=<set>` | | Character tokenizer set: `ascii`, `extended`, or a literal list of characters (emoji included). Without it, the characters are learned from the training data |
 
 **Also accepts:** [Training loop options](#training-loop-options) (defaults: 10 epochs, batch 32, learning rate 0.001), [JSONL data options](#jsonl-data-options), [Hardware options](#hardware-options), [Safety options](#safety-options) and [General options](#general-options).
 
@@ -167,7 +168,7 @@ Prima.FineTuning --device-info [--device=<type>]
 | Argument | Description |
 |---|---|
 | `<model-path>` | Base model `.bin`, with its `.json` metadata beside it |
-| `<input-dir>` | Folder of `*.txt` files to fine-tune on (or `*.jsonl` with `--jsonl`) |
+| `<input-dir>` | Folder of `.txt`, `.md` and `.text` files to fine-tune on (or `.jsonl` with `--jsonl`), or a single file |
 | `<output-path>` | Where to write the fine-tuned model `.bin` (metadata goes beside it) |
 
 **Accepts:** [Training loop options](#training-loop-options) (defaults: **5** epochs, batch **16**, learning rate **0.0001**), [JSONL data options](#jsonl-data-options), [Hardware options](#hardware-options), [Safety options](#safety-options) and [General options](#general-options).
@@ -257,6 +258,7 @@ Accepted by `Prima.Training` and `Prima.FineTuning`.
 | `--learning-rate=<f>` | `--lr` | `0.001` / `0.0001` | Optimizer step size (must be above 0) |
 | `--streaming` | | off | Step through each file in order with a stride of `context - overlap` tokens, instead of one shuffled window at every token offset. Far fewer batches per epoch (roughly `1/(context - overlap)` as many) |
 | `--overlap=<n>` | | `0` | Tokens shared between consecutive windows (with `--streaming`) |
+| `--resume` | | off | Continue an interrupted run from its newest checkpoint (see [Resuming a Run](#resuming-a-run)) |
 | `--progress-interval-ms=<ms>` | `--progress-ms` | `1000` | How often the progress line refreshes |
 
 ### JSONL Data Options
@@ -265,11 +267,24 @@ Accepted by `Prima.Training` and `Prima.FineTuning`. See [JSONL Data Format](#js
 
 | Option | Default | Description |
 |---|---|---|
-| `--jsonl` | off | Read `*.jsonl` records from `<input-dir>` instead of `*.txt` files |
+| `--jsonl` | off | Read `.jsonl` records from `<input-dir>` instead of text files |
 | `--jsonl-split=<name>` | `train` | Only use records with this `split`; pass an empty value (`--jsonl-split=`) for all records |
 | `--jsonl-no-metadata` | | Do not inject `<META:…>` lines (metadata is injected by default) |
 | `--jsonl-features` | | Inject `<FEAT:…>` lines |
 | `--jsonl-annotations` | | Inject `<ANN:…>` lines |
+
+### Resuming a Run
+
+Training and fine-tuning save a checkpoint periodically, when you press Ctrl-C, and on a safety stop. To continue, repeat the same command with `--resume`:
+
+```bash
+Prima.Training MyGPT ./data ./models/mygpt.bin --epochs=20            # interrupted
+Prima.Training MyGPT ./data ./models/mygpt.bin --epochs=20 --resume   # continues where it stopped
+```
+
+- It uses the newest checkpoint of an unfinished run with the same model name in `--checkpoint-dir`, restores the weights, optimizer and random state, and skips the batches already done. On the CPU the result is identical to a run that was never interrupted; on a GPU, dropout differs slightly because GPU random state is not saved.
+- The model shape, tokenizer, batch size, streaming settings and training data must be the same; otherwise the tool says what differs and exits with code 2. Epochs, learning rate, dropout, device and safety settings may change, so you can also extend an interrupted run with a larger `--epochs`.
+- With nothing to resume (including a run that already finished) it exits with code 3. To train a finished model further, use `Prima.FineTuning`.
 
 ### Hardware Options
 
@@ -294,12 +309,12 @@ Accepted by `Prima.Training` and `Prima.FineTuning`. Temperatures are in °C; de
 | `--throttle-delay-ms=<ms>` | `100` | Delay before each batch while throttling; doubles at 5 °C over the limit, triples at 10 °C |
 | `--epoch-cooldown-seconds=<s>` | `30` | Rest between epochs for up to this long; ends as soon as the device reads at or below the cool-down target. Without any temperature reading the full time is waited |
 | `--checkpoint-interval-minutes=<min>` | `15` | Save a checkpoint this often (the three newest are kept); 0 disables |
-| `--checkpoint-dir=<path>` | `<output>-checkpoints` | Directory for periodic and safety-stop checkpoints |
+| `--checkpoint-dir=<path>` | `<output>-checkpoints` | Directory for checkpoints (periodic, on Ctrl-C and on a safety stop), and where `--resume` looks |
 | `--eco-mode` | | Lower every temperature limit by 10 °C and, on NVIDIA, cap power at 70% of the default (needs administrator rights; otherwise a warning is printed) |
 | `--power-limit-watts=<w>` | `0` | NVIDIA power limit via `nvidia-smi -pl` (needs administrator rights; restored when the run ends). 0 keeps the GPU default |
 | `--allow-memory-overflow` | | Skip the batch-size and GPU memory (VRAM) checks |
 | `--allow-large-context` | | Allow `--context` above 1024 |
-| `--no-gc-between-epochs` | | Skip garbage collection between epochs |
+| `--no-gc-between-epochs` | | Skip garbage collection between epochs (`performance` and `unrestricted` always do) |
 | `--disable-thermal-protection` | | Turn off temperature monitoring and all thermal actions (throttle, pause, stop, epoch cool-down). Periodic checkpoints still run |
 | `--thermal-log=<path>` | | Append readings (at most one a minute), every safety event and a summary to this file |
 | `--i-accept-the-risk` | | Required with `--safety-mode=unrestricted` |

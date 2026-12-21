@@ -37,6 +37,7 @@ namespace Prima.Cli
         private int _totalEpochs;
         private int _currentEpoch;
         private string? _currentFileKey;
+        private long _fileStart;
         private TimeSpan _lastPlainEmit;
         private long _totalBatches;
 
@@ -200,21 +201,22 @@ namespace Prima.Cli
             if (key != _currentFileKey)
             {
                 _currentFileKey = key;
+                _fileStart = done; // Above 0 when a resumed run starts partway through a file.
                 _file.Restart();
                 _lastPlainEmit = TimeSpan.Zero;
             }
 
             double seconds = Math.Max(0.001, _file.Elapsed.TotalSeconds);
-            double batchesPerSecond = done / seconds;
+            double batchesPerSecond = (done - _fileStart) / seconds;
             double tokensPerSecond = batchesPerSecond * _batchSize * _contextSize;
             string fileLabel = $"[{index}/{count}] {name}";
 
             if (completed)
             {
-                _totalBatches += done;
+                _totalBatches += done - _fileStart;
                 string loss = match.Groups["loss"].Success ? match.Groups["loss"].Value : "-";
                 Ui.Line(
-                    $"  {Ui.Green(Ui.Check)} {fileLabel}  {Ui.Dim($"{done:N0} batches")}  loss {Ui.Bold(loss)}  " +
+                    $"  {Ui.Green(Ui.Check)} {fileLabel}  {Ui.Dim($"{done - _fileStart:N0} batches")}  loss {Ui.Bold(loss)}  " +
                     Ui.Dim($"{Ui.Duration(_file.Elapsed)} {Ui.Dot} {Ui.Count(tokensPerSecond)} tok/s"));
                 return;
             }

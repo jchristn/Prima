@@ -20,7 +20,20 @@ All notable changes to Prima are recorded here, newest first. The format follows
 - A new vendor-neutral **safety governor** applies to all training, fine-tuning and generation: the desktop app, the CLIs and the library. As temperatures rise it warns, throttles, pauses until the hardware cools, and finally saves a checkpoint and stops (exit code 75).
 - Telemetry comes from NVIDIA (`nvidia-smi`), AMD (`amd-smi`/`rocm-smi`), Linux sysfs, macOS thermal pressure (no root needed) and Windows thermal zones.
 - Other safety features: periodic checkpoints with pruning, epoch cool-downs, a thermal log, NVIDIA power limits and an eco mode, a tokens-per-second cap and a generation timeout.
+- Fixes: unrestricted mode really turns thermal protection off in the CLIs; performance mode skips garbage collection between epochs; one `--allow-*` option no longer waives the other startup checks; and disabled protection is no longer inherited from a model file.
 - The desktop app passes its safety settings and generation limits through to the governor, and generation runs on a background thread.
+
+### Stop and resume
+- **Interrupted training and fine-tuning can be continued.** Add `--resume` to the same CLI command, or choose **Continue** when the desktop app offers it. Weights, optimizer, CPU random state and position in the data are restored; on the CPU the result is identical to an uninterrupted run. A run is only resumed with matching settings and data.
+- Stopping a run (Ctrl-C, or **Stop** in the desktop app) now saves a checkpoint, and the desktop's **Checkpoint when paused for heat** setting works.
+- Pruning keeps the most recently saved checkpoints. It used to keep the highest step numbers, which could delete a new run's checkpoints when an older, longer run shared the folder.
+
+### Tokenizers and data
+- The CLIs read `.txt`, `.md` and `.text` files (or one file), like the desktop app, always in name order.
+- `Prima.Training` learns character, word and BPE vocabularies from the data; `--vocab-size` limits their size. **Changed:** `--tokenizer=character` without `--charset` now learns its characters from the data; pass `--charset=ascii` for the old behavior.
+- BPE files written by `BpeTokenizer.Save` load back exactly.
+- Word models put spaces after punctuation, and streamed word output has spaces.
+- A literal `--charset` can contain emoji.
 
 ### Export
 - **GGUF exports load in llama.cpp.** They use llama.cpp's `gpt2` architecture, with fused Q/K/V and the byte tokenizer mapped to llama.cpp's byte-level BPE. Supported types are F32, F16, Q8_0 and Q4_0.
@@ -37,6 +50,8 @@ All notable changes to Prima are recorded here, newest first. The format follows
   - Training and fine-tuning screens no longer appear blank.
   - The Large preset is valid again.
   - Number parsing now accepts thousands separators.
+  - The **Compute device** settings (preferred device, minimum GPU memory, always use the CPU) now apply to training, fine-tuning, inference and conversion.
+  - The Convert screen offers only the conversions that work: Prima to GGUF and Prima to ONNX.
 
 ### Command line
 - The three CLIs and the interactive console share one console layer: consistent `--help`, color that respects `NO_COLOR`, live progress, errors on stderr with hints, and validation of unknown options.

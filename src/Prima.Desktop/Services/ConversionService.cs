@@ -13,6 +13,7 @@ public class ConversionService : IConversionService
 {
     private readonly IModelRepository _modelRepository;
     private readonly IConversionJobRepository _conversionJobRepository;
+    private readonly ISettingsRepository? _settingsRepository;
     private CancellationTokenSource? _cancellationTokenSource;
 
     public bool IsConverting { get; private set; }
@@ -21,7 +22,13 @@ public class ConversionService : IConversionService
     public event Action<ConversionResult>? ConversionCompleted;
 
     public ConversionService(IModelRepository modelRepository, IConversionJobRepository conversionJobRepository)
+        : this(modelRepository, conversionJobRepository, null)
     {
+    }
+
+    public ConversionService(IModelRepository modelRepository, IConversionJobRepository conversionJobRepository, ISettingsRepository? settingsRepository)
+    {
+        _settingsRepository = settingsRepository;
         _modelRepository = modelRepository;
         _conversionJobRepository = conversionJobRepository;
     }
@@ -60,6 +67,7 @@ public class ConversionService : IConversionService
         {
             ProgressUpdated?.Invoke(0, "Loading model...");
 
+            var settings = await _settingsRepository.TryLoadAsync();
             await Task.Run(() =>
             {
                 // Load the source model
@@ -69,18 +77,18 @@ public class ConversionService : IConversionService
                 if (File.Exists(metadataPath))
                 {
                     var metadata = ModelSerializer.LoadMetadata(metadataPath);
+                    ComputeDevice.Apply(metadata.Configuration, settings);
                     model = ModelSerializer.CreateModelFromMetadata(metadata);
                 }
                 else
                 {
                     // Create model with default configuration if no metadata
-                    var modelConfig = new ModelConfiguration
-                    {
-                        DevicePreference = DeviceManager.DevicePreference.Auto
-                    };
+                    var modelConfig = new ModelConfiguration();
+                    ComputeDevice.Apply(modelConfig, settings);
                     model = new LanguageModel(modelConfig);
                 }
 
+                using var loaded = model;
                 model.Load(config.SourcePath);
 
                 ProgressUpdated?.Invoke(0.3f, "Converting model...");
@@ -92,86 +100,25 @@ public class ConversionService : IConversionService
                     Directory.CreateDirectory(outputDir);
                 }
 
-                // Perform the conversion based on source and target format
-                if (config.SourceFormat == ConversionFormat.PrimaBinary)
+                switch (config.TargetFormat)
                 {
-                    // Prima to other formats
-                    switch (config.TargetFormat)
-                    {
-                        case ConversionFormat.GGUF:
-                            var ggmlType = MapToGgmlType(config.GgufQuantization ?? GgufQuantization.F16);
-                            ProgressUpdated?.Invoke(0.5f, $"Exporting to GGUF ({ggmlType})...");
-                            model.ExportToGguf(config.OutputPath, ggmlType);
-                            break;
-
-                        case ConversionFormat.ONNX:
-                            var opsetVersion = config.OnnxOpsetVersion ?? OnnxExporter.DefaultOpsetVersion;
-                            ProgressUpdated?.Invoke(0.5f, $"Exporting to ONNX (opset {opsetVersion})...");
-                            model.ExportToOnnx(config.OutputPath, opsetVersion);
-                            break;
-
-                        default:
-                            throw new NotSupportedException($"Target format {config.TargetFormat} is not supported");
-                    }
-                }
-                else if (config.TargetFormat == ConversionFormat.PrimaBinary)
-                {
-                    // Import from other formats to Prima
-                    ProgressUpdated?.Invoke(0.5f, $"Importing from {config.SourceFormat}...");
-
-                    // Note: These imports require Prima.Core additions
-                    switch (config.SourceFormat)
-                    {
-                        case ConversionFormat.GGUF:
-                            // TODO: Implement when GgufImporter is added to Prima.Core
-                            // For now, use a placeholder that copies the metadata conversion approach
-                            ImportFromGguf(config.SourcePath, config.OutputPath, model);
-                            break;
-
-                        case ConversionFormat.ONNX:
-                            // TODO: Implement when OnnxImporter is added to Prima.Core
-                            ImportFromOnnx(config.SourcePath, config.OutputPath, model);
-                            break;
-
-                        default:
-                            throw new NotSupportedException($"Import from {config.SourceFormat} is not supported");
-                    }
-                }
-                else
-                {
-                    // GGUF ↔ ONNX conversion via Prima intermediate
-                    // This requires a two-step process: import to Prima, then export to target
-                    ProgressUpdated?.Invoke(0.2f, $"Importing from {config.SourceFormat} to Prima intermediate...");
-
-                    // Step 1: Import to Prima
-                    if (config.SourceFormat == ConversionFormat.GGUF)
-                    {
-                        ImportFromGguf(config.SourcePath, config.OutputPath, model);
-                    }
-                    else if (config.SourceFormat == ConversionFormat.ONNX)
-                    {
-                        ImportFromOnnx(config.SourcePath, config.OutputPath, model);
-                    }
-
-                    ProgressUpdated?.Invoke(0.5f, $"Exporting to {config.TargetFormat}...");
-
-                    // Step 2: Export to target format
-                    if (config.TargetFormat == ConversionFormat.GGUF)
-                    {
+                    case ConversionFormat.GGUF:
                         var ggmlType = MapToGgmlType(config.GgufQuantization ?? GgufQuantization.F16);
+                        ProgressUpdated?.Invoke(0.5f, $"Exporting to GGUF ({ggmlType})...");
                         model.ExportToGguf(config.OutputPath, ggmlType);
-                    }
-                    else if (config.TargetFormat == ConversionFormat.ONNX)
-                    {
+                        break;
+
+                    case ConversionFormat.ONNX:
                         var opsetVersion = config.OnnxOpsetVersion ?? OnnxExporter.DefaultOpsetVersion;
+                        ProgressUpdated?.Invoke(0.5f, $"Exporting to ONNX (opset {opsetVersion})...");
                         model.ExportToOnnx(config.OutputPath, opsetVersion);
-                    }
+                        break;
+
+                    default:
+                        throw new NotSupportedException($"Target format {config.TargetFormat} is not supported");
                 }
 
                 ProgressUpdated?.Invoke(0.9f, "Finalizing...");
-
-                model.Dispose();
-
             }, _cancellationTokenSource.Token);
 
             ProgressUpdated?.Invoke(1.0f, "Conversion complete");
@@ -240,38 +187,6 @@ public class ConversionService : IConversionService
         };
     }
 
-    /// <summary>
-    /// Import a model from GGUF format to Prima binary format.
-    /// Note: This is a placeholder implementation. Full support requires Prima.Core additions.
-    /// </summary>
-    private void ImportFromGguf(string sourcePath, string outputPath, LanguageModel model)
-    {
-        // GGUF import is not yet supported in Prima.Core
-        // When GgufImporter is added, this will read the GGUF file and populate the model weights
-        //
-        // For now, we throw a descriptive exception
-        throw new NotSupportedException(
-            "GGUF import is not yet supported. " +
-            "This feature requires a GgufImporter to be added to Prima.Core. " +
-            "Currently, only Prima → GGUF conversion is available.");
-    }
-
-    /// <summary>
-    /// Import a model from ONNX format to Prima binary format.
-    /// Note: This is a placeholder implementation. Full support requires Prima.Core additions.
-    /// </summary>
-    private void ImportFromOnnx(string sourcePath, string outputPath, LanguageModel model)
-    {
-        // ONNX import is not yet supported in Prima.Core
-        // When OnnxImporter is added, this will read the ONNX file and populate the model weights
-        //
-        // For now, we throw a descriptive exception
-        throw new NotSupportedException(
-            "ONNX import is not yet supported. " +
-            "This feature requires an OnnxImporter to be added to Prima.Core. " +
-            "Currently, only Prima → ONNX conversion is available.");
-    }
-
     public long EstimateOutputSize(string sourcePath, ConversionFormat targetFormat, GgufQuantization? quantization = null)
     {
         if (!File.Exists(sourcePath))
@@ -290,33 +205,10 @@ public class ConversionService : IConversionService
             };
         }
 
-        // For ONNX output (including from GGUF via intermediate), estimate similar to source
+        // ONNX output is about the size of the source
         if (targetFormat == ConversionFormat.ONNX)
         {
             return sourceSize;
-        }
-
-        return sourceSize;
-    }
-
-    public long EstimateOutputSize(string sourcePath, ConversionFormat sourceFormat, ConversionFormat targetFormat, GgufQuantization? quantization = null)
-    {
-        // Overload that considers both source and target formats for indirect conversions
-        if (!File.Exists(sourcePath))
-            return 0;
-
-        var sourceSize = new FileInfo(sourcePath).Length;
-
-        // For GGUF ↔ ONNX via Prima intermediate, estimate based on target
-        if (targetFormat == ConversionFormat.GGUF && quantization.HasValue)
-        {
-            return quantization.Value switch
-            {
-                GgufQuantization.F16 => sourceSize / 2,
-                GgufQuantization.Q8_0 => sourceSize / 4,
-                GgufQuantization.Q4_0 => sourceSize / 8,
-                _ => sourceSize
-            };
         }
 
         return sourceSize;
@@ -353,7 +245,6 @@ public class ConversionService : IConversionService
         }
         else
         {
-            // Prima binary (import)
             conversionTime = (int)(sizeMB / 10);
         }
 
@@ -361,59 +252,12 @@ public class ConversionService : IConversionService
         return Math.Max(5, loadTime + conversionTime);
     }
 
-    public int EstimateConversionTime(string sourcePath, ConversionFormat sourceFormat, ConversionFormat targetFormat, GgufQuantization? quantization = null)
-    {
-        // Overload that considers both source and target formats for indirect conversions
-        if (!File.Exists(sourcePath))
-            return 0;
-
-        var sourceSize = new FileInfo(sourcePath).Length;
-        var sizeMB = sourceSize / (1024.0 * 1024.0);
-
-        // Check if this is a two-step conversion (GGUF ↔ ONNX via Prima)
-        bool isTwoStepConversion = (sourceFormat == ConversionFormat.GGUF && targetFormat == ConversionFormat.ONNX)
-                                || (sourceFormat == ConversionFormat.ONNX && targetFormat == ConversionFormat.GGUF);
-
-        if (isTwoStepConversion)
-        {
-            // Two-step conversion takes roughly 1.8x the time of a single conversion
-            // Step 1: Import to Prima (slower than export)
-            // Step 2: Export to target format
-            var importTime = (int)(sizeMB / 8);  // Import is moderately slow
-            var exportTime = targetFormat == ConversionFormat.GGUF
-                ? (quantization switch
-                {
-                    GgufQuantization.Q4_0 => (int)(sizeMB / 5),
-                    GgufQuantization.Q8_0 => (int)(sizeMB / 8),
-                    GgufQuantization.F16 => (int)(sizeMB / 15),
-                    _ => (int)(sizeMB / 20)
-                })
-                : (int)(sizeMB / 8);  // ONNX export
-
-            var loadTime = (int)(sizeMB / 10);
-            return Math.Max(10, loadTime + importTime + exportTime);
-        }
-
-        // Fall back to single-step estimation
-        return EstimateConversionTime(sourcePath, targetFormat, quantization);
-    }
-
+    /// <summary>
+    /// Prima models can be exported to GGUF and ONNX. Importing those formats is not implemented.
+    /// </summary>
     public bool IsConversionSupported(ConversionFormat source, ConversionFormat target)
     {
-        // Supported conversions:
-        // - Direct: Prima → GGUF, Prima → ONNX
-        // - Via Prima intermediate: GGUF → ONNX, ONNX → GGUF
-        // - Import (placeholder): GGUF → Prima, ONNX → Prima
-        return (source, target) switch
-        {
-            (ConversionFormat.PrimaBinary, ConversionFormat.GGUF) => true,
-            (ConversionFormat.PrimaBinary, ConversionFormat.ONNX) => true,
-            (ConversionFormat.GGUF, ConversionFormat.PrimaBinary) => true,  // Placeholder until GgufImporter
-            (ConversionFormat.ONNX, ConversionFormat.PrimaBinary) => true,  // Placeholder until OnnxImporter
-            (ConversionFormat.GGUF, ConversionFormat.ONNX) => true,         // Via Prima intermediate
-            (ConversionFormat.ONNX, ConversionFormat.GGUF) => true,         // Via Prima intermediate
-            _ => false
-        };
+        return source == ConversionFormat.PrimaBinary && (target is ConversionFormat.GGUF or ConversionFormat.ONNX);
     }
 
     public void CancelConversion()

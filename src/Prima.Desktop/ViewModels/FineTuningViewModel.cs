@@ -531,11 +531,35 @@ public partial class FineTuningViewModel : WorkspaceViewModel
             Dropout: 0.1f,
             TokenizerType: tokenizerType,
             VocabularyPath: null,
-            UseGpu: true, // Auto: uses a supported GPU when there is one, otherwise the CPU
+            UseGpu: true, // The preferred device from Settings
             AddToLibrary: shouldAddToLibrary,
             BaseModelPath: BaseModelPath, // Pass base model for fine-tuning
             JsonlOptions: Data.BuildJsonlOptions()
         );
+
+        if (await _trainingService.FindInterruptedRunAsync(config) is { } checkpoint)
+        {
+            var metadata = checkpoint.Metadata;
+            int choice = await _dialogService.ShowChoiceAsync(
+                "Continue the Interrupted Run?",
+                $"Fine-tuning of \"{metadata.ModelName}\" with these settings stopped in epoch {metadata.Epoch} of {metadata.TotalEpochs} " +
+                $"(checkpoint from {metadata.CreatedUtc.ToLocalTime():g}). You can continue where it stopped, or start over.",
+                ["Continue", "Start over"]);
+            if (choice < 0)
+            {
+                IsTraining = false;
+                return;
+            }
+
+            if (choice == 0)
+            {
+                config = config with { ResumeCheckpointPath = checkpoint.Directory };
+            }
+            else
+            {
+                checkpoint.Dismiss(); // Do not ask about this run again
+            }
+        }
 
         var result = await _trainingService.StartFineTuningAsync(config);
 
@@ -555,7 +579,7 @@ public partial class FineTuningViewModel : WorkspaceViewModel
 
         var confirmed = await _dialogService.ShowConfirmAsync(
             "Stop Fine-Tuning",
-            "Are you sure you want to stop fine-tuning? Progress will be lost.");
+            "Stop fine-tuning? A checkpoint is saved so that you can continue later by starting fine-tuning again with the same settings and data.");
 
         if (confirmed)
         {

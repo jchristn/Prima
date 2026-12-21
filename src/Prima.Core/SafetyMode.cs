@@ -83,6 +83,11 @@ namespace Prima.Core
         public int CheckpointIntervalMinutes { get; set; } = 15;
 
         /// <summary>
+        /// Gets or sets whether training saves a checkpoint before it pauses at the critical temperature.
+        /// </summary>
+        public bool CheckpointOnPause { get; set; } = false;
+
+        /// <summary>
         /// Gets or sets the maximum batch size allowed.
         /// </summary>
         public int MaxBatchSize { get; set; } = 128;

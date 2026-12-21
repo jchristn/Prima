@@ -14,6 +14,9 @@ namespace Prima.Core
     {
         private const int SpecialTokenCount = 4; // PAD, BOS, EOS, UNK
 
+        private static readonly HashSet<string> ContractionEndings =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "s", "t", "re", "ve", "m", "ll", "d" };
+
         private readonly Dictionary<string, int> _wordToId;
         private readonly Dictionary<int, string> _idToWord;
         private readonly Regex _tokenPattern;
@@ -154,28 +157,96 @@ namespace Prima.Core
         public string Decode(long[] tokens)
         {
             StringBuilder sb = new StringBuilder();
-            bool lastWasWord = false;
+            string? beforePrevious = null;
+            string? previous = null;
+            bool insideQuotes = false;
 
             foreach (long token in tokens)
             {
                 if (token < SpecialTokenCount) continue;
 
-                if (_idToWord.TryGetValue((int)token, out string? word))
+                if (_idToWord.TryGetValue((int)token, out string? word) && word.Length > 0)
                 {
-                    // Add space before words (not punctuation)
-                    bool isWord = word.Length > 0 && char.IsLetterOrDigit(word[0]);
-
-                    if (lastWasWord && isWord)
+                    // Spacing depends only on what came before, so a longer sequence never changes text already decoded
+                    // (streaming relies on this).
+                    if (previous != null && NeedsSpace(beforePrevious, previous, word, insideQuotes))
                     {
                         sb.Append(' ');
                     }
 
+                    if (word == "\"")
+                    {
+                        insideQuotes = !insideQuotes;
+                    }
+
                     sb.Append(word);
-                    lastWasWord = isWord;
+                    beforePrevious = previous;
+                    previous = word;
                 }
             }
 
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// Decides whether a space belongs between two tokens. The tokenizer discards whitespace, so this applies
+        /// ordinary English typography: "hello, world", "(see below)", "don't", "well-known", "3.14", "1,000".
+        /// </summary>
+        private static bool NeedsSpace(string? beforePrevious, string previous, string current, bool insideQuotes)
+        {
+            const string Opening = "([{<\u201C\u2018\u00BF\u00A1";
+            const string JoinsNext = "-/\\@#$\u00A3\u20AC~^*_\u2013\u2014";
+            const string SpacedBefore = "@#$\u00A3\u20AC&+=";
+
+            char left = previous[previous.Length - 1];
+            char right = current[0];
+            bool leftIsWord = char.IsLetterOrDigit(left) || (left == '_' && previous.Length > 1);
+            bool rightIsWord = char.IsLetterOrDigit(right) || (right == '_' && current.Length > 1);
+
+            if (!leftIsWord && (Opening.Contains(left) || JoinsNext.Contains(left)))
+            {
+                return false;
+            }
+
+            if (current == "\"")
+            {
+                return !insideQuotes; // Space before an opening quote, none before a closing one.
+            }
+
+            if (previous == "\"" && insideQuotes)
+            {
+                return false; // Just after an opening quote.
+            }
+
+            if (!rightIsWord)
+            {
+                return Opening.Contains(right) || SpacedBefore.Contains(right);
+            }
+
+            if (leftIsWord)
+            {
+                return true;
+            }
+
+            bool afterNumber = beforePrevious != null && beforePrevious.All(char.IsDigit);
+            bool number = current.All(char.IsDigit);
+            switch (left)
+            {
+                case '\'':
+                case '\u2019':
+                    // Contractions and possessives (don't, it's, o'clock) join; a plural possessive (dogs' tails) does not.
+                    return beforePrevious != null
+                        && beforePrevious.Length > 1
+                        && char.IsLetterOrDigit(beforePrevious[0])
+                        && !ContractionEndings.Contains(current);
+                case '.':
+                case ':':
+                    return !(afterNumber && number);
+                case ',':
+                    return !(afterNumber && number && beforePrevious!.Length <= 3 && current.Length == 3);
+                default:
+                    return true;
+            }
         }
 
         /// <inheritdoc />

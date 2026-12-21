@@ -16,7 +16,7 @@
                 <StackPanel>
                     <TextBlock Text="Convert" Classes="PageTitle" />
                     <TextBlock Classes="PageSubtitle"
-                               Text="Export a model to another format — GGUF for llama.cpp-style runtimes, ONNX for ONNX Runtime — or bring one back into Prima's format." />
+                               Text="Export a model to another format — GGUF for llama.cpp-style runtimes, ONNX for ONNX Runtime." />
                 </StackPanel>
             </Grid>
 
@@ -31,23 +31,16 @@
                         </StackPanel>
                     </Grid>
 
-                    <Grid ColumnDefinitions="200,*" ColumnSpacing="16">
-                        <StackPanel Classes="Field">
-                            <TextBlock Text="Format" Classes="FieldLabel" />
-                            <ComboBox ItemsSource="{Binding SourceFormats}" SelectedItem="{Binding SourceFormat}"
-                                      HorizontalAlignment="Stretch" AutomationProperties.Name="Source format" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Classes="Field">
-                            <TextBlock Text="File" Classes="FieldLabel" />
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <TextBox Text="{Binding SourcePath}" PlaceholderText="Choose a model file…" IsReadOnly="True"
-                                         AutomationProperties.Name="Source file" />
-                                <Button Grid.Column="1" Command="{Binding BrowseSourceCommand}">
-                                    <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="FolderOpenOutline" /><TextBlock Text="Browse…" /></StackPanel>
-                                </Button>
-                            </Grid>
-                        </StackPanel>
-                    </Grid>
+                    <StackPanel Classes="Field">
+                        <TextBlock Text="File" Classes="FieldLabel" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBox Text="{Binding SourcePath}" PlaceholderText="Choose a Prima model (.bin)…" IsReadOnly="True"
+                                     AutomationProperties.Name="Source file" />
+                            <Button Grid.Column="1" Command="{Binding BrowseSourceCommand}">
+                                <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="FolderOpenOutline" /><TextBlock Text="Browse…" /></StackPanel>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
 
                     <StackPanel Classes="Meta">
                         <mi:MaterialIcon Kind="InformationOutline" />

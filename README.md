@@ -38,7 +38,7 @@ Most "train your own model" paths assume a Python environment, a cloud GPU and a
 - **Private by design.** Everything runs locally: training data, checkpoints, models and prompts stay on your disk. That makes it usable for material you can't or won't upload, such as internal documents, client records or unpublished writing.
 - **Runs on the computer you already have.** Native builds for Windows, Linux and macOS on both x64 and ARM64. NVIDIA GPUs are used through CUDA and Apple silicon GPUs through Metal, picked automatically; everything also runs on the CPU. See [Platform support](#platform-support).
 - **One `git clone`, one `dotnet build`.** No Python, no conda, no CUDA toolkit install, no C++ compiler. The PyTorch engine (libtorch) is downloaded for your platform on the first build.
-- **Safe to leave running.** A hardware safety governor watches GPU and CPU temperature (and macOS thermal pressure), and throttles, pauses, checkpoints or stops training before your machine overheats. Periodic checkpoints keep a recent copy of the model on disk if a run is stopped.
+- **Safe to leave running.** A hardware safety governor watches GPU and CPU temperature (and macOS thermal pressure), and throttles, pauses, checkpoints or stops training before your machine overheats. Checkpoints let you stop a run, or lose power, and continue where it left off.
 - **Models you can take anywhere.** Export to **GGUF** (F32, F16, Q8_0, Q4_0) for llama.cpp and to standard **ONNX** for ONNX Runtime. Both have been verified to load and generate in those runtimes, and the test suite checks the file layouts they depend on.
 - **Repeatable.** From code, `RngUtilities.SeedAll` makes seeded runs reproducible on the CPU and on Apple Metal alike.
 - **Readable, so you can learn from it.** The transformer, tokenizers and training loop are compact, plain C#, and the guides explain each piece in plain language, from [what a layer is](REFERENCE.md) to [a batch's journey through training](TRAINING.md) with tensor shapes.
@@ -58,10 +58,11 @@ Prima trains small models from scratch, from thousands to tens of millions of pa
 
 ## What You Can Do
 
-- **Train** a model from scratch on plain text or JSONL files (the desktop app also reads `.md`), with live loss, speed and time-remaining readouts.
+- **Train** a model from scratch on plain text, Markdown or JSONL files, with live loss, speed and time-remaining readouts.
+- **Stop and resume** a run from its last checkpoint, in the desktop app or with `--resume`.
 - **Fine-tune** an existing model on a smaller, focused dataset to teach it a style or task.
 - **Generate** text from a prompt in the desktop chat screen or with one command, with temperature, top-k, top-p and repetition controls.
-- **Choose a tokenizer:** byte (the default, works for any language), character, word or BPE.
+- **Choose a tokenizer:** byte (the default, works for any language), or character, word or BPE learned from your data.
 - **Export** to GGUF for llama.cpp or to ONNX for ONNX Runtime *(see [Exporting Models](MODEL_EXPORT.md))*.
 - **Use your GPU** automatically (NVIDIA CUDA, or Metal on Apple silicon Macs), or run anywhere on the CPU.
 - **Stay within safe limits:** thermal throttling and shutdown, checkpoints, epoch cool-downs, thermal logs, power limits, and generation rate limits and timeouts. These apply in the desktop app, the CLIs and the library.
@@ -113,7 +114,7 @@ The [desktop guide](src/Prima.Desktop/README.md) tours every screen.
 Train a tiny model on one book (about a minute on a laptop CPU), then generate text with it:
 
 ```bash
-# 1. Put some text in a folder (the CLI reads the .txt files directly inside it; add --jsonl for JSONL)
+# 1. Put some text in a folder (the CLI reads the .txt and .md files directly inside it; add --jsonl for JSONL)
 mkdir -p data
 cp "sample/Text/Childrens Books/legend-of-sleepy-hollow.txt" data/
 

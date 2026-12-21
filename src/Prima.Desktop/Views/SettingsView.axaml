@@ -220,7 +220,7 @@
                         <Grid Classes="SettingRow" ColumnDefinitions="*,220">
                             <StackPanel Classes="SettingText">
                                 <TextBlock Text="Preferred device" Classes="SettingTitle" />
-                                <TextBlock Text="Auto uses a supported GPU when one is available and falls back to the CPU." Classes="SettingDescription" />
+                                <TextBlock Text="Auto uses a supported GPU when there is one, otherwise the CPU. GPU stops with an error if there is none." Classes="SettingDescription" />
                             </StackPanel>
                             <ComboBox Grid.Column="1" ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding DefaultDevice}"
                                       HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Preferred device" />
@@ -228,17 +228,17 @@
                         <Border Classes="Divider" />
                         <Grid Classes="SettingRow" ColumnDefinitions="*,220">
                             <StackPanel Classes="SettingText">
-                                <TextBlock Text="Minimum free GPU memory (MB)" Classes="SettingTitle" />
-                                <TextBlock Text="If the GPU has less free memory than this, Prima uses the CPU instead." Classes="SettingDescription" />
+                                <TextBlock Text="Minimum GPU memory (MB)" Classes="SettingTitle" />
+                                <TextBlock Text="With Auto, an NVIDIA GPU with less memory than this is skipped and the CPU is used." Classes="SettingDescription" />
                             </StackPanel>
                             <NumericUpDown Grid.Column="1" Value="{Binding MinimumGpuMemoryMb}" Minimum="256" Maximum="32768" Increment="256"
-                                           VerticalAlignment="Center" AutomationProperties.Name="Minimum free GPU memory in megabytes" />
+                                           VerticalAlignment="Center" AutomationProperties.Name="Minimum GPU memory in megabytes" />
                         </Grid>
                         <Border Classes="Divider" />
                         <Grid Classes="SettingRow" ColumnDefinitions="*,Auto">
                             <StackPanel Classes="SettingText">
                                 <TextBlock Text="Always use the CPU" Classes="SettingTitle" />
-                                <TextBlock Text="Ignore the GPU entirely. Slower, but leaves your graphics card free." Classes="SettingDescription" />
+                                <TextBlock Text="Ignore the GPU entirely, whatever a screen asks for. Device changes apply to the next model you load or train." Classes="SettingDescription" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" IsChecked="{Binding ForceCpu}" OnContent="" OffContent="" MinWidth="0"
                                           VerticalAlignment="Center" AutomationProperties.Name="Always use the CPU" />
@@ -312,7 +312,7 @@
                                     <StackPanel Grid.Column="2" Classes="Field">
                                         <TextBlock Text="Pause at (°C)" Classes="FieldLabel" />
                                         <NumericUpDown Value="{Binding CriticalTemperature}" Minimum="50" Maximum="100" AutomationProperties.Name="Critical temperature" />
-                                        <TextBlock Text="Pause and checkpoint." Classes="Helper" />
+                                        <TextBlock Text="Pause until cooler." Classes="Helper" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="3" Classes="Field">
                                         <TextBlock Text="Stop at (°C)" Classes="FieldLabel" />
@@ -345,7 +345,7 @@
                         <Grid Classes="SettingRow" ColumnDefinitions="*,220">
                             <StackPanel Classes="SettingText">
                                 <TextBlock Text="Save a checkpoint every (minutes)" Classes="SettingTitle" />
-                                <TextBlock Text="How often training progress is saved so it can be resumed." Classes="SettingDescription" />
+                                <TextBlock Text="How often progress is saved, so an interrupted run can be continued." Classes="SettingDescription" />
                             </StackPanel>
                             <NumericUpDown Grid.Column="1" Value="{Binding CheckpointIntervalMinutes}" Minimum="1" Maximum="120"
                                            VerticalAlignment="Center" AutomationProperties.Name="Checkpoint interval in minutes" />
@@ -363,7 +363,7 @@
                         <Grid Classes="SettingRow" ColumnDefinitions="*,Auto">
                             <StackPanel Classes="SettingText">
                                 <TextBlock Text="Resume from checkpoints" Classes="SettingTitle" />
-                                <TextBlock Text="Continue an interrupted training run from its last checkpoint." Classes="SettingDescription" />
+                                <TextBlock Text="When you start a run that was interrupted, offer to continue from its last checkpoint." Classes="SettingDescription" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" IsChecked="{Binding ResumeFromCheckpoint}" OnContent="" OffContent="" MinWidth="0"
                                           VerticalAlignment="Center" AutomationProperties.Name="Resume from checkpoints" />

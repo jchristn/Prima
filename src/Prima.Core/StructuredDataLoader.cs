@@ -209,7 +209,7 @@ namespace Prima.Core
                 return _files;
             }
 
-            string[] files = Directory.GetFiles(_dataDirectory, "*.jsonl");
+            string[] files = TrainingDataSource.Discover(_dataDirectory).JsonlFiles.Select(f => f.FullName).ToArray();
             if (files.Length == 0)
             {
                 throw new InvalidOperationException($"No JSONL files found in directory: {_dataDirectory}");

@@ -3,6 +3,7 @@ namespace Prima.Training
     using System;
     using System.Collections.Generic;
     using System.IO;
+    using System.Linq;
     using Prima.Cli;
     using Prima.Core;
 
@@ -29,7 +30,7 @@ namespace Prima.Training
             spec.UsageLines.Add($"{Tool} <model-name> <input-dir> <output-path> [options]");
             spec.UsageLines.Add($"{Tool} --device-info [--device=<type>]");
             spec.Positionals.Add(("model-name", "Name stored with the model, e.g. MyGPT"));
-            spec.Positionals.Add(("input-dir", "Folder of *.txt files to learn from (or *.jsonl with --jsonl)"));
+            spec.Positionals.Add(("input-dir", "Folder of .txt and .md files to learn from (or .jsonl with --jsonl), or a single file"));
             spec.Positionals.Add(("output-path", "Where to write the model, e.g. ./models/mygpt.bin (metadata goes to .json beside it)"));
 
             spec.Add(Groups.Model, "--context|--context-size", "n", "Tokens the model sees at once", d.ContextSize.ToString());
@@ -40,11 +41,13 @@ namespace Prima.Training
             spec.Add(Groups.Model, "--dropout", "f", "Dropout rate, 0 to 1", "0.1");
 
             spec.Add(Groups.Tokenizer, "--tokenizer", "type", "How text is split into tokens: byte, character (alias char), word or bpe", "byte", new[] { "byte", "character", "char", "word", "bpe" });
-            spec.Add(Groups.Tokenizer, "--vocab", "path", "Vocabulary file (word and bpe tokenizers)");
-            spec.Add(Groups.Tokenizer, "--merges", "path", "Merges file (bpe tokenizer)");
-            spec.Add(Groups.Tokenizer, "--charset", "set", "Character tokenizer set: ascii, extended, or a literal list of characters");
+            spec.Add(Groups.Tokenizer, "--vocab", "path", "Vocabulary file (word and bpe); without it the vocabulary is learned from the training data");
+            spec.Add(Groups.Tokenizer, "--merges", "path", "Merges file (bpe); goes with --vocab");
+            spec.Add(Groups.Tokenizer, "--charset", "set", "Character tokenizer set: ascii, extended, or a literal list of characters; without it the characters are learned from the training data");
+            spec.Add(Groups.Tokenizer, "--vocab-size", "n", "Largest vocabulary to learn (word and bpe)", $"{TokenizerBuildOptions.DefaultWordVocabularySize} word, {TokenizerBuildOptions.DefaultBpeVocabularySize} bpe");
 
             PrimaCli.AddTrainingLoopOptions(spec, d.Epochs.ToString(), d.BatchSize.ToString(), "0.001");
+            PrimaCli.AddResumeOption(spec);
             PrimaCli.AddJsonlOptions(spec);
             spec.AddCommonOptions("training");
             PrimaCli.AddTrainingSafetyOptions(spec);
@@ -52,8 +55,19 @@ namespace Prima.Training
             spec.Examples.Add(("Train a small model for 20 epochs", $"{Tool} MyGPT ./data ./models/mygpt.bin --epochs=20 --layers=6"));
             spec.Examples.Add(("Quick test run on the CPU with a tiny model", $"{Tool} Tiny ./data ./models/tiny.bin --epochs=1 --layers=2 --embedding=64 --context=64 --device=cpu"));
             spec.Examples.Add(("Gentle on a consumer GPU", $"{Tool} MyGPT ./data ./models/mygpt.bin --safety-mode=conservative --eco-mode"));
-            spec.Notes.Add("Options accept --name=value or --name value. Press Ctrl-C once to stop and save, twice to quit.");
+            spec.Notes.Add("Options accept --name=value or --name value. Press Ctrl-C once to stop and save (continue later with --resume), twice to quit.");
             return spec;
+        }
+
+        private static IEnumerable<string> ReadTexts(TrainingDataSource data, bool useJsonl, StructuredTrainingOptions jsonlOptions)
+        {
+            if (useJsonl)
+            {
+                StructuredDataLoader loader = data.CreateStructuredLoader();
+                return loader.EnumerateRecords(jsonlOptions.Split).Select(record => loader.BuildTrainingText(record, jsonlOptions));
+            }
+
+            return data.CreateTextLoader().EnumerateFiles().Select(file => file.Content);
         }
 
         private static int Execute(ParsedArgs args)
@@ -103,9 +117,20 @@ namespace Prima.Training
                     "For example --embedding=128 --heads=4, or --embedding=96 --heads=6.");
             }
 
+            int vocabularySize = args.GetInt("--vocab-size", 5) ?? 0;
+            bool hasMerges = !string.IsNullOrEmpty(configuration.TokenizerMergesPath);
+            if (configuration.TokenizerType == TokenizerType.Bpe && hasMerges == string.IsNullOrEmpty(configuration.TokenizerVocabularyPath))
+            {
+                throw new CliException(
+                    ExitCodes.Usage,
+                    $"--tokenizer=bpe needs both --vocab and --merges; only {(hasMerges ? "--merges" : "--vocab")} was given.",
+                    "Leave both out to learn the vocabulary from the training data.");
+            }
+
             PrimaCli.RequireRiskAcceptance(configuration, acceptRisk);
             PrimaCli.Banner();
-            string dataDescription = PrimaCli.DescribeDataDirectory(inputDirectory, useJsonl, Tool);
+            TrainingDataSource data = PrimaCli.FindTrainingData(inputDirectory, useJsonl, out string dataDescription);
+            StructuredTrainingOptions jsonlOptions = PrimaCli.BuildJsonlOptions(args);
 
             Ui.Block("Run", new List<(string, string)>
             {
@@ -118,7 +143,23 @@ namespace Prima.Training
             using GpuMonitor monitor = new GpuMonitor();
             PrimaCli.PrintHardware(monitor);
 
-            using LanguageModel model = new LanguageModel(configuration);
+            if (TokenizerBuilder.WillBuildFromData(configuration))
+            {
+                Ui.Step($"Learning the {configuration.TokenizerType.ToString().ToLowerInvariant()} vocabulary from the training data");
+            }
+
+            ITokenizer tokenizer = TokenizerBuilder.CreateForTraining(
+                configuration,
+                () => ReadTexts(data, useJsonl, jsonlOptions),
+                new TokenizerBuildOptions { VocabularySize = vocabularySize });
+            using LanguageModel model = new LanguageModel(configuration, tokenizer);
+            TrainingCheckpoint? checkpoint = PrimaCli.FindCheckpoint(args, configuration, outputPath);
+            if (checkpoint != null)
+            {
+                PrimaCli.RequireResumable(checkpoint, model, () => useJsonl
+                    ? TrainingDataFingerprint.Compute(data.CreateStructuredLoader(), jsonlOptions)
+                    : TrainingDataFingerprint.Compute(data.CreateTextLoader()));
+            }
 
             Ui.Block("Model", new List<(string, string)>
             {
@@ -144,11 +185,11 @@ namespace Prima.Training
             {
                 if (useJsonl)
                 {
-                    model.Train(new StructuredDataLoader(inputDirectory), PrimaCli.BuildJsonlOptions(args), progress.Handle, cancel.Token, progressIntervalMs: progressIntervalMs);
+                    model.Train(data.CreateStructuredLoader(), jsonlOptions, progress.Handle, cancel.Token, progressIntervalMs: progressIntervalMs);
                 }
                 else
                 {
-                    model.Train(new TextDataLoader(inputDirectory), progress.Handle, cancel.Token, progressIntervalMs: progressIntervalMs);
+                    model.Train(data.CreateTextLoader(), progress.Handle, cancel.Token, progressIntervalMs: progressIntervalMs);
                 }
             }
             finally
@@ -200,6 +241,11 @@ namespace Prima.Training
             Ui.KeyValues(summary);
             Ui.Line();
             Ui.Section("Next steps");
+            if ((cancelled || safetyStopped) && model.LastCheckpointPath != null)
+            {
+                Ui.Line($"  {Ui.Cyan("Repeat the same command with --resume")} {Ui.Dim("to continue this run")}");
+            }
+
             Ui.Line($"  {Ui.Cyan($"Prima.Inference {PrimaCli.Quote(outputPath)} \"Once upon a time\"")}");
             Ui.Line($"  {Ui.Cyan($"Prima.FineTuning {PrimaCli.Quote(outputPath)} ./more-data {PrimaCli.Quote(Path.ChangeExtension(outputPath, null) + "-ft.bin")}")}");
             if (Ui.Quiet)

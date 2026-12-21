@@ -179,8 +179,15 @@ namespace Prima.Core
         /// <summary>Gets why the job must stop.</summary>
         public string? StopReason { get; internal set; }
 
-        /// <summary>Gets whether a periodic checkpoint is due before this step.</summary>
+        /// <summary>Gets whether a checkpoint is due before this step.</summary>
         public bool CheckpointDue { get; internal set; }
+
+        /// <summary>
+        /// Gets whether the governor is about to pause and wants the checkpoint first
+        /// (<see cref="SafetySettings.CheckpointOnPause"/>). Save it, then call
+        /// <see cref="SafetyGovernor.CheckStep"/> again before running the step; that call does the waiting.
+        /// </summary>
+        public bool PausePending { get; internal set; }
 
         /// <summary>Gets the thermal state after the check.</summary>
         public ThermalState State { get; internal set; }
@@ -276,6 +283,7 @@ namespace Prima.Core
         private PowerLimitResult? _appliedPowerLimit;
         private bool _disposed;
         private bool _missingCheckpointDirectoryReported;
+        private bool _pauseCheckpointRequested;
 
         // Generation state.
         private TimeSpan _generationStart;
@@ -396,6 +404,20 @@ namespace Prima.Core
             if (_settings.ThermalProtectionEnabled && _provider.IsAvailable && IsSampleDue())
             {
                 Sample(context.Epoch, context.Step);
+            }
+
+            if (_decision?.Action == SafetyAction.Pause)
+            {
+                if (_settings.CheckpointOnPause && !_pauseCheckpointRequested && !string.IsNullOrWhiteSpace(_options.CheckpointDirectory))
+                {
+                    _pauseCheckpointRequested = true;
+                    ReportTransition(_decision, context.Epoch, context.Step, "batch");
+                    return new SafetyCheckResult { CheckpointDue = true, PausePending = true, State = State };
+                }
+            }
+            else
+            {
+                _pauseCheckpointRequested = false;
             }
 
             SafetyCheckResult result = ApplyThermalDecision(context.Epoch, context.Step, cancellationToken, "batch");

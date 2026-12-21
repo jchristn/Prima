@@ -32,7 +32,7 @@
 | Where | Setting | Values |
 |---|---|---|
 | CLIs | `--device=<type>` | `auto` (default): GPU if usable (CUDA, then Metal), else CPU · `gpu`: require any supported GPU · `cuda`: require NVIDIA CUDA · `mps` (alias `metal`): require Apple Metal · `cpu`: always use the CPU. `gpu`, `cuda` and `mps` fail with exit code 4 if that device isn't usable |
-| Desktop app | **Training → Device and safety → Device** | Auto · GPU · CPU. Auto and GPU both behave like `auto` (NVIDIA CUDA, then Apple Metal, then the CPU); CPU always uses the CPU. Fine-tuning, inference and conversion always use `auto`. The **Settings → Compute device** choices (**Preferred device**, **Minimum free GPU memory**, **Always use the CPU**) are saved but not applied yet; set `FORCE_CPU=1` before starting the app to keep it off the GPU. |
+| Desktop app | **Settings → Compute device**, and **Training → Device and safety → Device** | **Preferred device** applies to training, fine-tuning, inference and conversion: Auto uses CUDA, then Metal, then the CPU; GPU stops with an error if there is none; CPU always uses the CPU. GPU or CPU on the Training screen overrides it for that run. **Minimum GPU memory** makes Auto skip a smaller NVIDIA GPU, and **Always use the CPU** overrides everything. A change applies to the next model you load or train; while a model is loaded in Inference, its device stays in use |
 | .NET API | `ModelConfiguration.DevicePreference` | `DeviceManager.DevicePreference.Auto` / `Gpu` / `Cuda` / `Mps` / `Cpu` |
 | Environment | `FORCE_CPU=1` (or `true`) | Forces the CPU regardless of the other settings, even `--device=gpu`, `cuda` or `mps` (no error) |
 
@@ -141,7 +141,7 @@ In the desktop app, pick the mode under **Training → Device and safety → Saf
 
 - The temperatures are GPU temperatures. **CPU sensors use every limit plus 10 °C** (`SafetySettings.CpuTemperatureOffset`), because CPUs are built to run hotter (most throttle themselves near 100 °C). Balanced on a CPU: warn 85, throttle 90, pause 95 (resume at 80), stop 100 °C.
 - `--eco-mode` lowers every temperature limit by 10 °C (with floors of 50/55/60/65 °C, and 45 °C for the cool-down target) and, on NVIDIA, caps power at 70% of the GPU's default limit.
-- **Unrestricted** removes throttling, pauses, the epoch cool-down, periodic checkpoints and the batch-size cap. The desktop app also turns thermal protection off completely. The CLIs keep reading telemetry with every limit at 100 °C (110 °C on CPU sensors), so a run that gets that hot is still checkpointed and stopped (exit **75**), and the GPU memory pre-flight check still applies; add `--disable-thermal-protection` to remove the last-resort stop as well.
+- **Unrestricted** removes every safeguard: thermal protection (throttling, pauses, the shutdown stop and the epoch cool-down), periodic checkpoints, and the batch, context and GPU memory checks. Only the hardware's own protection remains. It is never inherited from a model file: each run has to ask for it.
 - Inference uses `--max-tokens-per-second` (default unlimited) and `--generation-timeout` (default 300 s); the per-mode inference values in `SafetySettings` are overridden by these.
 
 ### How the Safety Governor Works
@@ -171,12 +171,12 @@ One component, `SafetyGovernor` (`src/Prima.Core/SafetyGovernor.cs`), protects t
 | Throttle temperature, `--throttle-delay-ms` | Delay before every batch while throttling, with hysteresis |
 | Critical temperature | Pause until cooled to the cool-down target, then resume automatically |
 | Shutdown temperature | Checkpoint, then stop. The CLIs also save the partial model and exit with code **75**; `LanguageModel.SafetyStopReason` says why |
-| `--checkpoint-interval-minutes`, `--checkpoint-dir` | A checkpoint every N minutes in `<dir>/<model>-epoch<E>-step<S>-periodic/`, keeping the three newest. The CLI default directory is `<output>-checkpoints`; the desktop app uses the same. Each checkpoint holds `model.bin` + `model.json` (loadable by `Prima.Inference` and `Prima.FineTuning`), `optimizer.pt`, `rng_cpu.pt` and `checkpoint.json` (epoch, step, temperatures, throttle counts) |
+| `--checkpoint-interval-minutes`, `--checkpoint-dir` | A checkpoint every N minutes in `<dir>/<model>-epoch<E>-step<S>-periodic/`, keeping the three newest. The CLI default directory is `<output>-checkpoints`; the desktop app uses the same. Each checkpoint holds `model.bin` + `model.json` (loadable by `Prima.Inference` and `Prima.FineTuning`), `optimizer.pt`, `rng_cpu.pt` and `checkpoint.json` (epoch, step, temperatures, throttle counts). Ctrl-C and safety stops save one too, and so does a thermal pause when **Checkpoint when paused for heat** is on in the desktop app. Continue with `--resume` (see [Resuming a Run](CLI.md#resuming-a-run)) |
 | `--epoch-cooldown-seconds` | Between epochs (not after the last), wait up to N seconds, ending as soon as a reading is at or below the cool-down target (or pressure is fair or better). With no telemetry at all the full time is waited |
-| `--no-gc-between-epochs` | Garbage collection runs between epochs unless given |
+| `--no-gc-between-epochs` | Garbage collection runs between epochs unless given (performance and unrestricted modes always skip it) |
 | `--thermal-log` | Appends a start line, readings (at most one a minute), every event, per-epoch lines and a final summary |
 | `--power-limit-watts`, `--eco-mode` power cap | Applied with `nvidia-smi -pl` at the first batch and restored when the run ends. Without administrator rights (or on a non-NVIDIA device) a warning explains why and training continues on temperature limits alone |
-| `--disable-thermal-protection` (and Unrestricted in the desktop app) | No telemetry is read and no thermal action is taken; periodic checkpoints still run if an interval is set |
+| `--disable-thermal-protection`, Unrestricted mode | No telemetry is read and no thermal action is taken; periodic checkpoints still run if an interval is set |
 
 **Generation** (`Prima.Inference`, desktop inference, `LanguageModel.Generate*`):
 
@@ -210,7 +210,7 @@ The desktop app's inference uses the same governor. The rate cap and timeout com
 - **Temperatures on macOS.** Without root, macOS only reports thermal pressure, so on a Mac the temperature limits are replaced by the pressure levels above.
 - **Power limits without administrator rights, or off NVIDIA.** `nvidia-smi -pl` needs root/administrator; AMD, Apple and CPU power caps have no unprivileged interface. Prima warns and relies on temperature limits.
 - **Machines with no readable sensor** (for example a Windows desktop without ACPI thermal zones, or a container without `/sys/class/hwmon`). Thermal limits cannot trigger; checkpoints, the epoch cool-down (full length), rate limits and timeouts still apply. The **Safety** block says `Telemetry none`.
-- **Resuming from a checkpoint** continues from the saved weights (fine-tune from the checkpoint's `model.bin`), but restoring the optimizer state and the exact batch position is not implemented yet.
+- **GPU random state.** Resuming from a checkpoint restores the weights, optimizer, CPU random state and position in the data. GPU random state is not saved, so dropout after resuming on a GPU differs from an uninterrupted run.
 - **Sync frequency** (`SafetySettings.SyncFrequency`) has no effect: each batch already synchronizes when its loss is read.
 
 ### Trying It Without Overheating Anything

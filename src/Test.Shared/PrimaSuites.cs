@@ -161,6 +161,8 @@ namespace Test.Shared
                         PrimaGenerationSuites.DataDiscoverySuite(),
                         PrimaSafetySuites.SafetySuite(),
                         PrimaGovernorSuites.GovernorSuite(),
+                        PrimaResumeSuites.ResumeSuite(),
+                        PrimaSettingsSuites.SettingsSuite(),
                         PrimaTrainingSuites.TrainingWorkflowSuite(),
                         PrimaExportSuites.ExportSuite(),
                         PrimaDesktopSuites.BackgroundTaskSuite(),

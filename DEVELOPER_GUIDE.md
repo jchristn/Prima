@@ -97,7 +97,7 @@ Prima/
     │   ├── ModelMetadata.cs          # Metadata and tokenizer data records
     │   ├── TextDataLoader.cs         # Plain-text loading and batching
     │   ├── StructuredDataLoader.cs   # *.jsonl loading (StructuredRecord)
-    │   ├── TrainingDataSource.cs     # Finds .txt/.md/.text or .jsonl files in a folder (used by the desktop app)
+    │   ├── TrainingDataSource.cs     # Finds .txt/.md/.text or .jsonl files in a folder, or a single file
     │   ├── ITokenizer.cs, TokenizerType.cs, TokenizerFactory.cs
     │   ├── ByteTokenizer.cs, CharacterTokenizer.cs, WordTokenizer.cs, BpeTokenizer.cs
     │   ├── TokenizerBuilder.cs       # Learns Character/Word/BPE vocabularies from training text
@@ -108,7 +108,8 @@ Prima/
     │   ├── SafetyMode.cs, SafetyPolicy.cs        # Safety modes, SafetySettings, threshold decisions
     │   ├── HardwareTelemetry.cs, TelemetryProviders.cs,
     │   │   *TelemetryProvider.cs     # NVIDIA, AMD, Linux sysfs, macOS, Windows telemetry
-    │   ├── TrainingCheckpoint*.cs    # Checkpoints: weights, optimizer state, CPU RNG state, metadata
+    │   ├── TrainingCheckpoint*.cs    # Checkpoints: weights, optimizer state, CPU RNG state, metadata; finding and resuming
+    │   ├── TrainingDataFingerprint.cs   # Hash of the training text, checked when resuming
     │   ├── ThermalThrottleController.cs, TrainingSafetyManager.cs,
     │   │   InferenceSafetyManager.cs, ThermalLogger.cs   # Earlier safety classes; the CLIs use the controller
     │   │                             #   to validate settings, enforcement is SafetyGovernor's
@@ -156,7 +157,7 @@ var config = new ModelConfiguration
 };
 
 using var model = new LanguageModel(config);
-var data = new TextDataLoader("./training-data");   // top-level *.txt files
+var data = new TextDataLoader("./training-data");   // top-level .txt, .md and .text files
 
 using var cancel = new CancellationTokenSource();
 model.Train(data, message => Console.WriteLine(message), cancel.Token);
@@ -173,9 +174,16 @@ model.Train(new StructuredDataLoader("./sample/JSONL"),
             Console.WriteLine);
 ```
 
-If the token is cancelled, `Train` returns after the current batch and the model can still be saved.
+If the token is cancelled, `Train` returns after the current batch and the model can still be saved. With `CheckpointDirectory` set it also saves a checkpoint, and a later run with the same settings and data can continue from it:
 
-`new LanguageModel(config)` builds the tokenizer with `TokenizerFactory.Create`: `Byte` needs nothing, `Character` uses `CharacterSet` (ASCII by default), and `Word` and `Bpe` throw unless `TokenizerVocabularyPath` (and, for BPE, `TokenizerMergesPath`) point at vocabulary files. To learn the vocabulary from your data instead, as the desktop app does, build the tokenizer first and pass it in:
+```csharp
+config.CheckpointDirectory = "./models/mymodel-checkpoints";
+using var model = new LanguageModel(config);
+model.ResumeFromCheckpoint = TrainingCheckpoint.FindLatest(config.CheckpointDirectory, config.ModelName)?.Directory;   // null starts fresh
+model.Train(data, Console.WriteLine, cancel.Token);   // throws InvalidOperationException if settings or data differ
+```
+
+`new LanguageModel(config)` builds the tokenizer with `TokenizerFactory.Create`: `Byte` needs nothing, `Character` uses `CharacterSet` (ASCII by default), and `Word` and `Bpe` throw unless `TokenizerVocabularyPath` (and, for BPE, `TokenizerMergesPath`) point at vocabulary files. To learn the vocabulary from your data instead, as the desktop app and CLIs do, build the tokenizer first and pass it in:
 
 ```csharp
 var source = TrainingDataSource.Discover("./training-data");   // top-level .txt/.md/.text, or .jsonl
@@ -282,8 +290,9 @@ Read [Exporting Models](MODEL_EXPORT.md) before relying on exported files; both 
 | `GpuWarningTemperature`, `GpuThrottleTemperature`, `GpuCriticalTemperature`, `GpuShutdownTemperature` | `int?` | `null` (from the mode) | Per-threshold overrides, °C |
 | `ThrottleDelayMs`, `EpochCooldownSeconds`, `CheckpointIntervalMinutes` | `int?` | `null` (from the mode) | Overrides |
 | `CheckpointDirectory`, `ThermalLogPath` | `string?` | `null` | Paths |
+| `CheckpointOnPause` | `bool` | `false` | Save a checkpoint before pausing for heat |
 | `DisableThermalProtection`, `EcoMode`, `AllowMemoryOverflow`, `AllowLargeContext` | `bool` | `false` | Switches |
-| `GcBetweenEpochs` | `bool` | `true` | Garbage-collect between epochs |
+| `GcBetweenEpochs` | `bool` | `true` | Garbage-collect between epochs; performance and unrestricted modes always skip it |
 | `PowerLimitWatts` | `int` | `0` | 0 keeps the GPU default |
 | `MaxTokensPerSecond` | `int` | `0` | Inference rate limit; 0 is unlimited |
 | `GenerationTimeoutSeconds` | `int` | `300` | Inference timeout |
@@ -313,6 +322,7 @@ public class LanguageModel : IDisposable
     public bool AutomaticSafety { get; set; } = true;     // false (with no governor): no safety checks
     public string? SafetyStopReason { get; }              // why the last training run was stopped, or null
     public string? LastCheckpointPath { get; }
+    public string? ResumeFromCheckpoint { get; set; }   // checkpoint folder for the next Train call
     public string? LastGenerationStopReason { get; }      // timeout, thermal stop, or null
 
     // Training
@@ -390,9 +400,9 @@ public readonly record struct GeneratedToken(long TokenId, string Text);
 ```csharp
 public class TextDataLoader
 {
-    public TextDataLoader(string dataDirectory);           // top-level *.txt
+    public TextDataLoader(string dataDirectory);           // top-level .txt/.md/.text, by name
     public TextDataLoader(IEnumerable<string> filePaths);  // explicit files (any extension), in order
-    public FileInfo[] GetTextFiles();                      // throws if a directory has no *.txt
+    public FileInfo[] GetTextFiles();                      // throws if a directory has none
     public string LoadFile(string filePath);
     public IEnumerable<(FileInfo File, string Content)> EnumerateFiles();
     public IEnumerable<TrainingBatch> CreateTrainingBatches(string text, ITokenizer tokenizer, int contextSize, int batchSize);
@@ -411,7 +421,7 @@ public class StructuredDataLoader
     // plus CreateTrainingBatchesForRecord(...) and GetSequenceCount(...)
 }
 
-public sealed class TrainingDataSource   // what the desktop app uses to read a folder or a single file
+public sealed class TrainingDataSource   // reads a folder or a single file
 {
     public static TrainingDataSource Discover(string path);   // .txt/.md/.text, or .jsonl (JSONL wins if both)
     public TrainingDataKind Kind { get; }                     // None, Text or Jsonl
@@ -545,7 +555,7 @@ public static class GgufConstants
 
 ## Automated Tests
 
-All automated coverage lives in `src/Test.Shared` as Touchstone descriptors (211 cases) and runs through three front ends:
+All automated coverage lives in `src/Test.Shared` as Touchstone descriptors (229 cases) and runs through three front ends:
 
 ```bash
 dotnet run  --project src/Test.Automated -f net10.0   # console runner, one framework
@@ -553,7 +563,7 @@ dotnet test src/Test.Xunit                            # xUnit adapter, net8.0 an
 dotnet test src/Test.Nunit                            # NUnit adapter, net8.0 and net10.0
 ```
 
-Each front end runs the same 211 cases per target framework. The suite trains and exports tiny models on whatever device is available; checks that need a particular GPU (such as Apple Metal seeding) return early on machines without one.
+Each front end runs the same 229 cases per target framework. The suite trains and exports tiny models on whatever device is available; checks that need a particular GPU (such as Apple Metal seeding) return early on machines without one.
 
 The shared descriptors cover:
 

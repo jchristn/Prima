@@ -168,6 +168,12 @@ namespace Prima.Core
         public int? CheckpointIntervalMinutes { get; set; }
 
         /// <summary>
+        /// Gets or sets whether to save a checkpoint when training pauses because the device is too hot.
+        /// Default: false.
+        /// </summary>
+        public bool CheckpointOnPause { get; set; } = false;
+
+        /// <summary>
         /// Gets or sets whether eco mode is enabled (70% power, lower temps).
         /// Default: false.
         /// </summary>
@@ -193,7 +199,7 @@ namespace Prima.Core
 
         /// <summary>
         /// Gets or sets whether to run garbage collection between epochs.
-        /// Default: true.
+        /// Default: true, except that performance and unrestricted modes always skip it.
         /// </summary>
         public bool GcBetweenEpochs { get; set; } = true;
 
@@ -249,11 +255,14 @@ namespace Prima.Core
             if (CheckpointIntervalMinutes.HasValue)
                 settings.CheckpointIntervalMinutes = CheckpointIntervalMinutes.Value;
 
-            settings.ThermalProtectionEnabled = !DisableThermalProtection;
+            // These switches only add to what the mode already chose; their defaults must not undo it
+            // (unrestricted turns protection off, performance and unrestricted skip the collection between epochs).
+            settings.ThermalProtectionEnabled &= !DisableThermalProtection;
+            settings.AllowMemoryOverflow |= AllowMemoryOverflow;
+            settings.AllowLargeContext |= AllowLargeContext;
+            settings.GcBetweenEpochs &= GcBetweenEpochs;
+            settings.CheckpointOnPause = CheckpointOnPause;
             settings.PowerLimitWatts = PowerLimitWatts;
-            settings.AllowMemoryOverflow = AllowMemoryOverflow;
-            settings.AllowLargeContext = AllowLargeContext;
-            settings.GcBetweenEpochs = GcBetweenEpochs;
             settings.MaxTokensPerSecond = MaxTokensPerSecond;
             settings.GenerationTimeoutSeconds = GenerationTimeoutSeconds;
             settings.InferenceThermalCheckInterval = InferenceThermalCheckInterval;

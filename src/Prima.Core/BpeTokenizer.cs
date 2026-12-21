@@ -14,6 +14,7 @@ namespace Prima.Core
     public class BpeTokenizer : ITokenizer
     {
         private const int SpecialTokenCount = 4; // PAD, BOS, EOS, UNK
+        private const string FileHeader = "#prima-bpe 2";
         private const int MaxEncodeCacheEntries = 200_000;
         private static readonly Regex DefaultPreTokenizePattern = new Regex(
             @"'s|'t|'re|'ve|'m|'ll|'d| ?\w+| ?\d+| ?[^\s\w\d]+|\s+(?!\S)|\s+",
@@ -385,33 +386,102 @@ namespace Prima.Core
         /// <summary>
         /// Loads a BPE tokenizer from files.
         /// </summary>
+        /// <remarks>
+        /// Reads files written by <see cref="Save"/>, whose first line is <c>#prima-bpe 2</c> and whose tokens escape
+        /// whitespace (<c>\s</c> space, <c>\n</c> newline, <c>\r</c>, <c>\t</c>, <c>\\</c> backslash). Files without that
+        /// line are read as plain text: one token per line (blank lines skipped), and "left right" merges.
+        /// </remarks>
         /// <param name="vocabPath">Path to vocabulary file.</param>
         /// <param name="mergesPath">Path to merges file.</param>
         public static BpeTokenizer FromFiles(string vocabPath, string mergesPath)
         {
+            string[] vocabLines = File.ReadAllLines(vocabPath);
             var vocab = new Dictionary<string, int>();
-            int id = 0;
-
-            foreach (string line in File.ReadAllLines(vocabPath))
+            if (vocabLines.Length > 0 && vocabLines[0] == FileHeader)
             {
-                if (!string.IsNullOrWhiteSpace(line))
+                for (int i = 1; i < vocabLines.Length; i++)
                 {
-                    vocab[line] = id++;
+                    if (!vocab.TryAdd(Unescape(vocabLines[i]), i - 1))
+                    {
+                        throw new InvalidDataException($"Duplicate token on line {i + 1} of {vocabPath}.");
+                    }
+                }
+            }
+            else
+            {
+                int id = 0;
+                foreach (string line in vocabLines)
+                {
+                    if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        vocab[line] = id++;
+                    }
                 }
             }
 
+            string[] mergeLines = File.ReadAllLines(mergesPath);
+            bool escapedMerges = mergeLines.Length > 0 && mergeLines[0] == FileHeader;
             var merges = new List<(string, string)>();
 
-            foreach (string line in File.ReadAllLines(mergesPath))
+            foreach (string line in escapedMerges ? mergeLines.Skip(1) : mergeLines)
             {
-                var parts = line.Split(' ', 2);
-                if (parts.Length == 2)
+                if (escapedMerges)
                 {
-                    merges.Add((parts[0], parts[1]));
+                    var parts = line.Split(' ');
+                    if (parts.Length != 2)
+                    {
+                        throw new InvalidDataException($"Invalid merge in {mergesPath}: \"{line}\".");
+                    }
+
+                    merges.Add((Unescape(parts[0]), Unescape(parts[1])));
+                }
+                else if (line.Contains(' '))
+                {
+                    merges.Add(TokenizerFactory.SplitLegacyMerge(line, vocab));
                 }
             }
 
             return new BpeTokenizer(vocab, merges);
+        }
+
+        private static string Escape(string token)
+        {
+            return token
+                .Replace("\\", "\\\\")
+                .Replace(" ", "\\s")
+                .Replace("\n", "\\n")
+                .Replace("\r", "\\r")
+                .Replace("\t", "\\t");
+        }
+
+        private static string Unescape(string text)
+        {
+            if (!text.Contains('\\'))
+            {
+                return text;
+            }
+
+            var result = new StringBuilder(text.Length);
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] != '\\' || i == text.Length - 1)
+                {
+                    result.Append(text[i]);
+                    continue;
+                }
+
+                i++;
+                result.Append(text[i] switch
+                {
+                    's' => ' ',
+                    'n' => '\n',
+                    'r' => '\r',
+                    't' => '\t',
+                    _ => text[i],
+                });
+            }
+
+            return result.ToString();
         }
 
         /// <inheritdoc />
@@ -529,7 +599,8 @@ namespace Prima.Core
         }
 
         /// <summary>
-        /// Saves the tokenizer to files.
+        /// Saves the tokenizer to files that <see cref="FromFiles"/> restores exactly, including tokens that contain
+        /// spaces or line breaks.
         /// </summary>
         /// <param name="vocabPath">Path for vocabulary file.</param>
         /// <param name="mergesPath">Path for merges file.</param>
@@ -539,10 +610,10 @@ namespace Prima.Core
                 .OrderBy(kv => kv.Value)
                 .Select(kv => kv.Key);
 
-            File.WriteAllLines(vocabPath, vocabLines);
+            File.WriteAllLines(vocabPath, vocabLines.Select(Escape).Prepend(FileHeader));
 
-            var mergeLines = _merges.Select(m => $"{m.Item1} {m.Item2}");
-            File.WriteAllLines(mergesPath, mergeLines);
+            var mergeLines = _merges.Select(m => $"{Escape(m.Item1)} {Escape(m.Item2)}");
+            File.WriteAllLines(mergesPath, mergeLines.Prepend(FileHeader));
         }
 
         /// <summary>

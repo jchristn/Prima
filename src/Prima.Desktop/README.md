@@ -87,6 +87,8 @@ The size presets set:
 
 **While training**, the form is replaced by a progress card: epoch and batch progress bars, **Current loss**, **Average loss**, **Tokens / sec**, **Elapsed** and **Time remaining**, a live loss chart, and an expandable **Training log**. **Pause**, **Resume** and **Stop** (<kbd>Esc</kbd>) are always available.
 
+**Stopping keeps your progress.** Stop saves a checkpoint, and checkpoints are also saved while training runs. Start training again with the same model name, settings and data and Prima offers to **Continue** the interrupted run or **Start over**. Fine-tuning works the same way.
+
 <img src="../../assets/screenshots/training-dark-progress.png" alt="Training in progress in the dark theme, showing epoch 3 of 10, loss and speed" width="820">
 
 **When it finishes**, you see the final loss, duration and file path, with **Try it in Inference**, **Open in Model Library** and **Train another model**.
@@ -146,7 +148,7 @@ Folders and files of text to train or fine-tune on. Prima reads them in place; n
 - Expand a dataset to see its files and a preview. **Train** opens it in Training (and **Fine-tune** in Fine-Tuning) with the dataset selected.
 
 > [!IMPORTANT]
-> Training and fine-tuning read the `.txt`, `.md` and `.jsonl` files **directly inside** a dataset folder; subfolders are not searched. (The CLI is narrower: it reads only `.txt` files, or `.jsonl` with `--jsonl`.) If a folder has both text and JSONL files, only the JSONL records are used. A `.json` file (a single JSON document) is not read: save one record per line as `.jsonl`.
+> Training and fine-tuning read the `.txt`, `.md` and `.jsonl` files **directly inside** a dataset folder; subfolders are not searched. (The CLI reads the same files, with `--jsonl` for JSONL.) If a folder has both text and JSONL files, only the JSONL records are used. A `.json` file (a single JSON document) is not read: save one record per line as `.jsonl`.
 
 ## Convert
 
@@ -167,9 +169,9 @@ Export a Prima model to **GGUF** (with F32, F16, Q8_0 or Q4_0 quantization) for 
 |---|---|
 | **Appearance** | **Theme** (Default follows your OS, Light, Dark), **Accent color** (Blue, Green, Purple, Orange, Red), **Text size** (Small, Medium, Large) |
 | **Storage** | Model library folder, data library folder; under **Advanced**, the export folder (or **Ask each time**) and checkpoint folder |
-| **Compute device** | Detected device, memory and GPU availability; **Run test**; **Preferred device** (Auto, GPU, CPU); **Minimum free GPU memory (MB)**; **Always use the CPU** |
+| **Compute device** | Detected device, memory and GPU availability; **Run test**; **Preferred device** (Auto, GPU, CPU); **Minimum GPU memory (MB)**; **Always use the CPU**. Changes apply to the next model you load or train |
 | **Hardware safety** | **Default safety mode**, **Eco mode**, **Log thermal events**; under **Advanced**, the four **Temperature limits** (warn, slow down, pause, stop) with **Check limits** |
-| **Training and inference** | Checkpoint interval, **Checkpoint when paused for heat** and **Resume from checkpoints** (both stored but not yet used; see the [Roadmap](../../ROADMAP.md#phase-1-reliability-and-reproducibility)); under **Generation limits**, a tokens-per-second limit and a generation timeout |
+| **Training and inference** | Checkpoint interval, **Checkpoint when paused for heat** and **Resume from checkpoints** (offer to continue an interrupted run); under **Generation limits**, a tokens-per-second limit and a generation timeout |
 | **Backup and transfer** | **Export settings…**, **Import settings…**, **Open settings folder** |
 | **About** | App version, runtime, operating system and the settings file location |
 

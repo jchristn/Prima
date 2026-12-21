@@ -1,4 +1,6 @@
 using Prima.Core;
+using Prima.Desktop.Data;
+using Prima.Desktop.Models;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,6 +17,7 @@ public class InferenceService : IInferenceService
     private CancellationTokenSource? _generationCts;
     private LanguageModel? _model;
     private readonly object _modelLock = new();
+    private readonly ISettingsRepository? _settingsRepository;
 
     public bool IsModelLoaded { get; private set; }
     public string? LoadedModelPath { get; private set; }
@@ -22,6 +25,16 @@ public class InferenceService : IInferenceService
 
     public event Action<string>? TokenGenerated;
     public event Action<string, int, float>? GenerationCompleted;
+
+    public InferenceService()
+        : this(null)
+    {
+    }
+
+    public InferenceService(ISettingsRepository? settingsRepository)
+    {
+        _settingsRepository = settingsRepository;
+    }
 
     public async Task LoadModelAsync(string modelPath, CancellationToken cancellationToken = default)
     {
@@ -43,6 +56,7 @@ public class InferenceService : IInferenceService
 
         // Unload current model if loaded
         UnloadModel();
+        var settings = await _settingsRepository.TryLoadAsync();
 
         await Task.Run(() =>
         {
@@ -55,15 +69,14 @@ public class InferenceService : IInferenceService
                 {
                     // Load model from metadata
                     var metadata = ModelSerializer.LoadMetadata(metadataPath);
+                    ComputeDevice.Apply(metadata.Configuration, settings);
                     _model = ModelSerializer.CreateModelFromMetadata(metadata);
                 }
                 else
                 {
                     // Create model with default configuration if no metadata
-                    var config = new ModelConfiguration
-                    {
-                        DevicePreference = DeviceManager.DevicePreference.Auto
-                    };
+                    var config = new ModelConfiguration();
+                    ComputeDevice.Apply(config, settings);
                     _model = new LanguageModel(config);
                 }
 

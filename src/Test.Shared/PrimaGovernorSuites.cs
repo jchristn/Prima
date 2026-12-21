@@ -741,7 +741,7 @@ namespace Test.Shared
         private static HardwareTelemetrySnapshot Pressure(ThermalPressureLevel level) => new HardwareTelemetrySnapshot { Source = "test", DeviceKind = HardwareDeviceKind.AppleSoc, ThermalPressure = level };
 
         /// <summary>Virtual clock: delays advance time instantly and are recorded.</summary>
-        private sealed class FakeClock : ISafetyClock
+        internal sealed class FakeClock : ISafetyClock
         {
             private TimeSpan _now;
 
@@ -778,7 +778,7 @@ namespace Test.Shared
         }
 
         /// <summary>Telemetry provider that replays scripted readings (the last one repeats).</summary>
-        private sealed class FakeTelemetryProvider : IHardwareTelemetryProvider
+        internal sealed class FakeTelemetryProvider : IHardwareTelemetryProvider
         {
             private readonly List<HardwareTelemetrySnapshot> _readings;
 

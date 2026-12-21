@@ -62,7 +62,8 @@ namespace Prima.Core
         }
 
         /// <summary>
-        /// Gets information about all text files in the data directory.
+        /// Gets the text files directly inside the data directory (<c>.txt</c>, <c>.md</c>, <c>.text</c>), sorted by
+        /// name so training order is the same on every platform.
         /// </summary>
         /// <returns>Array of FileInfo objects for each text file.</returns>
         public FileInfo[] GetTextFiles()
@@ -72,20 +73,14 @@ namespace Prima.Core
                 return (FileInfo[])_files.Clone();
             }
 
-            string[] filePaths = Directory.GetFiles(_dataDirectory, "*.txt");
+            IReadOnlyList<FileInfo> files = TrainingDataSource.Discover(_dataDirectory).TextFiles;
 
-            if (filePaths.Length == 0)
+            if (files.Count == 0)
             {
                 throw new InvalidOperationException($"No text files found in directory: {_dataDirectory}");
             }
 
-            FileInfo[] files = new FileInfo[filePaths.Length];
-            for (int i = 0; i < filePaths.Length; i++)
-            {
-                files[i] = new FileInfo(filePaths[i]);
-            }
-
-            return files;
+            return files.ToArray();
         }
 
         /// <summary>
