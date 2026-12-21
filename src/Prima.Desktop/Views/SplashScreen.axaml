@@ -20,7 +20,7 @@
 
     <Window.Styles>
         <!-- Logo pulse animation -->
-        <Style Selector="Image.LogoPulse">
+        <Style Selector="Canvas.LogoPulse">
             <Style.Animations>
                 <Animation Duration="0:0:1.5" IterationCount="Infinite">
                     <KeyFrame Cue="0%">
@@ -103,13 +103,15 @@
             <!-- Logo and title -->
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="16">
                 <!-- Application logo -->
-                <Image Source="avares://Prima.Desktop/Assets/logo.png" Width="80" Height="80" Classes="LogoPulse"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                       RenderOptions.BitmapInterpolationMode="HighQuality"/>
-
-                <!-- App name -->
-                <TextBlock Text="Prima" FontSize="32" FontWeight="Bold" HorizontalAlignment="Center"
-                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <Viewbox Height="150" HorizontalAlignment="Center" AutomationProperties.Name="Prima">
+                    <!-- Same proportions as assets/brand/Logo -->
+                    <Canvas Width="226" Height="312" Classes="LogoPulse">
+                        <Path Canvas.Left="13.7" Data="{StaticResource PrimaGlyphGeometry}" Fill="{DynamicResource BrandBrush}"
+                              Stretch="Uniform" Height="202.65"/>
+                        <Path Canvas.Top="251" Data="{StaticResource PrimaWordmarkGeometry}" Fill="{DynamicResource BrandBrush}"
+                              Stretch="Uniform" Width="226"/>
+                    </Canvas>
+                </Viewbox>
 
                 <!-- Tagline -->
                 <TextBlock Text="Language Model Training Studio" FontSize="14" HorizontalAlignment="Center"

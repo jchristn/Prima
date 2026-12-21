@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Prima logo" width="128">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/Logo/Prima-Logo-Light-Grey.svg">
+    <img src="assets/brand/Logo/Prima-Logo-Purple.svg" alt="Prima logo" width="140">
+  </picture>
 </p>
 
 <h1 align="center">Prima</h1>
@@ -216,7 +219,7 @@ TorchSharp is included as source in `third_party/TorchSharp`, with a prebuilt pa
 
 ```text
 Prima/
-├── assets/                 # Logo and screenshots
+├── assets/                 # Brand kit (logo, icons, palette) and screenshots
 ├── docs/design/            # Historical design plans
 ├── eng/                    # TorchSharp build: package, version, scripts, Linux ARM64 libtorch
 ├── sample/                 # Sample training data (Text/, JSONL/)

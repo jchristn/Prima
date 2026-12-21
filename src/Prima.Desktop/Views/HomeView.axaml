@@ -14,9 +14,9 @@
             <!-- Hero -->
             <Border Classes="Card" Padding="32,28">
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="24">
-                    <Image Source="avares://Prima.Desktop/Assets/logo.png"
-                           Width="88" Height="88" VerticalAlignment="Center"
-                           RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    <Path Data="{StaticResource PrimaGlyphGeometry}" Fill="{DynamicResource BrandBrush}"
+                          Stretch="Uniform" Height="72" Margin="8,0" VerticalAlignment="Center"
+                          AutomationProperties.Name="Prima logo" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <TextBlock Text="Welcome to Prima" Classes="PageTitle" FontSize="28" />

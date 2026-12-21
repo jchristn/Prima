@@ -1,0 +1,65 @@
+{
+  "purple": {
+    "name": "Prima Purple",
+    "hex": "#2D0454",
+    "rgb": [
+      45,
+      4,
+      84
+    ]
+  },
+  "violet": {
+    "name": "Violet",
+    "hex": "#7136AC",
+    "rgb": [
+      113,
+      54,
+      172
+    ]
+  },
+  "lilac": {
+    "name": "Lilac",
+    "hex": "#C2A3E6",
+    "rgb": [
+      194,
+      163,
+      230
+    ]
+  },
+  "mist": {
+    "name": "Mist",
+    "hex": "#F2EAFB",
+    "rgb": [
+      242,
+      234,
+      251
+    ]
+  },
+  "dark-grey": {
+    "name": "Dark Grey",
+    "hex": "#303030",
+    "rgb": [
+      48,
+      48,
+      48
+    ]
+  },
+  "grey": {
+    "name": "Grey",
+    "hex": "#767676",
+    "rgb": [
+      118,
+      118,
+      118
+    ]
+  },
+  "light-grey": {
+    "name": "Light Grey",
+    "hex": "#E5E5E5",
+    "rgb": [
+      229,
+      229,
+      229
+    ]
+  }
+}

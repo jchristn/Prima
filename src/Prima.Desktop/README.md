@@ -260,7 +260,7 @@ The libtorch backend (CUDA, CPU + Metal, or CPU) is chosen for the runtime given
 Prima.Desktop/
 ├── App.axaml(.cs)      # Application entry, theme and services
 ├── Program.cs          # Process entry point
-├── Assets/             # Icons and logo
+├── Assets/             # Window and app icons (from assets/brand)
 ├── Views/              # XAML views: ShellView (sidebar + workspace), HomeView, TrainingView,
 │                       #   FineTuningView, InferenceView, ModelLibraryView, DataLibraryView,
 │                       #   ConversionView, SettingsView, GpuMonitorView, WelcomeWizard, dialogs

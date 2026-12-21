@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <ApplicationIcon>Assets\favicon.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\prima.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

@@ -39,6 +39,9 @@ All notable changes to Prima are recorded here, newest first. The format follows
 - **GGUF exports load in llama.cpp.** They use llama.cpp's `gpt2` architecture, with fused Q/K/V and the byte tokenizer mapped to llama.cpp's byte-level BPE. Supported types are F32, F16, Q8_0 and Q4_0.
 - **ONNX exports are standard ONNX** and run in ONNX Runtime.
 
+### Brand
+- New Prima logo in the README and the desktop app (sidebar, Home, splash screen, window and executable icons), adapting to light and dark themes. The full brand kit is in `assets/brand`.
+
 ### Desktop app
 - Every screen has been redesigned on a shared light/dark design system: numbered steps, progressive disclosure, and empty and loading states.
 - Training and fine-tuning work end to end:
@@ -51,6 +54,7 @@ All notable changes to Prima are recorded here, newest first. The format follows
   - The Large preset is valid again.
   - Number parsing now accepts thousands separators.
   - The **Compute device** settings (preferred device, minimum GPU memory, always use the CPU) now apply to training, fine-tuning, inference and conversion.
+  - Opening the Models screen no longer crashes when a model file has been moved or deleted.
   - The Convert screen offers only the conversions that work: Prima to GGUF and Prima to ONNX.
 
 ### Command line

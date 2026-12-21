@@ -8,7 +8,7 @@
         x:Class="Prima.Desktop.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="Prima"
-        Icon="/Assets/favicon.ico"
+        Icon="/Assets/prima.ico"
         Width="1200" Height="800"
         MinWidth="800" MinHeight="600"
         WindowStartupLocation="CenterScreen">
