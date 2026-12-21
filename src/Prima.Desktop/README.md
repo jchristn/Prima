@@ -30,6 +30,8 @@ From the repository root, with the [.NET 10 SDK](https://dotnet.microsoft.com/do
 dotnet run --project src/Prima.Desktop -f net10.0
 ```
 
+Add `--verbose` to print startup details (data folder, database, backup, timing), for example `./Prima.Desktop --verbose` or `dotnet run --project src/Prima.Desktop -f net10.0 -- --verbose`. Problems are always printed.
+
 The first time, a short **Welcome to Prima** wizard explains what the app does and how its hardware safety works (tick **Don't show this again** to skip it next time). The app then opens on **Home**.
 
 A first model in four steps:

@@ -1,7 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
 using Material.Icons;
 using Prima.Desktop.Services;
-using System.Diagnostics;
+using Prima.Desktop.Utilities;
 
 namespace Prima.Desktop.ViewModels;
 
@@ -25,8 +25,8 @@ public partial class HomeViewModel : WorkspaceViewModel
 
     public string AppVersion => "v0.1.0";
     public string Copyright => "(c)2026 Joel Christner";
-    public string RepositoryUrl => "https://github.com/jchristn/prima";
-    public string LicenseUrl => "https://github.com/jchristn/prima/blob/main/LICENSE";
+    public string RepositoryUrl => WebLinks.Repository;
+    public string LicenseUrl => WebLinks.License;
 
     public string AppDescription =>
         "Prima is a desktop application for training, fine-tuning, and running small GPT-style language models " +
@@ -46,28 +46,12 @@ public partial class HomeViewModel : WorkspaceViewModel
     [RelayCommand]
     private void OpenRepository()
     {
-        OpenUrl(RepositoryUrl);
+        WebLinks.Open(RepositoryUrl);
     }
 
     [RelayCommand]
     private void OpenLicense()
     {
-        OpenUrl(LicenseUrl);
-    }
-
-    private static void OpenUrl(string url)
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = url,
-                UseShellExecute = true
-            });
-        }
-        catch
-        {
-            // Silently ignore if we can't open the URL
-        }
+        WebLinks.Open(LicenseUrl);
     }
 }

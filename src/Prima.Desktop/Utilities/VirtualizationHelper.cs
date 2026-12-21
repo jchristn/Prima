@@ -67,7 +67,7 @@ public static class PerformanceMonitor
         {
             _initialized = true;
             var elapsed = DateTime.UtcNow - _startupTime;
-            Console.WriteLine($"[Prima] Startup completed in {elapsed.TotalMilliseconds:F0}ms");
+            AppLog.Detail($"Startup completed in {elapsed.TotalMilliseconds:F0}ms");
             return elapsed;
         }
         return TimeSpan.Zero;
@@ -84,7 +84,7 @@ public static class PerformanceMonitor
 
         if (label != null)
         {
-            Console.WriteLine($"[Prima] {label}: {elapsed.TotalMilliseconds:F1}ms");
+            AppLog.Detail($"{label}: {elapsed.TotalMilliseconds:F1}ms");
         }
 
         return elapsed;
@@ -102,7 +102,7 @@ public static class PerformanceMonitor
 
         if (label != null)
         {
-            Console.WriteLine($"[Prima] {label}: {elapsed.TotalMilliseconds:F1}ms");
+            AppLog.Detail($"{label}: {elapsed.TotalMilliseconds:F1}ms");
         }
 
         return elapsed;

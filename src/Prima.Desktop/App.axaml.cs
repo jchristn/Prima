@@ -12,6 +12,7 @@ using Prima.Desktop.Utilities;
 using Prima.Desktop.ViewModels;
 using Prima.Desktop.Views;
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -19,6 +20,8 @@ namespace Prima.Desktop;
 
 public partial class App : Application
 {
+    private static readonly TimeSpan MinimumSplashTime = TimeSpan.FromSeconds(2);
+
     public static IServiceProvider Services { get; private set; } = null!;
     public static App? Instance { get; private set; }
 
@@ -141,15 +144,17 @@ public partial class App : Application
         try
         {
             PerformanceMonitor.MarkStartupBegin();
-            Console.WriteLine("[Prima] OnFrameworkInitializationCompleted starting...");
+            AppLog.Detail("OnFrameworkInitializationCompleted starting...");
 
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
-                Console.WriteLine("[Prima] Desktop lifetime detected");
+                AppLog.Detail("Desktop lifetime detected");
 
                 // Show splash screen
                 var splash = new SplashScreen();
                 splash.Show();
+                var splashShown = Stopwatch.StartNew();
+                ApplyDockIcon();
 
                 // Initialize in background
                 await Task.Run(() =>
@@ -160,62 +165,79 @@ public partial class App : Application
                     var services = new ServiceCollection();
                     ConfigureServices(services);
                     Services = services.BuildServiceProvider();
-                    Console.WriteLine("[Prima] Services configured");
+                    AppLog.Detail("Services configured");
 
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => splash.UpdateMessage("Checking database..."));
 
                     // Run database migrations
                     PerformMigrations();
-                    Console.WriteLine("[Prima] Migrations complete");
+                    AppLog.Detail("Migrations complete");
 
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => splash.UpdateMessage("Creating backup..."));
 
                     // Create startup backup
                     CreateStartupBackup();
-                    Console.WriteLine("[Prima] Startup backup complete");
+                    AppLog.Detail("Startup backup complete");
 
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => splash.UpdateMessage("Applying settings..."));
 
                     // Apply saved theme (must be done on UI thread)
                     Avalonia.Threading.Dispatcher.UIThread.Invoke(() => ApplyStartupTheme());
-                    Console.WriteLine("[Prima] Theme applied");
+                    AppLog.Detail("Theme applied");
+
+                    // Loading the native engine can take seconds; done here, the splash screen stays responsive
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => splash.UpdateMessage("Checking your hardware..."));
+                    AppLog.Detail($"Apple Metal available: {Prima.Core.RngUtilities.IsMpsAvailable}");
                 });
 
                 splash.UpdateMessage("Starting application...");
 
-                // Brief delay to show final message
-                await Task.Delay(300);
-
-                Console.WriteLine("[Prima] Creating MainWindow...");
+                AppLog.Detail("Creating MainWindow...");
                 var mainWindow = new MainWindow
                 {
                     DataContext = Services.GetRequiredService<MainWindowViewModel>(),
                 };
-                Console.WriteLine("[Prima] MainWindow created");
+                AppLog.Detail("MainWindow created");
 
                 // Restore window position and size
                 RestoreWindowState(mainWindow);
-                Console.WriteLine("[Prima] Window state restored");
+                AppLog.Detail("Window state restored");
+
+                // Keep the splash up long enough to read
+                var remaining = MinimumSplashTime - splashShown.Elapsed;
+                if (remaining > TimeSpan.Zero)
+                {
+                    await Task.Delay(remaining);
+                }
 
                 desktop.MainWindow = mainWindow;
                 mainWindow.Show();
-                Console.WriteLine("[Prima] MainWindow shown");
+                AppLog.Detail("MainWindow shown");
 
                 // Close splash screen
                 splash.Close();
-                Console.WriteLine("[Prima] Splash screen closed");
+                AppLog.Detail("Splash screen closed");
 
                 // Mark startup complete and log timing
                 PerformanceMonitor.MarkStartupComplete();
             }
 
             base.OnFrameworkInitializationCompleted();
-            Console.WriteLine("[Prima] OnFrameworkInitializationCompleted done");
+            AppLog.Detail("OnFrameworkInitializationCompleted done");
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Prima] FATAL: {ex}");
+            AppLog.Detail($"Startup failed: {ex}"); // Reported by Program.Main
             throw;
+        }
+    }
+
+    private static void ApplyDockIcon()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            using var png = Avalonia.Platform.AssetLoader.Open(new Uri("avares://Prima.Desktop/Assets/prima-dock.png"));
+            AppLog.Detail($"Dock icon applied: {MacDockIcon.TryApply(png)}");
         }
     }
 
@@ -226,21 +248,21 @@ public partial class App : Application
             var migrationService = Services.GetRequiredService<IDatabaseMigrationService>();
             if (migrationService.IsMigrationNeededAsync().GetAwaiter().GetResult())
             {
-                Console.WriteLine("[Prima] Migration needed, running migrations...");
+                AppLog.Detail("Migration needed, running migrations...");
                 var result = migrationService.MigrateAsync().GetAwaiter().GetResult();
                 if (result.Success)
                 {
-                    Console.WriteLine($"[Prima] Migrated from {result.FromVersion} to {result.ToVersion}");
+                    AppLog.Detail($"Migrated from {result.FromVersion} to {result.ToVersion}");
                 }
                 else
                 {
-                    Console.WriteLine($"[Prima] Migration failed: {result.ErrorMessage}");
+                    AppLog.Problem($"Migration failed: {result.ErrorMessage}");
                 }
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Prima] Migration check failed: {ex}");
+            AppLog.Problem("Migration check failed", ex);
         }
     }
 
@@ -252,14 +274,14 @@ public partial class App : Application
             var backupPath = migrationService.CreateBackupAsync().GetAwaiter().GetResult();
             if (backupPath != null)
             {
-                Console.WriteLine($"[Prima] Created backup at: {backupPath}");
+                AppLog.Detail($"Created backup at: {backupPath}");
             }
             // Clean up old backups (keep last 7)
             migrationService.CleanupBackupsAsync(7).GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Prima] Backup creation failed: {ex}");
+            AppLog.Problem("Backup creation failed", ex);
         }
     }
 
@@ -267,19 +289,19 @@ public partial class App : Application
     {
         try
         {
-            Console.WriteLine("[Prima] ApplyStartupTheme: Getting settings repo...");
+            AppLog.Detail("ApplyStartupTheme: Getting settings repo...");
             var settingsRepo = Services.GetRequiredService<ISettingsRepository>();
-            Console.WriteLine("[Prima] ApplyStartupTheme: Loading settings...");
+            AppLog.Detail("ApplyStartupTheme: Loading settings...");
             var settings = settingsRepo.LoadAsync().GetAwaiter().GetResult();
-            Console.WriteLine($"[Prima] ApplyStartupTheme: Setting theme to {settings.Theme}...");
+            AppLog.Detail($"ApplyStartupTheme: Setting theme to {settings.Theme}...");
             SetTheme(settings.Theme);
             SetAccentColor(settings.AccentColor);
             SetFontSize(settings.FontSize);
-            Console.WriteLine("[Prima] ApplyStartupTheme: Done");
+            AppLog.Detail("ApplyStartupTheme: Done");
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Prima] ApplyStartupTheme failed: {ex}");
+            AppLog.Problem("Could not apply the saved theme", ex);
             // Use default theme if settings can't be loaded
             SetTheme("Default");
         }
@@ -321,7 +343,7 @@ public partial class App : Application
                 }
                 else
                 {
-                    Console.WriteLine($"[Prima] Saved position ({settings.WindowX}, {settings.WindowY}) is off-screen, using default");
+                    AppLog.Detail($"Saved position ({settings.WindowX}, {settings.WindowY}) is off-screen, using default");
                 }
             }
 
@@ -339,20 +361,20 @@ public partial class App : Application
 
     private static void ConfigureServices(IServiceCollection services)
     {
-        Console.WriteLine("[Prima] ConfigureServices starting...");
+        AppLog.Detail("ConfigureServices starting...");
 
         // Get application data path
         var appDataPath = GetAppDataPath();
-        Console.WriteLine($"[Prima] App data path: {appDataPath}");
+        AppLog.Detail($"App data path: {appDataPath}");
         Directory.CreateDirectory(appDataPath);
 
         // Database
         var dbPath = Path.Combine(appDataPath, "prima.db");
-        Console.WriteLine($"[Prima] Database path: {dbPath}");
-        Console.WriteLine("[Prima] Initializing database...");
+        AppLog.Detail($"Database path: {dbPath}");
+        AppLog.Detail("Initializing database...");
         services.AddSingleton<IPrimaDatabase>(sp =>
         {
-            Console.WriteLine("[Prima] IPrimaDatabase factory called");
+            AppLog.Detail("IPrimaDatabase factory called");
             return PrimaDatabase.InitializeAsync(dbPath).GetAwaiter().GetResult();
         });
 

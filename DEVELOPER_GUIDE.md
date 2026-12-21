@@ -555,7 +555,7 @@ public static class GgufConstants
 
 ## Automated Tests
 
-All automated coverage lives in `src/Test.Shared` as Touchstone descriptors (230 cases) and runs through three front ends:
+All automated coverage lives in `src/Test.Shared` as Touchstone descriptors (231 cases) and runs through three front ends:
 
 ```bash
 dotnet run  --project src/Test.Automated -f net10.0   # console runner, one framework
@@ -563,7 +563,7 @@ dotnet test src/Test.Xunit                            # xUnit adapter, net8.0 an
 dotnet test src/Test.Nunit                            # NUnit adapter, net8.0 and net10.0
 ```
 
-Each front end runs the same 230 cases per target framework. The suite trains and exports tiny models on whatever device is available; checks that need a particular GPU (such as Apple Metal seeding) return early on machines without one.
+Each front end runs the same 231 cases per target framework. The suite trains and exports tiny models on whatever device is available; checks that need a particular GPU (such as Apple Metal seeding) return early on machines without one.
 
 The shared descriptors cover:
 

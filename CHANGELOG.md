@@ -55,6 +55,11 @@ All notable changes to Prima are recorded here, newest first. The format follows
   - Number parsing now accepts thousands separators.
   - The **Compute device** settings (preferred device, minimum GPU memory, always use the CPU) now apply to training, fine-tuning, inference and conversion.
   - Opening the Models screen no longer crashes when a model file has been moved or deleted.
+  - Starting the app from a terminal prints one line; `--verbose` shows the startup details.
+  - The Training screen recognizes Apple GPUs. It said training would use the CPU, although it ran on Metal.
+  - The Training screen fills in the automatic file name as soon as it opens, and **Train another model** picks a new name instead of overwriting the model just trained.
+  - The splash screen stays for at least two seconds and shows the logo, tagline, copyright, and GitHub and Discord links.
+  - On macOS the Dock and app switcher show the Prima icon when the app is run without an app bundle.
   - The Convert screen offers only the conversions that work: Prima to GGUF and Prima to ONNX.
 
 ### Command line

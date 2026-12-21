@@ -126,6 +126,15 @@ public partial class TrainingViewModel : WorkspaceViewModel
         }
     }
 
+    partial void OnAutoGenerateOutputPathChanged(bool value)
+    {
+        if (value)
+        {
+            SelectedOutputModel = null;
+            AutoGenerateOutput();
+        }
+    }
+
     /// <summary>
     /// Auto-generates the output path based on model name and timestamp.
     /// </summary>
@@ -335,17 +344,21 @@ public partial class TrainingViewModel : WorkspaceViewModel
     [ObservableProperty] private ModelEntry? _selectedOutputModel;
     [ObservableProperty] private bool _overwriteExistingModel;
 
-    partial void OnSelectedOutputModelChanged(ModelEntry? value)
+    partial void OnSelectedOutputModelChanged(ModelEntry? oldValue, ModelEntry? newValue)
     {
-        if (value != null)
+        if (newValue != null)
         {
-            OutputPath = value.FilePath;
+            OutputPath = newValue.FilePath;
             AutoGenerateOutputPath = false;
             OverwriteExistingModel = true;
         }
         else
         {
             OverwriteExistingModel = false;
+            if (oldValue != null && OutputPath == oldValue.FilePath)
+            {
+                AutoGenerateOutputPath = true; // No longer replacing that model, so stop pointing at its file
+            }
         }
     }
 
@@ -579,6 +592,11 @@ public partial class TrainingViewModel : WorkspaceViewModel
 
     public override async void OnNavigatedTo()
     {
+        if (AutoGenerateOutputPath && string.IsNullOrEmpty(OutputPath))
+        {
+            AutoGenerateOutput();
+        }
+
         await LoadAvailableDatasetsAsync();
         await LoadAvailableModelsAsync();
         RefreshDeviceInfo();
@@ -595,6 +613,13 @@ public partial class TrainingViewModel : WorkspaceViewModel
             CurrentDeviceName = metrics.DeviceName;
             CurrentDeviceMemory = FormatBytes(metrics.MemoryTotalBytes);
             CurrentDeviceStatus = metrics.Status == GpuStatus.Normal ? "Ready" : metrics.Status.ToString();
+        }
+        else if (Prima.Core.RngUtilities.IsMpsAvailable)
+        {
+            HasGpuAvailable = true;
+            CurrentDeviceName = "Apple GPU (Metal)";
+            CurrentDeviceMemory = "";
+            CurrentDeviceStatus = "Ready · shares system memory";
         }
         else
         {
@@ -1079,6 +1104,11 @@ public partial class TrainingViewModel : WorkspaceViewModel
         CompletedModelPath = null;
         LossHistory.Clear();
         _lossPoints.Clear();
+
+        if (AutoGenerateOutputPath)
+        {
+            AutoGenerateOutput(); // A new name, so the next run does not overwrite the model just trained
+        }
     }
 
     [RelayCommand]

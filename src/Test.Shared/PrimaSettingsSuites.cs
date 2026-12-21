@@ -10,6 +10,7 @@ namespace Test.Shared
     using Prima.Desktop.Data;
     using Prima.Desktop.Models;
     using Prima.Desktop.Services;
+    using Prima.Desktop.ViewModels;
     using Touchstone.Core;
 
     /// <summary>
@@ -197,6 +198,42 @@ namespace Test.Shared
                         }
 
                         TestAssertion.Equal(2, updated, "Every model should be listed.");
+                    }),
+
+                    new TestCaseDescriptor(SuiteId, "TrainingScreenNamesFile", "The Training screen names the output file automatically and reports the real GPU", ct =>
+                    {
+                        using TestPathScope scope = new TestPathScope("prima_training_screen");
+                        PrimaDatabaseStub database = new PrimaDatabaseStub(scope.PathValue);
+                        using GpuMonitorService monitor = new GpuMonitorService(new SettingsRepository(database), new ThermalEventRepository(database));
+                        TrainingRunRepository runs = new TrainingRunRepository(database);
+                        ModelRepository models = new ModelRepository(database);
+                        DatasetRepository datasets = new DatasetRepository(database, runs);
+                        TrainingViewModel screen = new TrainingViewModel(new TrainingService(models, datasets, runs, monitor), null!, datasets, models, monitor, null!);
+
+                        screen.OnNavigatedTo();
+                        TestAssertion.True(screen.AutoGenerateOutputPath, "Automatic naming should be on by default.");
+                        TestAssertion.True(IsAutomatic(screen.OutputPath), "The file should be named when the screen opens.");
+
+                        ModelEntry existing = new ModelEntry { Name = "existing", FilePath = Path.Combine(scope.PathValue, "existing.bin") };
+                        screen.SelectedOutputModel = existing;
+                        TestAssertion.Equal(existing.FilePath, screen.OutputPath, "Replacing a model should use its file.");
+                        screen.SelectedOutputModel = null;
+                        TestAssertion.True(screen.AutoGenerateOutputPath && IsAutomatic(screen.OutputPath), "Clearing the choice should not leave the old model's file selected.");
+
+                        screen.AutoGenerateOutputPath = false;
+                        screen.OutputPath = existing.FilePath;
+                        screen.AutoGenerateOutputPath = true;
+                        TestAssertion.True(IsAutomatic(screen.OutputPath), "Ticking the box should name the file.");
+
+                        screen.OutputPath = existing.FilePath;
+                        screen.TrainAnotherCommand.Execute(null);
+                        TestAssertion.True(IsAutomatic(screen.OutputPath), "Training another model should not reuse the last file.");
+
+                        screen.RefreshDeviceInfoCommand.Execute(null);
+                        TestAssertion.Equal(monitor.IsGpuAvailable || RngUtilities.IsMpsAvailable, screen.HasGpuAvailable, "Apple GPUs count as GPUs.");
+                        return Task.CompletedTask;
+
+                        static bool IsAutomatic(string? path) => Path.GetFileName(path)?.StartsWith("MyModel_", StringComparison.Ordinal) == true;
                     }),
 
                     new TestCaseDescriptor(SuiteId, "DesktopContinuesInterruptedRun", "The desktop app finds, continues and then forgets an interrupted run", async ct =>
