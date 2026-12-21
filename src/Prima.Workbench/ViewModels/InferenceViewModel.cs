@@ -50,7 +50,10 @@ public partial class InferenceViewModel : WorkspaceViewModel
     // Model Selection
     [ObservableProperty] private string? _selectedModelPath;
     [ObservableProperty] private string _modelInfo = "No model loaded";
-    [ObservableProperty] private bool _isModelLoaded;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(GenerateCommand))]
+    private bool _isModelLoaded;
+
     [ObservableProperty] private bool _isLoadingModel;
 
     // Model Architecture Details (from metadata)
@@ -91,7 +94,10 @@ public partial class InferenceViewModel : WorkspaceViewModel
         }
     }
 
-    [ObservableProperty] private bool _isGenerating;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(GenerateCommand))]
+    private bool _isGenerating;
+
     [ObservableProperty] private int _tokenCount;
     [ObservableProperty] private float _tokensPerSecond;
 

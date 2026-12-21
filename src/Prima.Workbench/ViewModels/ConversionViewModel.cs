@@ -330,6 +330,20 @@ public partial class ConversionViewModel : WorkspaceViewModel
         await _conversionService.ConvertAsync(config);
     }
 
+    /// <summary>
+    /// Whether the buttons can be used depends on the files chosen and on the queue, so they are checked after every change.
+    /// </summary>
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        ConvertNowCommand.NotifyCanExecuteChanged();
+        AddToQueueCommand.NotifyCanExecuteChanged();
+        StartQueueCommand.NotifyCanExecuteChanged();
+        PauseQueueCommand.NotifyCanExecuteChanged();
+        ResumeQueueCommand.NotifyCanExecuteChanged();
+        ClearQueueCommand.NotifyCanExecuteChanged();
+    }
+
     private bool CanConvert() => !IsConverting && !string.IsNullOrEmpty(SourcePath);
 
     [RelayCommand]

@@ -39,7 +39,7 @@ namespace Prima.Tui.Screens
             DataLibraryViewModel data = Find<DataLibraryViewModel>();
             return new Page[]
             {
-                new HomeScreen(ui, Find<HomeViewModel>(), models, data),
+                new HomeScreen(ui, Find<HomeViewModel>()),
                 new TrainingScreen(ui, Find<TrainingViewModel>()),
                 new FineTuningScreen(ui, Find<FineTuningViewModel>()),
                 new InferenceScreen(ui, Find<InferenceViewModel>(), services.GetRequiredService<IModelRepository>()),

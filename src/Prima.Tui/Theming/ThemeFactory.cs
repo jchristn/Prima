@@ -70,7 +70,7 @@ namespace Prima.Tui.Theming
                 "PURPLE" => 5,
                 "ORANGE" => 3,
                 "RED" => 1,
-                _ => 4
+                _ => 6 // Cyan. The palette's blue is nearly black in many dark terminals.
             };
 
             return new Theme(

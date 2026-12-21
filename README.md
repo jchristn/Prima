@@ -75,8 +75,10 @@ Prima trains small models from scratch, from thousands to tens of millions of pa
 
 <p align="center">
   <img src="assets/screenshots/training-dark-progress.png" alt="Training in progress in the desktop app's dark theme, with loss, speed and time remaining" width="49%">
-  <img src="assets/screenshots/models-light-details.png" alt="The Models screen showing a trained model's details" width="49%">
+  <img src="assets/screenshots/tui-training.png" alt="The terminal app training a model, with epoch and batch progress, loss, speed, time remaining and a loss chart" width="49%">
 </p>
+
+<p align="center"><em>The same kind of run in the desktop app and in the terminal app.</em></p>
 
 ## Platform Support
 
@@ -112,6 +114,13 @@ dotnet run --project src/Prima.Desktop -f net10.0
 2. **Training**: choose that dataset, pick the **Small (Fast)** preset, and press **Start training**.
 3. When it finishes, click **Try it in Inference**, type a prompt and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>.
 
+<p align="center">
+  <img src="assets/screenshots/data-light.png" alt="The desktop app's Data screen, listing four datasets with their size, tokens and status" width="49%">
+  <img src="assets/screenshots/models-light-details.png" alt="The desktop app's Models screen, listing two trained models and a GGUF export, with the details of one open" width="49%">
+  <img src="assets/screenshots/inference-light.png" alt="The desktop app's Inference screen with a prompt, the generated text and the generation settings" width="49%">
+  <img src="assets/screenshots/conversion-light.png" alt="The desktop app's Convert screen, ready to export a model to GGUF" width="49%">
+</p>
+
 The [desktop guide](src/Prima.Desktop/README.md) tours every screen.
 
 ### Terminal App
@@ -124,6 +133,13 @@ prima
 ```
 
 On Windows, run `scripts\windows\install-tool.bat`. The app has the desktop app's screens and shares its models, data and settings. Each folder also has `reinstall-tool` (after `git pull`) and `remove-tool`. The tool takes about half a GB on disk, or up to 10 GB with CUDA for an NVIDIA GPU.
+
+<p align="center">
+  <img src="assets/screenshots/tui-home.png" alt="The terminal app's Home screen with the numbered menu and the steps to get started" width="49%">
+  <img src="assets/screenshots/tui-models.png" alt="The terminal app's Models screen, listing two trained models and a GGUF export" width="49%">
+  <img src="assets/screenshots/tui-data.png" alt="The terminal app's Data screen, listing four datasets and the actions for the selected one" width="49%">
+  <img src="assets/screenshots/tui-inference.png" alt="The terminal app's Inference screen with a prompt and the generated text" width="49%">
+</p>
 
 The [terminal app guide](TUI.md) covers the screens, keys, options and fixes for common problems.
 
@@ -166,6 +182,23 @@ Training ends with a summary and the commands to try next:
 ```
 
 A one-epoch tiny model writes word-like fragments. Drop `--device=cpu` to use your GPU, raise `--epochs`, `--layers` and `--embedding`, and give it more text to get real sentences. [Model Concepts](REFERENCE.md) suggests sizes for your hardware, every option is in the **[Command-Line Reference](CLI.md)**, and each tool explains itself with `--help`.
+
+Longer runs with the default model size look like this:
+
+<p align="center">
+  <img src="assets/screenshots/cli-training.png" alt="Prima.Training in a terminal: the run settings, hardware, safety limits, loss for each epoch and the commands to try next" width="49%">
+  <img src="assets/screenshots/cli-finetuning.png" alt="Prima.FineTuning teaching the trained model a second book, with the loss falling from 2.36 to 1.81" width="49%">
+</p>
+
+<p align="center">
+  <img src="assets/screenshots/cli-inference.png" alt="Prima.Inference continuing a prompt with a trained model, at 82 tokens per second" width="720">
+</p>
+
+To try things step by step instead, the interactive console trains, loads, prompts and shows tokens from one prompt. Start it with `dotnet run --project src/Test -f net10.0`:
+
+<p align="center">
+  <img src="assets/screenshots/console.png" alt="The interactive console loading a model, listing the tokens of a text and generating from a prompt" width="620">
+</p>
 
 > [!TIP]
 > Not sure what your machine will use? Run `dotnet run --project src/Prima.Training -f net10.0 -- --device-info`.

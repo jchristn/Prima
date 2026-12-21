@@ -121,6 +121,38 @@ namespace Test.Shared
                         TestAssertion.Equal(2, (await second.LoadAsync(seen)).Count, "The changed list.");
                     }),
 
+                    Async("LoadsAtOnceAgree", "Screens that load a list at the same moment all get it", async folder =>
+                    {
+                        string file = Path.Combine(folder, "numbers.json");
+                        await new JsonListStore<int>(file).SaveAsync(Enumerable.Range(0, 50000).ToList());
+                        JsonListStore<int> store = new JsonListStore<int>(file);
+                        List<int> before = new List<int>();
+                        List<int>[] loaded = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => store.LoadAsync(before))));
+                        TestAssertion.True(loaded.All(list => list.Count == 50000 && ReferenceEquals(list, loaded[0])), "Every load should return the same, full list.");
+                    }),
+
+                    TuiCase.App(_SuiteId, "ButtonsFollowTheForm", "Commands say when they can be used, so that the desktop buttons are enabled", (app, folder) =>
+                    {
+                        ConversionViewModel conversion = (ConversionViewModel)app.Host.Shell.Pages["conversion"].ViewModel;
+                        InferenceViewModel inference = (InferenceViewModel)app.Host.Shell.Pages["inference"].ViewModel;
+                        bool convert = conversion.ConvertNowCommand.CanExecute(null);
+                        bool queue = conversion.AddToQueueCommand.CanExecute(null);
+                        bool generate = inference.GenerateCommand.CanExecute(null);
+                        TestAssertion.True(!convert && !queue && !generate, "Nothing is chosen yet.");
+
+                        // A button only asks again when the command raises this event.
+                        conversion.ConvertNowCommand.CanExecuteChanged += (sender, e) => convert = conversion.ConvertNowCommand.CanExecute(null);
+                        conversion.AddToQueueCommand.CanExecuteChanged += (sender, e) => queue = conversion.AddToQueueCommand.CanExecute(null);
+                        inference.GenerateCommand.CanExecuteChanged += (sender, e) => generate = inference.GenerateCommand.CanExecute(null);
+                        app.Host.Ui.Loop.Post(_ =>
+                        {
+                            conversion.SourcePath = Path.Combine(folder, "model.bin");
+                            conversion.TargetPath = Path.Combine(folder, "model.gguf");
+                            inference.IsModelLoaded = true;
+                        }, null);
+                        app.WaitUntil(() => convert && queue && generate, "the three buttons");
+                    }),
+
                     TuiCase.App(_SuiteId, "OverlappingLoadsDoNotRepeat", "Loading a list twice at the same time shows each entry once", (app, folder) =>
                     {
                         ObservableCollection<int> list = new ObservableCollection<int>();

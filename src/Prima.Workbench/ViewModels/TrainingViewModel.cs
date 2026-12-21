@@ -368,6 +368,7 @@ public partial class TrainingViewModel : WorkspaceViewModel
     // Training Progress
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowConfiguration))]
+    [NotifyCanExecuteChangedFor(nameof(StartTrainingCommand))]
     private bool _isTraining;
 
     [ObservableProperty] private bool _isPaused;

@@ -14,6 +14,15 @@ All notable changes to Prima are recorded here, newest first. The format follows
 ### Reliability
 - **Training no longer crashes at random in Release builds.** The garbage collector could free tensors and numbers that libtorch was still using, which ended the process without a message. This affected the desktop app and the CLIs too. Generation and export are protected the same way.
 
+### Fixed
+- In the desktop app, **Generate**, **Convert now** and the conversion queue's buttons become available as soon as a model or file is chosen. They could stay gray.
+- Lists no longer come up empty at times when two screens load at the same moment. The terminal app's Models screen did this when Prima was started on it.
+- The terminal app's Home screen counts the models and data in the library from the start.
+- The terminal app's default accent color is cyan when it uses the terminal's own colors. Blue was hard to read on dark backgrounds.
+
+### Documentation
+- The README and the guides have new screenshots of the desktop app, the terminal app, the command-line tools and the interactive console, all taken from real runs.
+
 ### Continuous integration
 - GitHub Actions runs the test suite on Linux for every push. Started by hand, it also covers Windows and macOS and tries the install scripts.
 

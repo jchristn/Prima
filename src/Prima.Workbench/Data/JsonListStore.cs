@@ -15,7 +15,9 @@ namespace Prima.Workbench.Data
     public class JsonListStore<T>
     {
         private readonly string _FilePath;
+        private readonly SemaphoreSlim _Gate = new SemaphoreSlim(1, 1);
         private FileStamp? _LastSeen;
+        private List<T>? _Items;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="JsonListStore{T}"/> class.
@@ -37,16 +39,26 @@ namespace Prima.Workbench.Data
         {
             ArgumentNullException.ThrowIfNull(current);
 
-            FileStamp? stamp = FileStamp.Read(_FilePath);
-            if (stamp == null || stamp.Equals(_LastSeen))
+            // Two screens may load at the same moment. One at a time, and both get the same list; otherwise the second
+            // would see that the file is known already and go on with the list from before the first one was done.
+            await _Gate.WaitAsync(token).ConfigureAwait(false);
+            try
             {
-                return current;
-            }
+                FileStamp? stamp = FileStamp.Read(_FilePath);
+                if (stamp == null || stamp.Equals(_LastSeen))
+                {
+                    return _Items ?? current;
+                }
 
-            string json = await File.ReadAllTextAsync(_FilePath, token).ConfigureAwait(false);
-            List<T> loaded = JsonSerializer.Deserialize<List<T>>(json) ?? new List<T>();
-            _LastSeen = stamp;
-            return loaded;
+                string json = await File.ReadAllTextAsync(_FilePath, token).ConfigureAwait(false);
+                _Items = JsonSerializer.Deserialize<List<T>>(json) ?? new List<T>();
+                _LastSeen = stamp;
+                return _Items;
+            }
+            finally
+            {
+                _Gate.Release();
+            }
         }
 
         /// <summary>
@@ -59,9 +71,18 @@ namespace Prima.Workbench.Data
         {
             ArgumentNullException.ThrowIfNull(items);
 
-            string json = JsonSerializer.Serialize(items, new JsonSerializerOptions { WriteIndented = true });
-            await AtomicFile.WriteAllTextAsync(_FilePath, json, token).ConfigureAwait(false);
-            _LastSeen = FileStamp.Read(_FilePath);
+            await _Gate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                string json = JsonSerializer.Serialize(items, new JsonSerializerOptions { WriteIndented = true });
+                await AtomicFile.WriteAllTextAsync(_FilePath, json, token).ConfigureAwait(false);
+                _Items = items;
+                _LastSeen = FileStamp.Read(_FilePath);
+            }
+            finally
+            {
+                _Gate.Release();
+            }
         }
     }
 }

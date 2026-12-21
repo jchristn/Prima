@@ -17,14 +17,10 @@ namespace Prima.Tui.Screens
         /// </summary>
         /// <param name="ui">Theme, text and loop.</param>
         /// <param name="vm">The view model.</param>
-        /// <param name="library">Supplies the library.</param>
-        /// <param name="data">Supplies the datasets.</param>
-        public HomeScreen(UiContext ui, HomeViewModel vm, ModelLibraryViewModel library, DataLibraryViewModel data)
+        public HomeScreen(UiContext ui, HomeViewModel vm)
             : base(ui, "home", vm)
         {
             ArgumentNullException.ThrowIfNull(vm);
-            ArgumentNullException.ThrowIfNull(library);
-            ArgumentNullException.ThrowIfNull(data);
 
             IReadOnlyList<string> logo = SplashView.ReadLogo(ui.Ascii);
             Section(null);
@@ -51,8 +47,8 @@ namespace Prima.Tui.Screens
             Section("home.library", null, true);
             Facts(() => new LabeledValue[]
             {
-                Fact("screen.models", library.Models.Count.ToString(ui.Text.Culture)),
-                Fact("screen.data", data.Datasets.Count.ToString(ui.Text.Culture))
+                Fact("screen.models", vm.ModelCount.ToString(ui.Text.Culture)),
+                Fact("screen.data", vm.DatasetCount.ToString(ui.Text.Culture))
             });
             Buttons(
                 Command("home.models", vm.GoToCommand, () => "models"),

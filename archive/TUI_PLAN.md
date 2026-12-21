@@ -8,7 +8,7 @@ What turned out differently:
 - The menu stays open from 100 columns. The app asks for more room below 60 by 18.
 - Real use exposed a crash in Release builds: the garbage collector freed tensors and numbers that libtorch was still using. It affected every Prima app and is fixed in `Prima.Core` and in Prima's TorchSharp.
 - Closing the terminal window during training saves a checkpoint too.
-- Not run: the scripts on real WSL and Windows machines, and training on an NVIDIA GPU. WSL detection was tested with a simulated kernel name, and the CUDA package was built and installed on a Mac.
+- Not run: the scripts on a real WSL machine, and training on an NVIDIA GPU. WSL detection was tested with a simulated kernel name, and the CUDA package was built and installed on a Mac. The tests and install scripts pass on Windows, Linux and macOS in GitHub Actions.
 
 A terminal app for Prima that does what the desktop app does, plus the parts of the interactive console the desktop app lacks. It installs as a global .NET tool, so you open it by typing `prima`.
 

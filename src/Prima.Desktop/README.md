@@ -91,7 +91,7 @@ The size presets set:
 
 **Stopping keeps your progress.** Stop saves a checkpoint, and checkpoints are also saved while training runs. Start training again with the same model name, settings and data and Prima offers to **Continue** the interrupted run or **Start over**. Fine-tuning works the same way.
 
-<img src="../../assets/screenshots/training-dark-progress.png" alt="Training in progress in the dark theme, showing epoch 3 of 10, loss and speed" width="820">
+<img src="../../assets/screenshots/training-dark-progress.png" alt="Training in progress in the dark theme, showing epoch 2 of 3, the loss chart and the speed" width="820">
 
 **When it finishes**, you see the final loss, duration and file path, with **Try it in Inference**, **Open in Model Library** and **Train another model**.
 
@@ -114,6 +114,8 @@ Press **Start fine-tuning** (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). Progress and com
 
 Load a model, give it a prompt, and see what it writes.
 
+<img src="../../assets/screenshots/inference-light.png" alt="The Inference screen with a prompt, the generated text and the generation settings" width="820">
+
 - **Model**: **Load model…** opens a `.bin` file (or use **Chat** from the Model Library, or **Try it in Inference** after training, which load the model for you). The card shows the file, architecture, tokenizer, context length and parameter count. **Unload** frees memory.
 - **Prompt**: type the start of some text. **Insert a template…** offers starting points, and the ▲/▼ buttons step through earlier prompts. **Generate** (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>); **Stop** (<kbd>Esc</kbd>).
 - **Output**: the generated text with a token count, plus **Copy**, **Save…** and **Clear**.
@@ -124,7 +126,7 @@ Load a model, give it a prompt, and see what it writes.
 
 Every model you've trained, fine-tuned or imported, with **search**, **Format** / **Status** filters and **Sort**.
 
-<img src="../../assets/screenshots/models-light-details.png" alt="The Model Library listing four models, with the details panel open" width="820">
+<img src="../../assets/screenshots/models-light-details.png" alt="The Model Library listing two trained models and a GGUF export, with the details panel open" width="820">
 
 Each row shows the format, file size, architecture, tokenizer, final loss and badges (**Ready**, **Fine-tuned**, **File missing**). Row actions:
 
@@ -142,6 +144,8 @@ Each row shows the format, file size, architecture, tokenizer, final loss and ba
 **Import model…** adds an existing `.bin`, `.gguf` or `.onnx` file. Only Prima `.bin` models can be used for Inference, Fine-Tuning and Convert.
 
 ## Data Library
+
+<img src="../../assets/screenshots/data-light.png" alt="The Data Library listing four datasets with their size, tokens and status" width="820">
 
 Folders and files of text to train or fine-tune on. Prima reads them in place; nothing is copied.
 

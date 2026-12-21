@@ -4,6 +4,8 @@
 
 It needs a terminal of at least 60 by 18 characters. It uses the same library and settings as the desktop app, and both can be open at once.
 
+![Training a model in the terminal app, with progress and a loss chart](assets/screenshots/tui-training.png)
+
 ## Install
 
 From a clone of the repository, with the .NET 10 (or .NET 8) SDK installed:
@@ -53,6 +55,10 @@ dotnet run --project src/Prima.Tui --framework net10.0
 | `Alt+8` | Monitor | Temperature, load and the log of thermal events |
 | `Alt+9` | Tools | Sample data, tokenizer inspector, hardware details |
 | `Alt+0` | Settings | Appearance, folders, device, safety limits |
+
+![The Models screen, listing two trained models and a GGUF export](assets/screenshots/tui-models.png)
+
+![The Inference screen, with a prompt and the generated text](assets/screenshots/tui-inference.png)
 
 ## Keys
 

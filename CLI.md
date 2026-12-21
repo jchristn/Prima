@@ -96,6 +96,8 @@ Running a tool with no arguments prints a short usage summary and exits with cod
 
 ## Prima.Training
 
+<img src="assets/screenshots/cli-training.png" alt="Prima.Training in a terminal: the run settings, hardware, safety limits, loss for each epoch and the commands to try next" width="720">
+
 Train a new model from a folder of text files.
 
 ```text
@@ -158,6 +160,8 @@ When training finishes, the tool prints the model size, the loss per epoch, a sh
 
 ## Prima.FineTuning
 
+<img src="assets/screenshots/cli-finetuning.png" alt="Prima.FineTuning teaching the trained model a second book, with the loss falling from 2.36 to 1.81" width="720">
+
 Continue training an existing model on new text. The base model is not modified unless you point `<output-path>` at the same file (the tool warns you if you do).
 
 ```text
@@ -193,6 +197,8 @@ Prima.FineTuning ./models/base.bin ./shakespeare ./models/shakespeare.bin --epoc
 See the [Fine-Tuning Guide](FINE_TUNING.md) for choosing these values.
 
 ## Prima.Inference
+
+<img src="assets/screenshots/cli-inference.png" alt="Prima.Inference continuing a prompt with a trained model, at 82 tokens per second" width="720">
 
 Generate text from a trained model.
 
@@ -406,6 +412,8 @@ Prima.Training --device-info --device=gpu || echo "GPU not usable (exit $?)"
 | `PRIMA_FAKE_TELEMETRY` | Replace real temperature readings with a scripted sequence, to rehearse safety actions without heating anything (see [Trying It Without Overheating Anything](GPU_DETECTION.md#trying-it-without-overheating-anything)) |
 
 ## Interactive Test Console
+
+<img src="assets/screenshots/console.png" alt="The interactive console loading a model, listing the tokens of a text and generating from a prompt" width="720">
 
 `src/Test` is a REPL for experimenting: generate sample data, train, load, prompt and inspect tokenization without retyping long commands.
 

@@ -12,6 +12,7 @@ namespace Test.Shared
     using Prima.Tui.Dialogs;
     using Prima.Tui.Pages;
     using Prima.Tui.Shell;
+    using Prima.Workbench.Data;
     using Prima.Workbench.ViewModels;
     using Touchstone.Core;
     using TUIKit.Input;
@@ -112,6 +113,17 @@ namespace Test.Shared
                         app.Focus("training.addtolibrary");
                         app.Press("space");
                         TestAssertion.Equal(!before, training.AddToLibrary, "Space switches.");
+                    }),
+
+                    TuiCase.Folder(_Screens, "HomeCountsTheLibrary", "Home counts the library from the start, before its screens were opened", (folder, token) =>
+                    {
+                        DatasetRepository datasets = new DatasetRepository(new PrimaDatabaseStub(folder), new TrainingRunRepository(new PrimaDatabaseStub(folder)));
+                        datasets.CreateAsync(new DatasetEntry { Name = "one", Path = folder }).GetAwaiter().GetResult();
+                        datasets.CreateAsync(new DatasetEntry { Name = "two", Path = Path.Combine(folder, "logs") }).GetAwaiter().GetResult();
+                        using TuiDriver app = TuiDriver.Start(folder, token, 110, 40);
+                        HomeViewModel home = (HomeViewModel)app.Page.ViewModel;
+                        app.WaitUntil(() => home.DatasetCount == 2, "the number of datasets");
+                        TestAssertion.True(app.Screen().Split('\n').Any(line => line.Contains("Data  ", StringComparison.Ordinal) && line.TrimEnd().EndsWith(" 2", StringComparison.Ordinal)), "It should be on the screen:\n" + app.Screen());
                     }),
 
                     TuiCase.Folder(_Screens, "SettingsAreSaved", "Settings are written with Ctrl+S and read by the next start", (folder, token) =>
@@ -279,7 +291,7 @@ namespace Test.Shared
             app.Focus("models.newname");
             app.Type("-two");
             app.Press("enter");
-            app.WaitUntil(() => library.Models.Any(entry => entry.Name.EndsWith("-two", StringComparison.Ordinal)), "the renamed model");
+            app.WaitUntil(() => !library.IsRenameDialogOpen && library.Models.Any(entry => entry.Name.EndsWith("-two", StringComparison.Ordinal)), "the renamed model");
 
             app.Focus("models.list");
             app.Run("models.convert");
@@ -298,7 +310,7 @@ namespace Test.Shared
             }
 
             app.Open("models");
-            app.WaitUntil(() => library.Models.Count >= 1, "the library");
+            app.WaitUntil(() => library.Models.Count == 2, "the exported model beside the trained one");
             int before = library.Models.Count;
             app.Focus("models.list");
             app.Press("delete");
