@@ -38,7 +38,7 @@ public class ModelRepository : IModelRepository
     public async IAsyncEnumerable<ModelEntry> GetAllAsync()
     {
         await EnsureLoadedAsync();
-        foreach (var model in _models)
+        foreach (var model in _models.ToList()) // A copy, here and below: callers may update models while enumerating
             yield return model;
     }
 
@@ -51,7 +51,7 @@ public class ModelRepository : IModelRepository
     public async IAsyncEnumerable<ModelEntry> GetByFormatAsync(ModelFormat format)
     {
         await EnsureLoadedAsync();
-        foreach (var model in _models.Where(m => m.Format == format))
+        foreach (var model in _models.Where(m => m.Format == format).ToList())
             yield return model;
     }
 
@@ -66,7 +66,7 @@ public class ModelRepository : IModelRepository
         if (formatFilter.HasValue)
             query = query.Where(m => m.Format == formatFilter.Value);
 
-        foreach (var model in query)
+        foreach (var model in query.ToList())
             yield return model;
     }
 
@@ -108,7 +108,7 @@ public class ModelRepository : IModelRepository
     public async IAsyncEnumerable<ModelEntry> GetDerivedModelsAsync(Guid baseModelId)
     {
         await EnsureLoadedAsync();
-        foreach (var model in _models.Where(m => m.BaseModelId == baseModelId))
+        foreach (var model in _models.Where(m => m.BaseModelId == baseModelId).ToList())
             yield return model;
     }
 
@@ -149,7 +149,7 @@ public class ModelRepository : IModelRepository
     public async IAsyncEnumerable<ModelEntry> GetByTagAsync(string tag)
     {
         await EnsureLoadedAsync();
-        foreach (var model in _models.Where(m => m.Tags.Contains(tag, StringComparer.OrdinalIgnoreCase)))
+        foreach (var model in _models.Where(m => m.Tags.Contains(tag, StringComparer.OrdinalIgnoreCase)).ToList())
             yield return model;
     }
 }

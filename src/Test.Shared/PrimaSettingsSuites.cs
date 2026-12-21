@@ -182,6 +182,23 @@ namespace Test.Shared
                         }
                     }),
 
+                    new TestCaseDescriptor(SuiteId, "ModelsUpdatedWhileListed", "Models can be updated while they are being listed, as when marking missing files", async ct =>
+                    {
+                        using TestPathScope scope = new TestPathScope("prima_models_update");
+                        ModelRepository repository = new ModelRepository(new PrimaDatabaseStub(scope.PathValue));
+                        await repository.CreateAsync(new ModelEntry { Name = "one", Status = ModelStatus.Ready });
+                        await repository.CreateAsync(new ModelEntry { Name = "two", Status = ModelStatus.Ready });
+                        int updated = 0;
+                        await foreach (ModelEntry model in repository.SearchAsync())
+                        {
+                            model.Status = ModelStatus.Missing;
+                            await repository.UpdateAsync(model);
+                            updated++;
+                        }
+
+                        TestAssertion.Equal(2, updated, "Every model should be listed.");
+                    }),
+
                     new TestCaseDescriptor(SuiteId, "DesktopContinuesInterruptedRun", "The desktop app finds, continues and then forgets an interrupted run", async ct =>
                     {
                         using TestPathScope scope = new TestPathScope("prima_desktop_resume");
