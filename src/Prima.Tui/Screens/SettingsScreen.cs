@@ -37,7 +37,8 @@ namespace Prima.Tui.Screens
                 vm.Theme = value;
                 appearance.SetTheme(value);
             });
-            Pick("settings.accent", () => vm.AccentColorOptions, () => vm.AccentColor, value => vm.AccentColor = value);
+            Pick("settings.accent", () => vm.AccentColorOptions, () => vm.AccentColor, value => vm.AccentColor = value).Enabled = () => !vm.ThemeHasOwnAccent;
+            Message(() => vm.AccentColorDescription, Tone.Muted, () => vm.ThemeHasOwnAccent);
             Pick("settings.fontsize", () => vm.FontSizeOptions, () => vm.FontSize, value => vm.FontSize = value);
 
             AddStorage(vm);

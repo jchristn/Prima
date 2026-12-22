@@ -30,6 +30,7 @@ namespace Prima.Tui.Services
             ArgumentNullException.ThrowIfNull(ui);
             _App = app;
             _Ui = ui;
+            _Ui.ShowAsync = ShowAsync;
             _Ui.PickAsync = (title, options, current) => ShowListAsync(title, string.Empty, options.Select(option => new ListEntry(option)).ToList(), current);
         }
 

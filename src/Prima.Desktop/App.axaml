@@ -3,6 +3,7 @@
              xmlns:local="using:Prima.Desktop"
              xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              x:Class="Prima.Desktop.App"
+             Name="Prima"
              RequestedThemeVariant="Default">
 
     <Application.DataTemplates>

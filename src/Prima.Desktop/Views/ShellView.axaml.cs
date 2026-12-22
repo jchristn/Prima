@@ -1,5 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Prima.Workbench.Utilities;
 
 namespace Prima.Desktop.Views;
 
@@ -17,5 +19,15 @@ public partial class ShellView : UserControl
         {
             vm.GpuMonitor.ToggleExpandedCommand.Execute(null);
         }
+    }
+
+    private void OnOpenRepository(object? sender, RoutedEventArgs e)
+    {
+        WebLinks.Open(WebLinks.Repository);
+    }
+
+    private void OnOpenDiscord(object? sender, RoutedEventArgs e)
+    {
+        WebLinks.Open(WebLinks.Discord);
     }
 }

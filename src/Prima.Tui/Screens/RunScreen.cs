@@ -118,6 +118,11 @@ namespace Prima.Tui.Screens
 
         private IEnumerable<LabeledValue> Describe(LiveRun run)
         {
+            if (!string.IsNullOrEmpty(run.File))
+            {
+                yield return Fact("run.file", run.File);
+            }
+
             yield return Fact("run.loss", run.Loss.ToString("0.0000", Ui.Text.Culture));
             yield return Fact("run.averageloss", run.AverageLoss.ToString("0.0000", Ui.Text.Culture));
             yield return Fact("run.speed", Ui.Text.Format("run.tokens", run.TokensPerSecond));

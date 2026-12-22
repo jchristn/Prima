@@ -71,10 +71,11 @@ Prima trains small models from scratch, from thousands to tens of millions of pa
 - **Export** to GGUF for llama.cpp or to ONNX for ONNX Runtime *(see [Exporting Models](MODEL_EXPORT.md))*.
 - **Use your GPU** automatically (NVIDIA CUDA, or Metal on Apple silicon Macs), or run anywhere on the CPU.
 - **Stay within safe limits:** thermal throttling and shutdown, checkpoints, epoch cool-downs, thermal logs, power limits, and generation rate limits and timeouts. These apply in both apps, the CLIs and the library.
+- **Make it yours:** Light, Dark or one of 14 color palettes, the same in the desktop app and the terminal app.
 - **Script it:** every CLI has `--help`, meaningful exit codes, and a `--device-info` check, so runs fit into batch jobs and pipelines.
 
 <p align="center">
-  <img src="assets/screenshots/training-dark-progress.png" alt="Training in progress in the desktop app's dark theme, with loss, speed and time remaining" width="49%">
+  <img src="assets/screenshots/training-dark-progress.png" alt="Training in progress in the desktop app's dark theme, with the file being trained on, loss, speed and time remaining" width="49%">
   <img src="assets/screenshots/tui-training.png" alt="The terminal app training a model, with epoch and batch progress, loss, speed, time remaining and a loss chart" width="49%">
 </p>
 
@@ -117,7 +118,7 @@ dotnet run --project src/Prima.Desktop -f net10.0
 <p align="center">
   <img src="assets/screenshots/data-light.png" alt="The desktop app's Data screen, listing four datasets with their size, tokens and status" width="49%">
   <img src="assets/screenshots/models-light-details.png" alt="The desktop app's Models screen, listing two trained models and a GGUF export, with the details of one open" width="49%">
-  <img src="assets/screenshots/inference-light.png" alt="The desktop app's Inference screen with a prompt, the generated text and the generation settings" width="49%">
+  <img src="assets/screenshots/inference-light.png" alt="The desktop app's Inference screen with a prompt and the generated text across the full width" width="49%">
   <img src="assets/screenshots/conversion-light.png" alt="The desktop app's Convert screen, ready to export a model to GGUF" width="49%">
 </p>
 

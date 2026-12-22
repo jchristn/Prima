@@ -17,7 +17,7 @@ public class AppSettings
     #region Appearance Settings
 
     /// <summary>
-    /// UI theme. Options: "Default" (system), "Light", "Dark".
+    /// UI theme. Options: "Default" (system), "Light", "Dark", or a palette name from <see cref="ThemePalettes"/>.
     /// </summary>
     public string Theme { get; set; } = "Default";
 

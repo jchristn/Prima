@@ -120,6 +120,17 @@ namespace Test.Shared
                         TestAssertion.True(options.Ascii && !options.ShowSplash && options.DataPath != null, "Flags and folder.");
                     }),
 
+                    TuiCase.Plain(_Text, "PaletteThemes", "The color palettes work in the terminal too, from Settings or the command line", () =>
+                    {
+                        TuiOptions options = CommandLine.Parse(new string[] { "--theme", "midnight" }, new Localizer(), out string? problem);
+                        TestAssertion.True(problem == null, "A palette is a theme: " + problem);
+                        TestAssertion.Equal("Midnight", options.Theme, "Its name as listed.");
+                        foreach (Prima.Workbench.Models.ThemePalette palette in Prima.Workbench.Models.ThemePalettes.All)
+                        {
+                            TestAssertion.Equal(palette.Name.ToLowerInvariant(), Prima.Tui.Theming.ThemeFactory.Create(palette.Name, "Red", false).Name, palette.Name + " is built from the palette, not the accent.");
+                        }
+                    }),
+
                     TuiCase.Plain(_Text, "WrongOptionsAreExplained", "A wrong option names itself and what is possible", () =>
                     {
                         Problem("--bogus", "--bogus");

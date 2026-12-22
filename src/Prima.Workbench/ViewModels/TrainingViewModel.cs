@@ -401,6 +401,9 @@ public partial class TrainingViewModel : WorkspaceViewModel
     [ObservableProperty] private double _epochProgress;
     [ObservableProperty] private double _batchProgress;
 
+    /// <summary>The file (or JSONL record) being trained on, with its place in the run, e.g. "notes.txt (2 of 5)".</summary>
+    [ObservableProperty] private string _currentFileText = "";
+
     // Loss History for Chart
     /// <summary>The most recent points of the loss chart: overall batch number and loss.</summary>
     public ObservableCollection<LossPoint> LossPoints { get; } = new();
@@ -746,6 +749,7 @@ public partial class TrainingViewModel : WorkspaceViewModel
         LossHistory.Clear();
         LossPoints.Clear();
         TrainingLogMessages.Clear();
+        CurrentFileText = "";
         IsLogExpanded = true;
 
         AddLogMessage($"Starting training for model: {ModelName}");
@@ -946,6 +950,26 @@ public partial class TrainingViewModel : WorkspaceViewModel
     }
 
     private int _lastLoggedEpoch;
+
+    /// <summary>
+    /// Describes the file a progress report is about, e.g. "notes.txt (2 of 5)". Empty when it names none.
+    /// </summary>
+    /// <param name="progress">The progress report.</param>
+    /// <returns>The description.</returns>
+    public static string DescribeFile(TrainingProgress progress)
+    {
+        if (string.IsNullOrEmpty(progress.CurrentFile))
+        {
+            return "";
+        }
+
+        if (progress.FileCount <= 1)
+        {
+            return progress.CurrentFile;
+        }
+
+        return string.Format(System.Globalization.CultureInfo.CurrentCulture, "{0} ({1:N0} of {2:N0})", progress.CurrentFile, progress.FileNumber, progress.FileCount);
+    }
     private int _lastLoggedBatch;
 
     private void OnProgressUpdated(TrainingProgress progress)
@@ -989,6 +1013,7 @@ public partial class TrainingViewModel : WorkspaceViewModel
 
         EpochProgress = progress.Fraction * 100;
         BatchProgress = (double)progress.CurrentBatch / progress.TotalBatches * 100;
+        CurrentFileText = DescribeFile(progress);
 
         if (progress.Loss <= 0 || !progress.HasNewLoss)
         {
@@ -1037,6 +1062,11 @@ public partial class TrainingViewModel : WorkspaceViewModel
             AddLogMessage($"Final loss: {result.FinalLoss:F4}");
             AddLogMessage($"Total duration: {CompletionDuration}");
             AddLogMessage($"Model saved to: {result.ModelPath}");
+        }
+        else if (result.Cancelled)
+        {
+            // Stopping was asked for and confirmed, so it is no failure.
+            AddLogMessage("Training was stopped");
         }
         else if (!string.IsNullOrEmpty(result.ErrorMessage))
         {

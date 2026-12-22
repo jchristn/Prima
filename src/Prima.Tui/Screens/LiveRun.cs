@@ -34,6 +34,9 @@ namespace Prima.Tui.Screens
         /// <summary>The expected time to the end.</summary>
         public string Remaining { get; init; } = string.Empty;
 
+        /// <summary>The file (or JSONL record) being trained on, with its place in the run. Empty when unknown.</summary>
+        public string File { get; init; } = string.Empty;
+
         /// <summary>The losses so far, oldest first.</summary>
         public IReadOnlyList<float> Losses { get; init; } = new List<float>();
     }

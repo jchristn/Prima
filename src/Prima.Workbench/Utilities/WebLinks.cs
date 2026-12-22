@@ -14,6 +14,15 @@ public static class WebLinks
     /// <summary>The license text.</summary>
     public const string License = "https://github.com/jchristn/prima/blob/main/LICENSE.md";
 
+    /// <summary>The guide on the repository's front page.</summary>
+    public const string Documentation = "https://github.com/jchristn/prima#readme";
+
+    /// <summary>Where to report a problem or ask for a feature.</summary>
+    public const string Issues = "https://github.com/jchristn/prima/issues";
+
+    /// <summary>What changed in each version.</summary>
+    public const string Changelog = "https://github.com/jchristn/prima/blob/main/CHANGELOG.md";
+
     /// <summary>The community Discord server.</summary>
     public const string Discord = "https://discord.gg/tRAN8HgvK5";
 

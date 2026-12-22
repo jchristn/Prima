@@ -52,13 +52,21 @@ public partial class ConfirmationDialogViewModel : ObservableObject
     private bool _isDestructive;
 
     [ObservableProperty]
-    private MaterialIconKind _icon = MaterialIconKind.HelpCircle;
+    private MaterialIconKind _icon = MaterialIconKind.AlertCircleOutline;
 
     public bool HasDetail => !string.IsNullOrEmpty(Detail);
 
-    public IBrush IconBrush => IsDestructive
-        ? new SolidColorBrush(Color.Parse("#C42B1C"))
-        : new SolidColorBrush(Color.Parse("#0F6CBD"));
+    /// <summary>The color family of the icon: accent, warning or error.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWarningTone))]
+    [NotifyPropertyChangedFor(nameof(IsErrorTone))]
+    private DialogTone _tone = DialogTone.Accent;
+
+    /// <summary>True when the icon uses the theme's warning colors.</summary>
+    public bool IsWarningTone => Tone == DialogTone.Warning;
+
+    /// <summary>True when the icon uses the theme's error colors.</summary>
+    public bool IsErrorTone => Tone == DialogTone.Error;
 
     public static ConfirmationDialogViewModel CreateInfo(string title, string message, string? detail = null)
     {
@@ -67,7 +75,7 @@ public partial class ConfirmationDialogViewModel : ObservableObject
             Title = title,
             Message = message,
             Detail = detail,
-            Icon = MaterialIconKind.Information,
+            Icon = MaterialIconKind.InformationOutline,
             IsDestructive = false,
             ShowCancel = false,
             ConfirmText = "OK"
@@ -81,10 +89,44 @@ public partial class ConfirmationDialogViewModel : ObservableObject
             Title = title,
             Message = message,
             Detail = detail,
-            Icon = MaterialIconKind.HelpCircle,
+            Icon = MaterialIconKind.AlertCircleOutline,
             IsDestructive = false,
-            ConfirmText = "Confirm",
-            CancelText = "Cancel"
+            ConfirmText = "Yes",
+            CancelText = "No"
+        };
+    }
+
+    /// <summary>
+    /// A message about something that went wrong, with only an OK button.
+    /// </summary>
+    public static ConfirmationDialogViewModel CreateError(string title, string message, string? detail = null)
+    {
+        return new ConfirmationDialogViewModel
+        {
+            Title = title,
+            Message = message,
+            Detail = detail,
+            Icon = MaterialIconKind.CloseCircleOutline,
+            Tone = DialogTone.Error,
+            ShowCancel = false,
+            ConfirmText = "OK"
+        };
+    }
+
+    /// <summary>
+    /// A warning with only an OK button.
+    /// </summary>
+    public static ConfirmationDialogViewModel CreateNotice(string title, string message, string? detail = null)
+    {
+        return new ConfirmationDialogViewModel
+        {
+            Title = title,
+            Message = message,
+            Detail = detail,
+            Icon = MaterialIconKind.AlertOutline,
+            Tone = DialogTone.Warning,
+            ShowCancel = false,
+            ConfirmText = "OK"
         };
     }
 
@@ -95,7 +137,8 @@ public partial class ConfirmationDialogViewModel : ObservableObject
             Title = "Delete " + itemName,
             Message = $"Are you sure you want to delete this {itemName.ToLower()}? This action cannot be undone.",
             Detail = detail,
-            Icon = MaterialIconKind.Delete,
+            Icon = MaterialIconKind.DeleteOutline,
+            Tone = DialogTone.Error,
             IsDestructive = true,
             ConfirmText = "Delete",
             CancelText = "Cancel"
@@ -109,10 +152,26 @@ public partial class ConfirmationDialogViewModel : ObservableObject
             Title = title,
             Message = message,
             Detail = detail,
-            Icon = MaterialIconKind.Alert,
+            Icon = MaterialIconKind.AlertOutline,
+            Tone = DialogTone.Warning,
             IsDestructive = true,
             ConfirmText = "Continue",
             CancelText = "Cancel"
         };
     }
+}
+
+/// <summary>
+/// The color family of a dialog's icon.
+/// </summary>
+public enum DialogTone
+{
+    /// <summary>The theme's accent color.</summary>
+    Accent,
+
+    /// <summary>The theme's warning color.</summary>
+    Warning,
+
+    /// <summary>The theme's error color.</summary>
+    Error
 }

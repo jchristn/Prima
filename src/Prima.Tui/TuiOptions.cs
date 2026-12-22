@@ -16,7 +16,7 @@ namespace Prima.Tui
         public string? DataPath { get; set; }
 
         /// <summary>
-        /// "Default", "Light" or "Dark". Null for the saved one.
+        /// "Default", "Light", "Dark" or a palette name (see ThemePalettes). Null for the saved one.
         /// </summary>
         public string? Theme { get; set; }
 

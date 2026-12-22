@@ -1,0 +1,98 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Prima.Workbench.ViewModels"
+        xmlns:mi="using:Material.Icons.Avalonia"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="380" d:DesignHeight="520"
+        x:Class="Prima.Desktop.Views.GenerationSettingsWindow"
+        x:DataType="vm:InferenceViewModel"
+        Title="Generation settings"
+        Width="380"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource CardBackgroundBrush}">
+
+    <StackPanel Margin="20" Spacing="14">
+        <StackPanel Spacing="2">
+            <TextBlock Text="Generation settings" Classes="GroupTitle" />
+            <TextBlock Classes="Helper" TextWrapping="Wrap"
+                       Text="Changes apply to the next generation. Keep this window open while you try prompts." />
+        </StackPanel>
+
+        <StackPanel Classes="Field">
+            <StackPanel Classes="LabelRow">
+                <TextBlock Text="Style" Classes="FieldLabel" />
+                <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="A quick way to set the temperature. Precise gives focused, predictable text; Creative gives more varied and surprising text." />
+            </StackPanel>
+            <ComboBox ItemsSource="{Binding TemperaturePresets}" SelectedItem="{Binding SelectedTemperaturePreset}"
+                      HorizontalAlignment="Stretch" AutomationProperties.Name="Style preset" />
+        </StackPanel>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+            <StackPanel Classes="Field">
+                <StackPanel Classes="LabelRow">
+                    <TextBlock Text="Temperature" Classes="FieldLabel" />
+                    <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Controls randomness. Lower (0.2–0.5) is focused and repetitive; higher (0.9–1.5) is creative but may ramble. 0.7–0.9 is balanced." />
+                </StackPanel>
+                <NumericUpDown Value="{Binding Temperature}" Minimum="0" Maximum="2" Increment="0.1" FormatString="F2"
+                               AutomationProperties.Name="Temperature" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Classes="Field">
+                <StackPanel Classes="LabelRow">
+                    <TextBlock Text="Max length" Classes="FieldLabel" />
+                    <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="The most tokens (roughly word pieces) to generate. Longer outputs take more time." />
+                </StackPanel>
+                <NumericUpDown Value="{Binding MaxLength}" Minimum="1" Maximum="2048"
+                               AutomationProperties.Name="Max length" />
+            </StackPanel>
+        </Grid>
+
+        <StackPanel Spacing="2">
+            <CheckBox IsChecked="{Binding StreamTokens}" Content="Show text as it is generated" />
+            <CheckBox IsChecked="{Binding IncludeSpecialTokens}" Content="Show special tokens"
+                      ToolTip.Tip="Show internal markers such as end-of-text tokens in the output" />
+        </StackPanel>
+
+        <StackPanel Spacing="10">
+            <ToggleButton Classes="Disclosure" IsChecked="{Binding UseAdvancedSettings}" Margin="-6,0,0,0">
+                <StackPanel Classes="BtnContent">
+                    <mi:MaterialIcon Classes="Chevron" />
+                    <TextBlock Text="Advanced sampling" />
+                </StackPanel>
+            </ToggleButton>
+            <StackPanel Spacing="12" IsVisible="{Binding UseAdvancedSettings}">
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                    <StackPanel Classes="Field">
+                        <StackPanel Classes="LabelRow">
+                            <TextBlock Text="Top-K" Classes="FieldLabel" />
+                            <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Only pick from the K most likely next tokens. Lower is more focused. 0 turns it off." />
+                        </StackPanel>
+                        <NumericUpDown Value="{Binding TopK}" Minimum="0" Maximum="200" AutomationProperties.Name="Top-K" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Classes="Field">
+                        <StackPanel Classes="LabelRow">
+                            <TextBlock Text="Top-P" Classes="FieldLabel" />
+                            <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Nucleus sampling: only pick from the smallest set of tokens whose probabilities add up to P. Lower is more focused. 1.0 turns it off." />
+                        </StackPanel>
+                        <NumericUpDown Value="{Binding TopP}" Minimum="0" Maximum="1" Increment="0.05" FormatString="F2" AutomationProperties.Name="Top-P" />
+                    </StackPanel>
+                </Grid>
+                <StackPanel Classes="Field">
+                    <StackPanel Classes="LabelRow">
+                        <TextBlock Text="Repetition penalty" Classes="FieldLabel" />
+                        <mi:MaterialIcon Classes="HelpIcon" ToolTip.Tip="Discourages repeating the same words. Higher means less repetition. 1.0 means no penalty." />
+                    </StackPanel>
+                    <NumericUpDown Value="{Binding RepetitionPenalty}" Minimum="0.5" Maximum="2" Increment="0.1" FormatString="F2"
+                                   AutomationProperties.Name="Repetition penalty" />
+                    <TextBlock Classes="Helper" Text="Raise slightly (1.1–1.3) if the model repeats itself." />
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+
+        <Button HorizontalAlignment="Right" Classes="accent" Content="Done" MinWidth="88" IsDefault="True"
+                Click="OnDone" />
+    </StackPanel>
+</Window>

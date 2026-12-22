@@ -33,15 +33,30 @@
     <Border Padding="24" Background="{DynamicResource CardBackgroundBrush}">
         <StackPanel Spacing="20">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
-                <Border Width="40" Height="40" CornerRadius="20" VerticalAlignment="Top"
-                        Background="{DynamicResource AccentSubtleBrush}"
-                        Classes.destructive="{Binding IsDestructive}">
+                <!-- Icon badge: tinted with the theme's accent, or its warning or error colors -->
+                <Border Width="40" Height="40" CornerRadius="20" VerticalAlignment="Top" Classes="DialogBadge"
+                        Classes.warning="{Binding IsWarningTone}" Classes.error="{Binding IsErrorTone}">
                     <Border.Styles>
-                        <Style Selector="Border.destructive">
+                        <Style Selector="Border.DialogBadge">
+                            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                        </Style>
+                        <Style Selector="Border.DialogBadge > mi|MaterialIcon">
+                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                        </Style>
+                        <Style Selector="Border.DialogBadge.warning">
+                            <Setter Property="Background" Value="{DynamicResource WarningSubtleBrush}" />
+                        </Style>
+                        <Style Selector="Border.DialogBadge.warning > mi|MaterialIcon">
+                            <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                        </Style>
+                        <Style Selector="Border.DialogBadge.error">
                             <Setter Property="Background" Value="{DynamicResource ErrorSubtleBrush}" />
                         </Style>
+                        <Style Selector="Border.DialogBadge.error > mi|MaterialIcon">
+                            <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+                        </Style>
                     </Border.Styles>
-                    <mi:MaterialIcon Kind="{Binding Icon}" Width="22" Height="22" Foreground="{Binding IconBrush}" />
+                    <mi:MaterialIcon Kind="{Binding Icon}" Width="22" Height="22" />
                 </Border>
                 <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />

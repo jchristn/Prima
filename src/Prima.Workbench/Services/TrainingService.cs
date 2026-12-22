@@ -195,7 +195,7 @@ public class TrainingService : ITrainingService
         catch (OperationCanceledException)
         {
             var duration = DateTime.UtcNow - startTime;
-            var result = new TrainingResult(false, null, 0, duration, "Training was cancelled");
+            TrainingResult result = new TrainingResult(false, null, 0, duration, "Training was cancelled", Cancelled: true);
             await _trainingRunRepository.FailRunAsync(_currentRunId, "Cancelled by user");
             TrainingCompleted?.Invoke(result);
             return result;
@@ -465,7 +465,7 @@ public class TrainingService : ITrainingService
         catch (OperationCanceledException)
         {
             var duration = DateTime.UtcNow - startTime;
-            var result = new TrainingResult(false, null, 0, duration, "Fine-tuning was cancelled");
+            TrainingResult result = new TrainingResult(false, null, 0, duration, "Fine-tuning was cancelled", Cancelled: true);
             await _trainingRunRepository.FailRunAsync(_currentRunId, "Cancelled by user");
             TrainingCompleted?.Invoke(result);
             return result;

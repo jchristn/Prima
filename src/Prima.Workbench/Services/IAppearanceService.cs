@@ -6,13 +6,13 @@ namespace Prima.Workbench.Services
     public interface IAppearanceService
     {
         /// <summary>
-        /// Applies a theme: "Default", "Light" or "Dark".
+        /// Applies a theme: "Default", "Light", "Dark" or a palette name from <see cref="Models.ThemePalettes"/>.
         /// </summary>
         /// <param name="theme">The theme name.</param>
         void SetTheme(string theme);
 
         /// <summary>
-        /// Applies an accent color: "Blue", "Green", "Purple", "Orange" or "Red".
+        /// Applies an accent color: "Blue", "Green", "Purple", "Orange" or "Red". A palette theme brings its own accent instead.
         /// </summary>
         /// <param name="accent">The color name.</param>
         void SetAccentColor(string accent);

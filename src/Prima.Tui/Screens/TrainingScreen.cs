@@ -2,6 +2,7 @@ namespace Prima.Tui.Screens
 {
     using System;
     using System.Linq;
+    using Prima.Tui.Dialogs;
     using Prima.Tui.Pages;
     using Prima.Tui.Text;
     using Prima.Workbench.Models;
@@ -125,7 +126,8 @@ namespace Prima.Tui.Screens
             Buttons(
                 Command("run.pause", vm.PauseTrainingCommand).On("f7").When(() => vm.IsTraining && !vm.IsPaused),
                 Command("run.resume", vm.ResumeTrainingCommand).On("f7").When(() => vm.IsTraining && vm.IsPaused),
-                Command("run.stop", vm.StopTrainingCommand).On("f8").When(running));
+                Command("run.stop", vm.StopTrainingCommand).On("f8").When(running),
+                ShowLog(vm).On("f6"));
             Gap();
             AddProgress(() => new LiveRun
             {
@@ -138,22 +140,25 @@ namespace Prima.Tui.Screens
                 TokensPerSecond = vm.TokensPerSecond,
                 Elapsed = vm.ElapsedTime,
                 Remaining = vm.EstimatedRemaining,
+                File = vm.CurrentFileText,
                 Losses = vm.LossHistory
             });
             Sections[Sections.Count - 1].Visible = running;
 
-            Section("run.log", () => (vm.IsTraining || vm.TrainingComplete) && vm.TrainingLogMessages.Count > 0, true);
-            ToggleRow log = Toggle("run.showlog", () => vm.IsLogExpanded, on =>
-            {
-                if (on != vm.IsLogExpanded)
-                {
-                    vm.ToggleLogPanelCommand.Execute(null);
-                }
-            });
-            log.Expander = true;
+            // The log opens in a window over the screen, so it never takes room from the progress and the chart.
             Cover("vm.ToggleLogPanelCommand");
-            Add(new OutputRow(Ui, () => string.Join("\n", vm.TrainingLogMessages), true) { Lines = 6, Visible = () => vm.IsLogExpanded });
-            Buttons(Command("run.clearlog", vm.ClearLogCommand).When(() => vm.IsLogExpanded && (vm.IsTraining || vm.TrainingComplete)));
+            Cover("vm.IsLogExpanded");
+        }
+
+        private ScreenAction ShowLog(TrainingViewModel vm)
+        {
+            return Do(
+                "run.showlog",
+                () =>
+                {
+                    Ui.ShowAsync?.Invoke(new LogDialog(Ui, Ui.Text["run.log"], () => vm.TrainingLogMessages.ToList(), () => vm.ClearLogCommand.Execute(null)));
+                },
+                () => vm.TrainingLogMessages.Count > 0);
         }
 
         private void AddFinished(TrainingViewModel vm)

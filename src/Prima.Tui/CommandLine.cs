@@ -136,9 +136,9 @@ namespace Prima.Tui
                     options.Screen = ScreenNames.FirstOrDefault(screen => string.Equals(screen, value.Replace("-", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase));
                     return options.Screen == null ? text.Format("cli.badscreen", value, string.Join(", ", ScreenNames)) : null;
                 case "--theme":
-                    string[] themes = new string[] { "Default", "Light", "Dark" };
+                    IReadOnlyList<string> themes = Prima.Workbench.Models.ThemePalettes.ThemeNames;
                     options.Theme = themes.FirstOrDefault(theme => string.Equals(theme, value, StringComparison.OrdinalIgnoreCase));
-                    return options.Theme == null ? text.Format("cli.badtheme", value) : null;
+                    return options.Theme == null ? text.Format("cli.badtheme", value, string.Join(", ", themes)) : null;
                 case "--lang":
                     if (!string.Equals(value, Localizer.PseudoLocale, StringComparison.OrdinalIgnoreCase)
                         && !Localizer.AvailableLocales.Contains(value.Split('-')[0], StringComparer.OrdinalIgnoreCase))

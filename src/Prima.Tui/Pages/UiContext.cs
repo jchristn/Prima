@@ -72,6 +72,11 @@ namespace Prima.Tui.Pages
         public Func<string, IReadOnlyList<string>, int, System.Threading.Tasks.Task<int>>? PickAsync { get; set; }
 
         /// <summary>
+        /// Shows a dialog over the screen. The task result is what the dialog closed with.
+        /// </summary>
+        public Func<TUIKit.Modals.Modal, System.Threading.Tasks.Task<object?>>? ShowAsync { get; set; }
+
+        /// <summary>
         /// Chooses between a symbol and its plain replacement.
         /// </summary>
         /// <param name="symbol">The symbol.</param>

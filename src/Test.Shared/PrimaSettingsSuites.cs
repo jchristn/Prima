@@ -265,6 +265,7 @@ namespace Test.Shared
                         TrainingResult cancelled = await service.StartTrainingAsync(first);
                         service.ProgressUpdated -= cancelLater;
                         TestAssertion.False(cancelled.Success, "The first run should be cancelled.");
+                        TestAssertion.True(cancelled.Cancelled, "A stop that was asked for is marked as one, so the screens do not call it a failure.");
 
                         TrainingConfiguration second = first with { OutputPath = Path.Combine(scope.PathValue, "models", "run_2.bin") };
                         TrainingCheckpoint checkpoint = TestAssertion.NotNull(await service.FindInterruptedRunAsync(second), "The cancelled run should be found. " + error);

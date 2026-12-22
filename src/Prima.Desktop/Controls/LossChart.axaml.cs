@@ -26,7 +26,7 @@ namespace Prima.Desktop.Controls
         /// Defines the <see cref="LineColor"/> property.
         /// </summary>
         public static readonly StyledProperty<string> LineColorProperty =
-            AvaloniaProperty.Register<LossChart, string>(nameof(LineColor), "#1E90FF");
+            AvaloniaProperty.Register<LossChart, string>(nameof(LineColor), string.Empty);
 
         /// <summary>
         /// The points to draw. The chart follows changes when the collection is observable.
@@ -38,7 +38,7 @@ namespace Prima.Desktop.Controls
         }
 
         /// <summary>
-        /// The line color as a hex string. Default is "#1E90FF".
+        /// The line color as a hex string. Empty (the default) follows the theme's accent.
         /// </summary>
         public string LineColor
         {
@@ -52,8 +52,27 @@ namespace Prima.Desktop.Controls
         public LossChart()
         {
             InitializeComponent();
-            Chart.XAxes = new Axis[] { CreateAxis("Batch") };
-            Chart.YAxes = new Axis[] { CreateAxis("Loss") };
+            ApplyTheme();
+            ActualThemeVariantChanged += (sender, args) => ApplyTheme();
+            ResourcesChanged += (sender, args) => ApplyTheme();
+        }
+
+        private void ApplyTheme()
+        {
+            SKColor labels = FindColor("TextSecondaryBrush", SKColors.Gray);
+            Chart.XAxes = new Axis[] { CreateAxis("Batch", labels) };
+            Chart.YAxes = new Axis[] { CreateAxis("Loss", labels) };
+            UpdateSeries();
+        }
+
+        private SKColor FindColor(string key, SKColor fallback)
+        {
+            if (this.TryFindResource(key, ActualThemeVariant, out object? value) && value is Avalonia.Media.ISolidColorBrush brush)
+            {
+                return new SKColor(brush.Color.R, brush.Color.G, brush.Color.B, brush.Color.A);
+            }
+
+            return fallback;
         }
 
         /// <inheritdoc/>
@@ -67,20 +86,20 @@ namespace Prima.Desktop.Controls
             }
         }
 
-        private static Axis CreateAxis(string name)
+        private static Axis CreateAxis(string name, SKColor labels)
         {
             return new Axis
             {
                 Name = name,
-                NamePaint = new SolidColorPaint(SKColors.Gray),
-                LabelsPaint = new SolidColorPaint(SKColors.Gray),
+                NamePaint = new SolidColorPaint(labels),
+                LabelsPaint = new SolidColorPaint(labels),
                 MinLimit = 0
             };
         }
 
         private void UpdateSeries()
         {
-            SKColor color = SKColor.Parse(LineColor);
+            SKColor color = string.IsNullOrEmpty(LineColor) ? FindColor("AccentTextBrush", SKColor.Parse("#1E90FF")) : SKColor.Parse(LineColor);
             Chart.Series = new ISeries[]
             {
                 new LineSeries<LossPoint>

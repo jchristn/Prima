@@ -65,6 +65,57 @@ namespace Test.Shared
                         TestAssertion.Equal(0.5, tracker.Fraction, "One of two epochs.");
                     }),
 
+                    TuiCase.Plain(_SuiteId, "ProgressNamesTheFile", "Training progress tells which file is being trained on, and its place in the run", () =>
+                    {
+                        TrainingProgressTracker tracker = new TrainingProgressTracker(1, 10, 100);
+                        tracker.Read("Epoch 1/1");
+                        tracker.Read("\r  [1/3] alice in wonderland.txt | 9 bytes | 9 seq | 5/10 (50%) | loss: 4.0000 | file 0:01 | run 0:01");
+                        TestAssertion.Equal("alice in wonderland.txt", tracker.CurrentFile, "The first file, spaces and all.");
+                        tracker.Read("  [2/3] short.txt - skipped (too short)");
+                        tracker.Read("\r  [3/3] notes.md | 9 bytes | 9 seq | 1/10 (10%) | loss: 3.0000 | file 0:00 | run 0:02");
+                        TrainingProgress progress = tracker.Describe(TimeSpan.FromSeconds(2), true);
+                        TestAssertion.Equal("notes.md", progress.CurrentFile, "The file now.");
+                        TestAssertion.Equal(3, progress.FileNumber, "Its number.");
+                        TestAssertion.Equal(3, progress.FileCount, "The files in the run.");
+                        TestAssertion.Equal("notes.md (3 of 3)", TrainingViewModel.DescribeFile(progress), "What the screens show.");
+                        TestAssertion.Equal("record 1", TrainingViewModel.DescribeFile(progress with { CurrentFile = "record 1", FileCount = 1 }), "One file needs no count.");
+                        TestAssertion.Equal(string.Empty, TrainingViewModel.DescribeFile(progress with { CurrentFile = string.Empty }), "Nothing before the first file.");
+                    }),
+
+                    TuiCase.Plain(_SuiteId, "PalettesAreReadable", "Every color palette has a unique name and keeps text, captions, accents and buttons readable", () =>
+                    {
+                        TestAssertion.True(ThemePalettes.All.Count >= 12, "At least 12 palettes, not " + ThemePalettes.All.Count);
+                        TestAssertion.Equal(ThemePalettes.ThemeNames.Count, ThemePalettes.ThemeNames.Distinct(StringComparer.OrdinalIgnoreCase).Count(), "Theme names are unique.");
+                        TestAssertion.True(ThemePalettes.All.Any(palette => palette.IsDark) && ThemePalettes.All.Any(palette => !palette.IsDark), "Light and dark palettes.");
+                        foreach (ThemePalette palette in ThemePalettes.All)
+                        {
+                            foreach (int back in new int[] { palette.Background, palette.Surface })
+                            {
+                                TestAssertion.True(Contrast(palette.Text, back) >= 7, palette.Name + ": body text");
+                                TestAssertion.True(Contrast(palette.MutedText, back) >= 4.5, palette.Name + ": captions");
+                                TestAssertion.True(Contrast(palette.AccentText, back) >= 4.5, palette.Name + ": accent text");
+                            }
+
+                            TestAssertion.True(Contrast(0xFFFFFF, palette.AccentFill) >= 4.5, palette.Name + ": white on the accent button");
+                            TestAssertion.True(ReferenceEquals(palette, ThemePalettes.Find(palette.Name.ToUpperInvariant())), palette.Name + ": found by name");
+                        }
+
+                        TestAssertion.True(ThemePalettes.Find("Dark") == null && ThemePalettes.Find(null) == null, "Basic themes are not palettes.");
+                        TestAssertion.Equal("#0F6E66", ThemePalette.ToHex(ThemePalette.Mix(0x0F6E66, 0xFFFFFF, 0)), "Mixing nothing keeps the color.");
+                        TestAssertion.Equal("#FFFFFF", ThemePalette.ToHex(ThemePalette.Mix(0x0F6E66, 0xFFFFFF, 1)), "Mixing all of it gives the other color.");
+                    }),
+
+                    TuiCase.Plain(_SuiteId, "PaletteSettings", "Choosing a palette lists it under Settings and lets it bring its own accent", () =>
+                    {
+                        SettingsViewModel vm = new SettingsViewModel(new SettingsRepository(new PrimaDatabaseStub(Path.GetTempPath())), null!, null!, null!);
+                        TestAssertion.True(ThemePalettes.All.All(palette => vm.ThemeOptions.Contains(palette.Name)), "Every palette is offered.");
+                        TestAssertion.False(vm.ThemeHasOwnAccent, "Default lets the accent be chosen.");
+                        vm.Theme = "Midnight";
+                        TestAssertion.True(vm.ThemeHasOwnAccent, "A palette has its own accent.");
+                        TestAssertion.True(vm.AccentColorDescription.Contains("Midnight", StringComparison.Ordinal), "The accent setting says why it is off.");
+                        TestAssertion.True(vm.ThemeDescription.StartsWith("Deep navy", StringComparison.Ordinal), "The palette is described.");
+                    }),
+
                     TuiCase.Plain(_SuiteId, "ProgressAfterResuming", "A resumed run counts only the batches that it trains itself", () =>
                     {
                         TrainingProgressTracker tracker = new TrainingProgressTracker(4, 1, 1);
@@ -224,6 +275,24 @@ namespace Test.Shared
                     using TestPathScope scope = new TestPathScope("prima workbench");
                     await test(scope.PathValue).ConfigureAwait(false);
                 });
+        }
+
+        private static double Contrast(int first, int second)
+        {
+            double Luminance(int rgb)
+            {
+                double Channel(int value)
+                {
+                    double c = value / 255.0;
+                    return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+                }
+
+                return (0.2126 * Channel((rgb >> 16) & 0xFF)) + (0.7152 * Channel((rgb >> 8) & 0xFF)) + (0.0722 * Channel(rgb & 0xFF));
+            }
+
+            double a = Luminance(first);
+            double b = Luminance(second);
+            return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
         }
 
         private static async IAsyncEnumerable<int> SlowNumbers()

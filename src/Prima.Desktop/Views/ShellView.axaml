@@ -86,8 +86,28 @@
                     </ItemsControl>
                 </ScrollViewer>
 
-                <!-- Device status (opens the device monitor) -->
+                <!-- Community links, then the device status (opens the device monitor) -->
                 <Border Grid.Row="2" BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,1,0,0" Padding="12">
+                  <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                        <Button Classes="subtle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,6"
+                                Click="OnOpenRepository" ToolTip.Tip="Prima on GitHub: code, issues and releases"
+                                AutomationProperties.Name="Prima on GitHub">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <mi:MaterialIcon Kind="Github" Width="16" Height="16" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="GitHub" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="1" Classes="subtle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,6"
+                                Click="OnOpenDiscord" ToolTip.Tip="Join the Prima community on Discord"
+                                AutomationProperties.Name="Join us on Discord">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Path Data="{StaticResource DiscordGeometry}" Fill="{DynamicResource TextSecondaryBrush}"
+                                      Stretch="Uniform" Width="15" Height="15" VerticalAlignment="Center" />
+                                <TextBlock Text="Discord" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
                     <Button Classes="subtle"
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Stretch"
@@ -129,6 +149,7 @@
                                              Kind="ChevronDown" IsVisible="{Binding GpuMonitor.IsExpanded}" />
                         </Grid>
                     </Button>
+                  </StackPanel>
                 </Border>
             </Grid>
         </Border>

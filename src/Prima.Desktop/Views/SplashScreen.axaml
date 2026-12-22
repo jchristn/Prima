@@ -118,13 +118,13 @@
                            Foreground="{DynamicResource TextSecondaryBrush}"/>
             </StackPanel>
 
-            <!-- Loading indicator -->
+            <!-- Loading indicator, or the version when shown as About -->
             <StackPanel Grid.Row="1" Margin="0,0,0,20" HorizontalAlignment="Center" Spacing="8">
                 <TextBlock Text="{Binding LoadingMessage}" FontSize="12" HorizontalAlignment="Center"
                            Foreground="{DynamicResource TextSecondaryBrush}"/>
 
                 <!-- Animated dots -->
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6" IsVisible="{Binding !IsAbout}">
                     <Ellipse Width="8" Height="8" Fill="{DynamicResource PrimaryBrush}" Classes="Dot1"/>
                     <Ellipse Width="8" Height="8" Fill="{DynamicResource PrimaryBrush}" Classes="Dot2"/>
                     <Ellipse Width="8" Height="8" Fill="{DynamicResource PrimaryBrush}" Classes="Dot3"/>
@@ -132,19 +132,25 @@
             </StackPanel>
 
             <!-- Copyright and links -->
-            <Border Grid.Row="2" Padding="20,8,12,8" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderBrush}">
+            <Border Grid.Row="2" Padding="20,10,14,10" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderBrush}">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Text="(c)2026 Joel Christner" FontSize="12" VerticalAlignment="Center"
                                Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                        <Button Classes="subtle" Padding="8" Cursor="Hand" Command="{Binding OpenRepositoryCommand}"
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Button Padding="10,6" Cursor="Hand" Command="{Binding OpenRepositoryCommand}"
                                 ToolTip.Tip="Prima on GitHub" AutomationProperties.Name="Prima on GitHub">
-                            <mi:MaterialIcon Kind="Github" Width="20" Height="20" Foreground="{DynamicResource BrandBrush}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <mi:MaterialIcon Kind="Github" Width="18" Height="18" Foreground="{DynamicResource BrandBrush}"/>
+                                <TextBlock Text="GitHub" FontSize="12" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </Button>
-                        <Button Classes="subtle" Padding="8" Cursor="Hand" Command="{Binding OpenDiscordCommand}"
+                        <Button Padding="10,6" Cursor="Hand" Command="{Binding OpenDiscordCommand}"
                                 ToolTip.Tip="Join us on Discord" AutomationProperties.Name="Join us on Discord">
-                            <Path Data="{StaticResource DiscordGeometry}" Fill="{DynamicResource BrandBrush}"
-                                  Stretch="Uniform" Width="18" Height="20" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Path Data="{StaticResource DiscordGeometry}" Fill="{DynamicResource BrandBrush}"
+                                      Stretch="Uniform" Width="17" Height="17" VerticalAlignment="Center"/>
+                                <TextBlock Text="Discord" FontSize="12" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </Button>
                     </StackPanel>
                 </Grid>

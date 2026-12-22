@@ -78,7 +78,7 @@ namespace Prima.Tui.Pages
             }
 
             LineChart chart = new LineChart(values) { Minimum = low, Maximum = high > low ? high : low + 1, Color = Ui.Theme.Accent.Foreground };
-            chart.Render(new ClipSurface(surface, area, area));
+            chart.Render(new ThemedSurface(new ClipSurface(surface, area, area), Ui.Theme.Text.Background));
         }
 
         private void DrawPlain(ISurface surface, IReadOnlyList<double> values, double low, double high)

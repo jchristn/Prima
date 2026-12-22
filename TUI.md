@@ -73,6 +73,7 @@ The bottom line always shows the keys that work right now. `F1` lists all of the
 | `Enter`, `Space` | Press a button, open a list, switch on or off |
 | `F9` | The main action: train, generate, convert |
 | `F7`, `F8` | Pause or resume, and stop |
+| `F6` | The training log, in a window over the screen. `End` follows the newest lines, `C` clears it |
 | `F2`, `Delete`, `F5`, `/` | Rename, remove, refresh and search in lists |
 | `Ctrl+S` | Save the settings |
 | `Ctrl+B`, `Ctrl+N` | Show the menu, show past notifications |
@@ -88,7 +89,7 @@ In a file dialog, type or paste a path. `Tab` completes it, and `/` or `~` after
 | --- | --- |
 | `--screen NAME` | Open a screen, for example `prima --screen training` |
 | `--data-dir PATH` | Use another folder for the library and settings |
-| `--theme NAME` | `Default` uses the colors of your terminal. `Light` and `Dark` set their own |
+| `--theme NAME` | `Default` uses the colors of your terminal. `Light`, `Dark` and the palettes (for example `Midnight`, `Forest`, `Paper` or `Lavender`; `prima --theme x` lists them all) set their own |
 | `--ascii` | Draw with plain characters, for fonts without line symbols |
 | `--no-splash` | Skip the start screen |
 | `--lang CODE` | Language. English (`en`) is the only one so far |
@@ -101,7 +102,7 @@ The exit code is 0 after a normal end, 1 after an error and 2 for a wrong option
 ## When something goes wrong
 
 - **Garbled lines or question marks:** try `prima --ascii`.
-- **No colors, or colors that are hard to read:** try `--theme Dark` or `--theme Light`.
+- **No colors, or colors that are hard to read:** try `--theme Dark` or `--theme Light`, or pick a palette under **Settings**, **Theme**.
 - **Alt and a digit do nothing in Terminal on macOS:** turn on "Use Option as Meta key" in the profile's keyboard settings, or press `Esc` and then the digit.
 - **Function keys do something else on a laptop:** hold `Fn`, or use the buttons on the screen or `Ctrl+K`.
 - **Anything else:** `logs/tui.log` in the data folder has the details. `prima --help` shows where that folder is.

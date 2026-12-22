@@ -607,7 +607,7 @@ public partial class FineTuningViewModel : WorkspaceViewModel
             FinalLoss = result.FinalLoss;
             CompletionDuration = result.Duration.ToString(@"hh\:mm\:ss");
         }
-        else if (!string.IsNullOrEmpty(result.ErrorMessage))
+        else if (!result.Cancelled && !string.IsNullOrEmpty(result.ErrorMessage))
         {
             _ = _dialogService.ShowErrorAsync("Fine-Tuning Failed", result.ErrorMessage);
         }

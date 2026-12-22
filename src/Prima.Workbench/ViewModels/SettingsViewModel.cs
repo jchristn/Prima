@@ -33,6 +33,9 @@ public partial class SettingsViewModel : WorkspaceViewModel
 
     partial void OnThemeChanged(string value)
     {
+        OnPropertyChanged(nameof(ThemeHasOwnAccent));
+        OnPropertyChanged(nameof(AccentColorDescription));
+        OnPropertyChanged(nameof(ThemeDescription));
         // Apply theme immediately
         _appearance?.SetTheme(value);
     }
@@ -103,7 +106,20 @@ public partial class SettingsViewModel : WorkspaceViewModel
 
     private bool _isAppleGpu;
 
-    public ObservableCollection<string> ThemeOptions { get; } = new() { "Default", "Light", "Dark" };
+    public ObservableCollection<string> ThemeOptions { get; } = new(ThemePalettes.ThemeNames);
+
+    /// <summary>True when the theme is a palette, which brings its own accent color.</summary>
+    public bool ThemeHasOwnAccent => ThemePalettes.Find(Theme) != null;
+
+    /// <summary>What the accent color setting does with the current theme.</summary>
+    public string AccentColorDescription => ThemePalettes.Find(Theme) is { } palette
+        ? $"The {palette.Name} palette brings its own accent. Choose Default, Light or Dark to pick one."
+        : "Color used for buttons, highlights and selection.";
+
+    /// <summary>A few words about the current theme.</summary>
+    public string ThemeDescription => ThemePalettes.Find(Theme) is { } palette
+        ? palette.Description + "."
+        : "Default follows your operating system's light or dark setting. The palettes below Dark set every color.";
     public ObservableCollection<string> AccentColorOptions { get; } = new() { "Blue", "Green", "Purple", "Orange", "Red" };
     public ObservableCollection<string> FontSizeOptions { get; } = new() { "Small", "Medium", "Large" };
     public ObservableCollection<string> DeviceOptions { get; } = new() { "Auto", "GPU", "CPU" };

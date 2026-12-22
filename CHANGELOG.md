@@ -4,7 +4,18 @@ All notable changes to Prima are recorded here, newest first. The format follows
 
 ## [Unreleased]
 
+### Desktop app
+- **A macOS menu bar.** The app menu is called Prima (it said "Avalonia Application") and has About and Settings. File, Edit, View, Window and Help follow, with the usual Cmd shortcuts. View lists every screen and every theme; Help links to the documentation, the changelog, GitHub, Discord and the issue tracker.
+- **GitHub and Discord links** in the sidebar. On the splash screen they are now labeled buttons instead of two small icons.
+- **14 color palettes** under Settings, Theme, besides Default, Light and Dark: Midnight, Forest, Ember, Lagoon, Amethyst, Graphite, Rosewood and Nightfall (dark), and Paper, Sky, Mint, Lavender, Sandstone and Blossom (light). Each sets every color, including its own accent, and keeps text readable. The theme list shows a swatch of each, and the loss chart follows the theme.
+- **Inference gives the prompt and output the full width.** Generation settings open in their own window (**Settings**, or Ctrl+G), which can stay open while you try prompts. History is a drop-down. The line under the prompt shows the temperature and length in use.
+- **Training shows the file it is learning from**, for example *jack-and-jill.txt (2 of 3)*.
+- Every message and question uses Prima's own dialog, with icons in the theme's colors. The stock message boxes, with their "?" icon, are gone, and so is the MessageBox.Avalonia package. Choices with two or three options show their own labels again instead of Yes and No.
+
 ### Terminal app
+- **The training log opens in a window over the screen** (**Log**, or `F6`) instead of taking a column of the screen. It keeps the newest lines in view until you scroll up.
+- The training screen shows the file being trained on.
+- **The same 14 color palettes** as the desktop app, under Settings, Theme, or with `--theme`, for example `prima --theme Midnight`.
 - **New: `prima`, a terminal app with the desktop app's screens.** Train, fine-tune, chat, manage models and data, convert and monitor from the keyboard or mouse, from 80 by 24 characters up and over SSH. It shares models, data, settings and run history with the desktop app. See the [terminal app guide](TUI.md).
 - Its Tools screen shows how text is split into tokens, writes sample data and lists the hardware sensors found.
 - Quitting, closing the terminal window or stopping the process during training saves a checkpoint first.
@@ -15,6 +26,7 @@ All notable changes to Prima are recorded here, newest first. The format follows
 - **Training no longer crashes at random in Release builds.** The garbage collector could free tensors and numbers that libtorch was still using, which ended the process without a message. This affected the desktop app and the CLIs too. Generation and export are protected the same way.
 
 ### Fixed
+- **Stopping a run no longer reports "Training Failed".** Stop, confirmed, ended the run as asked and then showed an error that it was cancelled. Fine-tuning did the same.
 - In the desktop app, **Generate**, **Convert now** and the conversion queue's buttons become available as soon as a model or file is chosen. They could stay gray.
 - Lists no longer come up empty at times when two screens load at the same moment. The terminal app's Models screen did this when Prima was started on it.
 - The terminal app's Home screen counts the models and data in the library from the start.

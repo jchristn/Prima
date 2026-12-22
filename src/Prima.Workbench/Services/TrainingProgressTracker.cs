@@ -11,7 +11,7 @@ namespace Prima.Workbench.Services
     {
         private static readonly Regex _EpochStart = new Regex(@"Epoch\s+(\d+)/(\d+)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
         private static readonly Regex _EpochEnd = new Regex(@"Epoch\s+\d+\s+complete - Average Loss:\s*([0-9.]+)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-        private static readonly Regex _File = new Regex(@"^\s*\[(\d+)/(\d+)\]", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        private static readonly Regex _File = new Regex(@"^\s*\[(\d+)/(\d+)\]\s*([^|\r\n]*?)\s*(?:\||$)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
         private static readonly Regex _Batches = new Regex(@"(\d[\d,]*)/(\d[\d,]*)\s*\((\d+)%\)(?:\s*\|\s*loss:\s*([0-9.]+))?", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         private readonly int _Epochs;
@@ -40,6 +40,27 @@ namespace Prima.Workbench.Services
         /// The epoch that is running, counted from 1. 0 before the first one.
         /// </summary>
         public int Epoch { get; private set; }
+
+        /// <summary>
+        /// The name of the file (or JSONL record) being trained on. Empty before the first one.
+        /// </summary>
+        public string CurrentFile { get; private set; } = string.Empty;
+
+        /// <summary>
+        /// The number of the file being trained on, counted from 1.
+        /// </summary>
+        public int FileNumber
+        {
+            get { return _FileNumber; }
+        }
+
+        /// <summary>
+        /// The number of files (or JSONL records) in the run.
+        /// </summary>
+        public int FileCount
+        {
+            get { return _Files; }
+        }
 
         /// <summary>
         /// Batches done in the current file.
@@ -113,7 +134,7 @@ namespace Prima.Workbench.Services
                 Epoch = int.Parse(start.Groups[1].Value, CultureInfo.InvariantCulture);
                 Batch = 0;
                 _FileNumber = 1;
-            _AtFileStart = true;
+                _AtFileStart = true;
                 _EpochLossSum = 0;
                 _EpochLossBatches = 0;
                 return false;
@@ -139,6 +160,11 @@ namespace Prima.Workbench.Services
             _AtFileStart = false;
             _FileNumber = fileNumber;
             _Files = file.Success ? Math.Max(1, int.Parse(file.Groups[2].Value, CultureInfo.InvariantCulture)) : _Files;
+            if (file.Success && file.Groups[3].Value.Length > 0)
+            {
+                CurrentFile = file.Groups[3].Value;
+            }
+
             TotalBatches = ParseCount(batches.Groups[2].Value);
             int added = Math.Max(0, batch - Batch);
             Batch = Math.Max(batch, Batch);
@@ -186,7 +212,10 @@ namespace Prima.Workbench.Services
                 EstimatedRemaining: remaining,
                 Fraction: Fraction,
                 BatchesTrained: BatchesTrained,
-                HasNewLoss: hasNewLoss);
+                HasNewLoss: hasNewLoss,
+                CurrentFile: CurrentFile,
+                FileNumber: _FileNumber,
+                FileCount: _Files);
         }
 
         private static int ParseCount(string text)

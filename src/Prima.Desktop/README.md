@@ -46,7 +46,9 @@ A first model in four steps:
 
 ## Home
 
-The sidebar groups the app into **Workspaces** (Training, Fine-Tuning, Inference) and **Library** (Models, Data, Convert), with **Settings** at the bottom and the [device status](#device-status-and-hardware-safety) in the footer.
+The sidebar groups the app into **Workspaces** (Training, Fine-Tuning, Inference) and **Library** (Models, Data, Convert), with **Settings** at the bottom. Its footer has **GitHub** and **Discord** links and the [device status](#device-status-and-hardware-safety).
+
+On macOS, Prima has a full menu bar: **Prima** (About, Settings), **File** (New Training Run, Add Data Folder, Load Model, Close Window), **Edit**, **View** (every screen, and **Theme** with all the palettes), **Window** and **Help** (documentation, what's new, GitHub, Discord, report an issue).
 
 Home's **Get started** cards follow the usual order. Click any card to jump there:
 
@@ -87,7 +89,7 @@ The size presets set:
 | Medium (Balanced) | 6 | 8 | 256 | 1024 | 512 | 10 | 32 | 0.001 |
 | Large (Quality) | 12 | 8 | 512 | 2048 | 1024 | 20 | 16 | 0.0005 |
 
-**While training**, the form is replaced by a progress card: epoch and batch progress bars, **Current loss**, **Average loss**, **Tokens / sec**, **Elapsed** and **Time remaining**, a live loss chart, and an expandable **Training log**. **Pause**, **Resume** and **Stop** (<kbd>Esc</kbd>) are always available.
+**While training**, the form is replaced by a progress card: epoch and batch progress bars, the file being trained on (for example *jack-and-jill.txt (2 of 3)*), **Current loss**, **Average loss**, **Tokens / sec**, **Elapsed** and **Time remaining**, a live loss chart, and an expandable **Training log**. **Pause**, **Resume** and **Stop** (<kbd>Esc</kbd>) are always available.
 
 **Stopping keeps your progress.** Stop saves a checkpoint, and checkpoints are also saved while training runs. Start training again with the same model name, settings and data and Prima offers to **Continue** the interrupted run or **Start over**. Fine-tuning works the same way.
 
@@ -114,13 +116,13 @@ Press **Start fine-tuning** (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). Progress and com
 
 Load a model, give it a prompt, and see what it writes.
 
-<img src="../../assets/screenshots/inference-light.png" alt="The Inference screen with a prompt, the generated text and the generation settings" width="820">
+<img src="../../assets/screenshots/inference-light.png" alt="The Inference screen with a prompt and the generated text across the full width" width="820">
 
 - **Model**: **Load model…** opens a `.bin` file (or use **Chat** from the Model Library, or **Try it in Inference** after training, which load the model for you). The card shows the file, architecture, tokenizer, context length and parameter count. **Unload** frees memory.
-- **Prompt**: type the start of some text. **Insert a template…** offers starting points, and the ▲/▼ buttons step through earlier prompts. **Generate** (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>); **Stop** (<kbd>Esc</kbd>).
+- **Prompt**: type the start of some text. **Insert a template…** offers starting points, and the ▲/▼ buttons step through earlier prompts. The line under it shows the temperature and length in use. **Generate** (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>); **Stop** (<kbd>Esc</kbd>).
 - **Output**: the generated text with a token count, plus **Copy**, **Save…** and **Clear**.
-- **Generation settings**: **Style** (Creative = 1.0, Balanced = 0.7, Precise = 0.3 temperature), **Temperature**, **Max length**, **Show text as it is generated** and **Show special tokens**. **Advanced sampling** has Top-K (0 = off), Top-P (1 = off) and Repetition penalty (1 = off); they apply when the section is open.
-- **History**: past prompts and results. Start a new session, save or open a history file, and **Reuse selected prompt**.
+- **Settings** (<kbd>Ctrl</kbd>+<kbd>G</kbd>) opens the generation settings in a small window of their own, so the prompt and output keep the full width. Leave it open while you try prompts: changes apply to the next generation. It has **Style** (Creative = 1.0, Balanced = 0.7, Precise = 0.3 temperature), **Temperature**, **Max length**, **Show text as it is generated** and **Show special tokens**. **Advanced sampling** has Top-K (0 = off), Top-P (1 = off) and Repetition penalty (1 = off); they apply when the section is open.
+- **History** drops down past prompts and results. Start a new session, save or open a history file, and **Reuse selected prompt**.
 
 ## Model Library
 
@@ -173,7 +175,7 @@ Export a Prima model to **GGUF** (with F32, F16, Q8_0 or Q4_0 quantization) for 
 
 | Section | Settings |
 |---|---|
-| **Appearance** | **Theme** (Default follows your OS, Light, Dark), **Accent color** (Blue, Green, Purple, Orange, Red), **Text size** (Small, Medium, Large) |
+| **Appearance** | **Theme**: Default follows your OS, Light, Dark, or one of 14 palettes that set every color (dark: Midnight, Forest, Ember, Lagoon, Amethyst, Graphite, Rosewood, Nightfall; light: Paper, Sky, Mint, Lavender, Sandstone, Blossom). **Accent color** (Blue, Green, Purple, Orange, Red) applies to Default, Light and Dark; a palette brings its own. **Text size** (Small, Medium, Large) |
 | **Storage** | Model library folder, data library folder; under **Advanced**, the export folder (or **Ask each time**) and checkpoint folder |
 | **Compute device** | Detected device, memory and GPU availability; **Run test**; **Preferred device** (Auto, GPU, CPU); **Minimum GPU memory (MB)**; **Always use the CPU**. Changes apply to the next model you load or train |
 | **Hardware safety** | **Default safety mode**, **Eco mode**, **Log thermal events**; under **Advanced**, the four **Temperature limits** (warn, slow down, pause, stop) with **Check limits** |
@@ -202,9 +204,10 @@ During training (on a GPU or the CPU), the shared safety governor slows training
 | <kbd>Ctrl</kbd>+<kbd>6</kbd> | Convert |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Start training / start fine-tuning / generate (on that screen) |
+| <kbd>Ctrl</kbd>+<kbd>G</kbd> | Generation settings (on the Inference screen) |
 | <kbd>Esc</kbd> | Stop training / stop fine-tuning / stop generating |
 
-Shortcuts use <kbd>Ctrl</kbd> on every platform, including macOS. Hover over a sidebar item to see its shortcut.
+Shortcuts use <kbd>Ctrl</kbd> on every platform, including macOS. On macOS the menu bar adds the usual <kbd>Cmd</kbd> shortcuts as well: <kbd>Cmd</kbd>+<kbd>0</kbd> to <kbd>Cmd</kbd>+<kbd>6</kbd> for the screens, <kbd>Cmd</kbd>+<kbd>,</kbd> for Settings, <kbd>Cmd</kbd>+<kbd>N</kbd> for a new training run, <kbd>Cmd</kbd>+<kbd>O</kbd> to load a model and <kbd>Cmd</kbd>+<kbd>W</kbd> to close the window. Hover over a sidebar item to see its shortcut.
 
 ## How Safety Settings Apply
 
@@ -286,7 +289,6 @@ The view models, services, models and data access are in `src/Prima.Workbench`, 
 - **CommunityToolkit.Mvvm**: MVVM infrastructure
 - **LiveChartsCore (SkiaSharp)**: loss charts
 - **Material.Icons.Avalonia**: icons
-- **MessageBox.Avalonia**: message dialogs
 - **Xaml.Behaviors.Interactivity**: XAML behaviors
 - **Microsoft.Extensions.DependencyInjection**: service wiring
 - **Prima.Core**: the model, training and export engine

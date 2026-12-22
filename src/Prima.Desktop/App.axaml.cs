@@ -8,6 +8,7 @@ using Avalonia.Styling;
 using Microsoft.Extensions.DependencyInjection;
 using Prima.Workbench.Data;
 using Prima.Workbench.Hosting;
+using Prima.Workbench.Models;
 using Prima.Desktop.Services;
 using Prima.Workbench.Services;
 using Prima.Desktop.Utilities;
@@ -28,24 +29,78 @@ public partial class App : Application
     public static IServiceProvider Services { get; private set; } = null!;
     public static App? Instance { get; private set; }
 
+    private AppMenu? _Menu;
+
     public override void Initialize()
     {
         Instance = this;
         AvaloniaXamlLoader.Load(this);
+
+        // The macOS application menu must be in place before the first window opens.
+        if (OperatingSystem.IsMacOS())
+        {
+            _Menu = new AppMenu(this);
+            NativeMenu.SetMenu(this, _Menu.BuildApplicationMenu());
+        }
     }
 
     /// <summary>
-    /// Sets the application theme variant.
+    /// Gives a window the menu bar (File, Edit, View, Window, Help), which macOS shows while the window is in front.
     /// </summary>
-    /// <param name="theme">Theme name: "Light", "Dark", or "Default" (system)</param>
+    /// <param name="window">The window.</param>
+    public void AttachMenu(Window window)
+    {
+        if (_Menu != null && NativeMenu.GetMenu(window) == null)
+        {
+            NativeMenu.SetMenu(window, _Menu.BuildWindowMenu(window));
+        }
+    }
+
+    /// <summary>
+    /// Resource keys a palette theme sets. They live in the app's own theme dictionaries, in front of
+    /// Styles/Colors.axaml, so removing them brings the stock Light and Dark colors back.
+    /// </summary>
+    private static readonly string[] PaletteKeys =
+    {
+        "BrandBrush", "PageBackgroundBrush", "WindowBackgroundBrush", "CardBackgroundBrush", "CardBorderBrush", "BorderBrush",
+        "DividerBrush", "SurfaceSubtleBrush", "SurfaceHoverBrush", "NavRailBackgroundBrush", "NavRailHoverBrush", "ChromeBorderBrush",
+        "TextPrimaryBrush", "TextSecondaryBrush", "TextTertiaryBrush", "TextDisabledBrush", "NeutralSubtleBrush",
+        "ButtonBackground", "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBackgroundDisabled",
+        "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed", "ButtonBorderBrushDisabled",
+        "ButtonForeground", "ButtonForegroundPointerOver", "ButtonForegroundPressed",
+        "TextControlBackgroundFocused", "ComboBoxDropDownBackground", "FlyoutPresenterBackground", "MenuFlyoutPresenterBackground",
+        "SystemControlBackgroundChromeMediumLowBrush"
+    };
+
+    private ThemePalette? _ActivePalette;
+    private string _AccentName = "Blue";
+
+    /// <summary>
+    /// Sets the theme: "Default" (system), "Light", "Dark", or a palette name from <see cref="ThemePalettes"/>.
+    /// </summary>
+    /// <param name="theme">The theme name.</param>
     public void SetTheme(string theme)
     {
-        RequestedThemeVariant = theme switch
+        ThemePalette? palette = ThemePalettes.Find(theme);
+        ClearPalette();
+        _ActivePalette = palette;
+        if (palette != null)
         {
-            "Light" => ThemeVariant.Light,
-            "Dark" => ThemeVariant.Dark,
-            _ => ThemeVariant.Default
-        };
+            ApplyPalette(palette);
+            RequestedThemeVariant = palette.IsDark ? ThemeVariant.Dark : ThemeVariant.Light;
+        }
+        else
+        {
+            RequestedThemeVariant = theme switch
+            {
+                "Light" => ThemeVariant.Light,
+                "Dark" => ThemeVariant.Dark,
+                _ => ThemeVariant.Default
+            };
+        }
+
+        SetAccentColor(_AccentName);
+        _Menu?.ShowTheme(theme);
     }
 
     private static readonly System.Collections.Generic.Dictionary<string, (string Base, string DarkText, string LightSubtle, string DarkSubtle)> AccentPalettes = new(StringComparer.OrdinalIgnoreCase)
@@ -59,17 +114,33 @@ public partial class App : Application
 
     /// <summary>
     /// Applies one of the named accent colors (Blue, Green, Purple, Orange, Red) to the
-    /// app's brand brushes and to FluentTheme's SystemAccentColor family.
+    /// app's brand brushes and to FluentTheme's SystemAccentColor family. While a palette theme
+    /// is in use, its own accent wins; the name is kept for when a basic theme is chosen again.
     /// </summary>
     public void SetAccentColor(string? accent)
     {
-        if (string.IsNullOrEmpty(accent) || !AccentPalettes.TryGetValue(accent, out var palette))
+        _AccentName = string.IsNullOrEmpty(accent) ? "Blue" : accent;
+        if (_ActivePalette != null)
         {
-            palette = AccentPalettes["Blue"];
+            ThemePalette palette = _ActivePalette;
+            Color text = ToColor(palette.AccentText);
+            Color subtle = ToColor(ThemePalette.Mix(palette.Surface, palette.AccentText, palette.IsDark ? 0.18 : 0.12));
+            ApplyAccent(ToColor(palette.AccentFill), text, text, subtle, subtle);
+            return;
         }
 
-        var baseColor = Color.Parse(palette.Base);
-        var resources = Resources;
+        if (!AccentPalettes.TryGetValue(_AccentName, out (string Base, string DarkText, string LightSubtle, string DarkSubtle) named))
+        {
+            named = AccentPalettes["Blue"];
+        }
+
+        Color baseColor = Color.Parse(named.Base);
+        ApplyAccent(baseColor, baseColor, Color.Parse(named.DarkText), Color.Parse(named.LightSubtle), Color.Parse(named.DarkSubtle));
+    }
+
+    private void ApplyAccent(Color baseColor, Color lightText, Color darkText, Color lightSubtle, Color darkSubtle)
+    {
+        IResourceDictionary resources = Resources;
 
         resources["SystemAccentColor"] = baseColor;
         resources["SystemAccentColorDark1"] = Shade(baseColor, -0.15);
@@ -86,12 +157,73 @@ public partial class App : Application
         resources["PrimaryDarkBrush"] = new SolidColorBrush(Shade(baseColor, -0.15));
         resources["PrimaryLightBrush"] = new SolidColorBrush(Shade(baseColor, 0.15));
 
-        SetThemeResource(ThemeVariant.Light, "AccentTextBrush", baseColor);
-        SetThemeResource(ThemeVariant.Light, "AccentSubtleBrush", Color.Parse(palette.LightSubtle));
-        SetThemeResource(ThemeVariant.Light, "NavRailSelectedBrush", Color.Parse(palette.LightSubtle));
-        SetThemeResource(ThemeVariant.Dark, "AccentTextBrush", Color.Parse(palette.DarkText));
-        SetThemeResource(ThemeVariant.Dark, "AccentSubtleBrush", Color.Parse(palette.DarkSubtle));
-        SetThemeResource(ThemeVariant.Dark, "NavRailSelectedBrush", Color.Parse(palette.DarkSubtle));
+        SetThemeResource(ThemeVariant.Light, "AccentTextBrush", lightText);
+        SetThemeResource(ThemeVariant.Light, "AccentSubtleBrush", lightSubtle);
+        SetThemeResource(ThemeVariant.Light, "NavRailSelectedBrush", lightSubtle);
+        SetThemeResource(ThemeVariant.Dark, "AccentTextBrush", darkText);
+        SetThemeResource(ThemeVariant.Dark, "AccentSubtleBrush", darkSubtle);
+        SetThemeResource(ThemeVariant.Dark, "NavRailSelectedBrush", darkSubtle);
+    }
+
+    private void ApplyPalette(ThemePalette palette)
+    {
+        ThemeVariant variant = palette.IsDark ? ThemeVariant.Dark : ThemeVariant.Light;
+        int button = palette.IsDark ? palette.SurfaceAlt : palette.Surface;
+        int field = palette.IsDark ? ThemePalette.Mix(palette.Background, palette.Surface, 0.5) : palette.Surface;
+        void Set(string key, int color) => SetThemeResource(variant, key, ToColor(color));
+
+        Set("BrandBrush", palette.IsDark ? palette.Text : palette.AccentText);
+        Set("PageBackgroundBrush", palette.Background);
+        Set("WindowBackgroundBrush", palette.Background);
+        Set("CardBackgroundBrush", palette.Surface);
+        Set("CardBorderBrush", palette.Border);
+        Set("BorderBrush", palette.Border);
+        Set("ChromeBorderBrush", palette.Border);
+        Set("DividerBrush", ThemePalette.Mix(palette.Border, palette.Surface, 0.4));
+        Set("SurfaceSubtleBrush", palette.IsDark ? ThemePalette.Mix(palette.Background, palette.Surface, 0.5) : palette.Background);
+        Set("SurfaceHoverBrush", palette.SurfaceAlt);
+        Set("NavRailBackgroundBrush", palette.Surface);
+        Set("NavRailHoverBrush", palette.SurfaceAlt);
+        Set("NeutralSubtleBrush", palette.SurfaceAlt);
+        Set("TextPrimaryBrush", palette.Text);
+        Set("TextSecondaryBrush", palette.MutedText);
+        Set("TextTertiaryBrush", ThemePalette.Mix(palette.MutedText, palette.Surface, 0.2));
+        Set("TextDisabledBrush", ThemePalette.Mix(palette.MutedText, palette.Surface, 0.45));
+        Set("ButtonBackground", button);
+        Set("ButtonBackgroundPointerOver", ThemePalette.Mix(button, palette.Text, 0.06));
+        Set("ButtonBackgroundPressed", ThemePalette.Mix(button, palette.Text, 0.10));
+        Set("ButtonBackgroundDisabled", ThemePalette.Mix(button, palette.Background, 0.5));
+        Set("ButtonBorderBrush", palette.Border);
+        Set("ButtonBorderBrushPointerOver", ThemePalette.Mix(palette.Border, palette.Text, 0.15));
+        Set("ButtonBorderBrushPressed", ThemePalette.Mix(palette.Border, palette.Text, 0.15));
+        Set("ButtonBorderBrushDisabled", palette.Border);
+        Set("ButtonForeground", palette.Text);
+        Set("ButtonForegroundPointerOver", palette.Text);
+        Set("ButtonForegroundPressed", palette.Text);
+        Set("TextControlBackgroundFocused", field);
+        Set("ComboBoxDropDownBackground", palette.Surface);
+        Set("FlyoutPresenterBackground", palette.Surface);
+        Set("MenuFlyoutPresenterBackground", palette.Surface);
+        Set("SystemControlBackgroundChromeMediumLowBrush", palette.Surface);
+    }
+
+    private void ClearPalette()
+    {
+        foreach (ThemeVariant variant in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+        {
+            if (Resources.ThemeDictionaries.TryGetValue(variant, out IThemeVariantProvider? provider) && provider is ResourceDictionary dictionary)
+            {
+                foreach (string key in PaletteKeys)
+                {
+                    dictionary.Remove(key);
+                }
+            }
+        }
+    }
+
+    private static Color ToColor(int rgb)
+    {
+        return Color.FromRgb((byte)((rgb >> 16) & 0xFF), (byte)((rgb >> 8) & 0xFF), (byte)(rgb & 0xFF));
     }
 
     private Style? _fontSizeStyle;
@@ -201,6 +333,8 @@ public partial class App : Application
                     DataContext = Services.GetRequiredService<MainWindowViewModel>(),
                 };
                 AppLog.Detail("MainWindow created");
+
+                AttachMenu(mainWindow);
 
                 // Restore window position and size
                 RestoreWindowState(mainWindow);

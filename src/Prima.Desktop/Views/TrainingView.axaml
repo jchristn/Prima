@@ -111,6 +111,12 @@
                             <TextBlock Grid.Column="1" Classes="Caption" Text="{Binding BatchProgress, StringFormat={}{0:F1}%}" />
                         </Grid>
                         <ProgressBar Value="{Binding BatchProgress}" Minimum="0" Maximum="100" Classes="Thin" Opacity="0.7" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding CurrentFileText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    ToolTip.Tip="The file Prima is learning from right now">
+                            <mi:MaterialIcon Kind="FileDocumentOutline" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Classes="Caption" Text="Training on" VerticalAlignment="Center" />
+                            <TextBlock Classes="Caption" FontWeight="SemiBold" Text="{Binding CurrentFileText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </StackPanel>
                     </StackPanel>
 
                     <!-- Metrics -->

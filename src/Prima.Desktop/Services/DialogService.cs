@@ -2,8 +2,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
-using MsBox.Avalonia;
-using MsBox.Avalonia.Enums;
 using Prima.Desktop.Views;
 using Prima.Workbench.Services;
 using System.Collections.Generic;
@@ -16,33 +14,37 @@ public class DialogService : IDialogService
     private Window? MainWindow =>
         (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
 
-    public async Task ShowInfoAsync(string title, string message)
+    public Task ShowInfoAsync(string title, string message)
     {
-        if (MainWindow == null) return;
-        var box = MessageBoxManager.GetMessageBoxStandard(title, message, ButtonEnum.Ok, Icon.Info);
-        await box.ShowWindowDialogAsync(MainWindow);
+        return ShowAsync(ConfirmationDialogViewModel.CreateInfo(title, message));
     }
 
-    public async Task ShowWarningAsync(string title, string message)
+    public Task ShowWarningAsync(string title, string message)
     {
-        if (MainWindow == null) return;
-        var box = MessageBoxManager.GetMessageBoxStandard(title, message, ButtonEnum.Ok, Icon.Warning);
-        await box.ShowWindowDialogAsync(MainWindow);
+        return ShowAsync(ConfirmationDialogViewModel.CreateNotice(title, message));
     }
 
-    public async Task ShowErrorAsync(string title, string message)
+    public Task ShowErrorAsync(string title, string message)
     {
-        if (MainWindow == null) return;
-        var box = MessageBoxManager.GetMessageBoxStandard(title, message, ButtonEnum.Ok, Icon.Error);
-        await box.ShowWindowDialogAsync(MainWindow);
+        return ShowAsync(ConfirmationDialogViewModel.CreateError(title, message));
     }
 
-    public async Task<bool> ShowConfirmAsync(string title, string message)
+    public Task<bool> ShowConfirmAsync(string title, string message)
+    {
+        return ShowAsync(ConfirmationDialogViewModel.CreateConfirm(title, message));
+    }
+
+    /// <summary>
+    /// Shows one of Prima's own dialogs, which follow the theme, over the main window.
+    /// </summary>
+    /// <param name="vm">What the dialog says.</param>
+    /// <returns>True when the confirm button was pressed.</returns>
+    private async Task<bool> ShowAsync(ConfirmationDialogViewModel vm)
     {
         if (MainWindow == null) return false;
-        var box = MessageBoxManager.GetMessageBoxStandard(title, message, ButtonEnum.YesNo, Icon.Question);
-        var result = await box.ShowWindowDialogAsync(MainWindow);
-        return result == ButtonResult.Yes;
+        ConfirmationDialog dialog = new ConfirmationDialog { DataContext = vm };
+        await dialog.ShowDialog(MainWindow);
+        return dialog.Result;
     }
 
     public async Task<bool> ShowDeleteConfirmAsync(string itemName, string? detail = null)
@@ -154,39 +156,11 @@ public class DialogService : IDialogService
     {
         if (MainWindow == null || options.Length == 0) return -1;
 
-        // Build buttons based on options (up to 3 options supported by standard message box)
-        // For more options, we'd need a custom dialog
-        if (options.Length == 2)
-        {
-            var box = MessageBoxManager.GetMessageBoxStandard(title, message, ButtonEnum.YesNo, Icon.Question);
-            var result = await box.ShowWindowDialogAsync(MainWindow);
-            return result switch
-            {
-                ButtonResult.Yes => 0,
-                ButtonResult.No => 1,
-                _ => -1
-            };
-        }
-        else if (options.Length == 3)
-        {
-            var box = MessageBoxManager.GetMessageBoxStandard(title, message, ButtonEnum.YesNoCancel, Icon.Question);
-            var result = await box.ShowWindowDialogAsync(MainWindow);
-            return result switch
-            {
-                ButtonResult.Yes => 0,
-                ButtonResult.No => 1,
-                ButtonResult.Cancel => 2,
-                _ => -1
-            };
-        }
-        else
-        {
-            // For more than 3 options, use a custom dialog
-            var vm = new ChoiceDialogViewModel(title, message, options);
-            var dialog = new ChoiceDialog { DataContext = vm };
-            await dialog.ShowDialog(MainWindow);
-            return vm.SelectedIndex;
-        }
+        // Every option is a button with its own label
+        ChoiceDialogViewModel vm = new ChoiceDialogViewModel(title, message, options);
+        ChoiceDialog dialog = new ChoiceDialog { DataContext = vm };
+        await dialog.ShowDialog(MainWindow);
+        return vm.SelectedIndex;
     }
 
     public async Task<string?> ShowInputAsync(string title, string message, string? defaultValue = null)

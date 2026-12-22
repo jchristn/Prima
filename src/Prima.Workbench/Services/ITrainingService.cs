@@ -20,7 +20,10 @@ public record TrainingProgress(
     TimeSpan? EstimatedRemaining,
     double Fraction = 0,
     long BatchesTrained = 0,
-    bool HasNewLoss = true
+    bool HasNewLoss = true,
+    string CurrentFile = "",
+    int FileNumber = 0,
+    int FileCount = 0
 );
 
 /// <summary>
@@ -66,7 +69,8 @@ public record TrainingResult(
     string? ModelPath,
     float FinalLoss,
     TimeSpan Duration,
-    string? ErrorMessage
+    string? ErrorMessage,
+    bool Cancelled = false
 );
 
 /// <summary>
