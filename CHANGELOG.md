@@ -9,6 +9,7 @@ All notable changes to Prima are recorded here, newest first. The format follows
 - **GitHub and Discord links** in the sidebar. On the splash screen they are now labeled buttons instead of two small icons.
 - **14 color palettes** under Settings, Theme, besides Default, Light and Dark: Midnight, Forest, Ember, Lagoon, Amethyst, Graphite, Rosewood and Nightfall (dark), and Paper, Sky, Mint, Lavender, Sandstone and Blossom (light). Each sets every color, including its own accent, and keeps text readable. The theme list shows a swatch of each, and the loss chart follows the theme.
 - **Inference gives the prompt and output the full width.** Generation settings open in their own window (**Settings**, or Ctrl+G), which can stay open while you try prompts. History is a drop-down. The line under the prompt shows the temperature and length in use.
+- **Every screen uses the whole window.** Pages stopped growing at 1,000 to 1,280 pixels wide, and the loss chart in Training and Fine-Tuning was always 200 pixels tall. Cards, fields and the chart now widen with the window, and the chart grows into the height the window leaves free.
 - **Training shows the file it is learning from**, for example *jack-and-jill.txt (2 of 3)*.
 - Every message and question uses Prima's own dialog, with icons in the theme's colors. The stock message boxes, with their "?" icon, are gone, and so is the MessageBox.Avalonia package. Choices with two or three options show their own labels again instead of Yes and No.
 

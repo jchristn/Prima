@@ -10,7 +10,7 @@
              x:DataType="vm:SettingsViewModel">
 
     <ScrollViewer>
-        <StackPanel Classes="Page" MaxWidth="960">
+        <StackPanel Classes="Page">
 
             <!-- Header -->
             <Grid Classes="PageHeader" ColumnDefinitions="*,Auto">

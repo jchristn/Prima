@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Prima.Workbench.ViewModels"
              xmlns:ctl="using:Prima.Desktop.Controls"
+             xmlns:util="using:Prima.Desktop.Utilities"
              xmlns:mi="using:Material.Icons.Avalonia"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -312,7 +313,7 @@
                     </Grid>
 
                     <Border Classes="Inset" Padding="8">
-                        <ctl:LossChart Points="{Binding LossPoints}" LineColor="#9370DB" />
+                        <ctl:LossChart Points="{Binding LossPoints}" LineColor="#9370DB" MinHeight="200" util:FillViewport.IsEnabled="True" />
                     </Border>
                 </StackPanel>
             </Border>

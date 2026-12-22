@@ -13,7 +13,7 @@
         <KeyBinding Gesture="Escape" Command="{Binding StopGenerationCommand}" />
     </UserControl.KeyBindings>
 
-    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="16" Margin="{StaticResource PagePadding}" MaxWidth="1280">
+    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="16" Margin="{StaticResource PagePadding}">
 
         <!-- ============================ Header ============================ -->
         <StackPanel>

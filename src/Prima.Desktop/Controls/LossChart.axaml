@@ -6,6 +6,6 @@
              mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="200"
              x:Class="Prima.Desktop.Controls.LossChart">
 
-    <lvc:CartesianChart x:Name="Chart" Height="200" TooltipPosition="Hidden" ZoomMode="X" />
+    <lvc:CartesianChart x:Name="Chart" TooltipPosition="Hidden" ZoomMode="X" />
 
 </UserControl>

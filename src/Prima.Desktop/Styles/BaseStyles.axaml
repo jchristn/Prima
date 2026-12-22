@@ -125,7 +125,6 @@
     <Style Selector="StackPanel.Page">
         <Setter Property="Spacing" Value="16" />
         <Setter Property="Margin" Value="{StaticResource PagePadding}" />
-        <Setter Property="MaxWidth" Value="1120" />
     </Style>
 
     <Style Selector="Grid.PageHeader">

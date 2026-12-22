@@ -3,6 +3,7 @@
              xmlns:vm="using:Prima.Workbench.ViewModels"
              xmlns:conv="using:Prima.Desktop.Converters"
              xmlns:ctl="using:Prima.Desktop.Controls"
+             xmlns:util="using:Prima.Desktop.Utilities"
              xmlns:mi="using:Material.Icons.Avalonia"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -155,7 +156,7 @@
 
                     <!-- Loss chart -->
                     <Border Classes="Inset" Padding="8">
-                        <ctl:LossChart Points="{Binding LossPoints}" />
+                        <ctl:LossChart Points="{Binding LossPoints}" MinHeight="200" util:FillViewport.IsEnabled="True" />
                     </Border>
 
                     <!-- Log (progressive disclosure) -->

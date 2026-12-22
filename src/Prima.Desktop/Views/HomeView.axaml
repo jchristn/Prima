@@ -9,7 +9,7 @@
              x:DataType="vm:HomeViewModel">
 
     <ScrollViewer>
-        <StackPanel Classes="Page" Spacing="24" MaxWidth="1000">
+        <StackPanel Classes="Page" Spacing="24">
 
             <!-- Hero -->
             <Border Classes="Card" Padding="32,28">
