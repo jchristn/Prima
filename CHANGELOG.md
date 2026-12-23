@@ -2,7 +2,16 @@
 
 All notable changes to Prima are recorded here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases are numbered from 0.1.0; the changes before it are grouped by date. Installers for each release are on the [Releases page](https://github.com/jchristn/Prima/releases).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-22
+
+The first numbered release, and the first with installers.
+
+### Installers
+- **Download and install, no .NET SDK or build needed.** Each release has a Windows installer (x64 and ARM64), a macOS `.pkg` and `.dmg` (Apple silicon), Linux `.deb`, `.rpm` and AppImage packages (x64 and ARM64), and portable `.zip` and `.tar.gz` archives, with one `SHA256SUMS`. Each holds the desktop app, the `prima` terminal app and the `Prima.Training`, `Prima.FineTuning` and `Prima.Inference` commands, which share one copy of the .NET runtime and libtorch. The Windows installer, the `.pkg` and the Linux packages put the commands on your PATH. See [INSTALL.md](INSTALL.md).
+- **The macOS build trains on the GPU (Metal).** The Windows and Linux x64 installers train on an NVIDIA GPU once you add GPU support (below). There is no Intel Mac build.
+- **Uninstalling on Windows takes Prima off your PATH,** and installing again does not add it twice.
+- **Builds are not code-signed.** The app is ad-hoc signed on macOS. [INSTALL.md](INSTALL.md) and the release notes show how to get past the first-launch prompts.
+- **`build-installers.sh` and `build-installers.bat`** build the installers. On a Mac, `./build-installers.sh --all` also builds the Linux packages and the Windows installers in Docker. Tagging `v<version>` runs `.github/workflows/release.yml`, which builds and tests them on all three systems and publishes the release. See [BUILDING_INSTALLERS.md](BUILDING_INSTALLERS.md).
 
 ### NVIDIA GPU support for the installers
 - **Train on an NVIDIA GPU with the Windows and Linux x64 installers.** The installers still carry the CPU build of libtorch, so they stay a few hundred MB. GPU support, PyTorch's own CUDA 12.8 build of the same libtorch 2.10.0, is a separate download (2.9 GB on Windows, 3.9 GB on Linux) installed for your user. Get it with the Windows installer's *Download NVIDIA GPU support* box, which is shown and checked when an NVIDIA driver is present, from **Settings > Compute device > Download GPU support** in the desktop app, from Settings > Device in the terminal app, or with `prima gpu install`. Then start Prima again. See [INSTALL.md](INSTALL.md#nvidia-gpu-support-windows-and-linux-x64).
@@ -11,24 +20,12 @@ All notable changes to Prima are recorded here, newest first. The format follows
 - `PRIMA_GPU_DIR` installs GPU support in another folder, `PRIMA_GPU_PACK_URL` installs it from a mirror or a copy on disk, and `PRIMA_GPU_SUPPORT=0` leaves it installed but unused.
 - Tested on Linux x64 without a GPU: the CUDA build installs, loads in place of the CPU build, trains, and removes cleanly. Training on an actual NVIDIA GPU through it, and the Windows side, have not been run yet.
 
-### Desktop app
-- **Quitting during training no longer crashes the app.** Closing the window or pressing Cmd+Q while a model trained ended the app under the running training, which lost the progress and, on macOS and Linux, crashed with "Prima quit unexpectedly". Now Prima asks first, as the terminal app does, then stops the training, which saves a checkpoint, and waits for it before closing.
-
 ### Developers
 - Prima's TorchSharp gains `NativeLibraryLocation.LibTorchDirectory`, which loads libtorch from a given folder; the package is now `0.107.1-prima.4`. `eng/torchsharp/build.sh` builds the managed assembly on Linux again without trying the native build.
 - The Windows installer can offer optional steps: the `inno` channel's `optionalSteps` option in `publisher.json` adds a checkbox that runs a bundled command after setup (and optionally on uninstall), shown only when a given file exists.
 
-## [0.1.0] - 2026-12-22
-
-The first numbered release, and the first with installers.
-
-### Installers
-- **Download and install, no .NET SDK or build needed.** Each release has a Windows installer (x64 and ARM64), a macOS `.pkg` and `.dmg` (Apple silicon), Linux `.deb`, `.rpm` and AppImage packages (x64 and ARM64), and portable `.zip` and `.tar.gz` archives, with one `SHA256SUMS`. Each holds the desktop app, the `prima` terminal app and the `Prima.Training`, `Prima.FineTuning` and `Prima.Inference` commands, which share one copy of the .NET runtime and libtorch. The Windows installer, the `.pkg` and the Linux packages put the commands on your PATH. See [INSTALL.md](INSTALL.md).
-- **The macOS build trains on the GPU (Metal).** The Windows and Linux installers use the CPU build of libtorch, because the CUDA build is larger than a release download can be. For NVIDIA GPUs, build from source or use the scripts in `scripts/`. There is no Intel Mac build.
-- **Builds are not code-signed.** The app is ad-hoc signed on macOS. [INSTALL.md](INSTALL.md) and the release notes show how to get past the first-launch prompts.
-- **`build-installers.sh` and `build-installers.bat`** build the installers. On a Mac, `./build-installers.sh --all` also builds the Linux packages and the Windows installers in Docker. Tagging `v<version>` runs `.github/workflows/release.yml`, which builds and tests them on all three systems and publishes the release. See [BUILDING_INSTALLERS.md](BUILDING_INSTALLERS.md).
-
 ### Desktop app
+- **Quitting during training no longer crashes the app.** Closing the window or pressing Cmd+Q while a model trained ended the app under the running training, which lost the progress and, on macOS and Linux, crashed with "Prima quit unexpectedly". Now Prima asks first, as the terminal app does, then stops the training, which saves a checkpoint, and waits for it before closing.
 - **A macOS menu bar.** The app menu is called Prima (it said "Avalonia Application") and has About and Settings. File, Edit, View, Window and Help follow, with the usual Cmd shortcuts. View lists every screen and every theme; Help links to the documentation, the changelog, GitHub, Discord and the issue tracker.
 - **GitHub and Discord links** in the sidebar. On the splash screen they are now labeled buttons instead of two small icons.
 - **14 color palettes** under Settings, Theme, besides Default, Light and Dark: Midnight, Forest, Ember, Lagoon, Amethyst, Graphite, Rosewood and Nightfall (dark), and Paper, Sky, Mint, Lavender, Sandstone and Blossom (light). Each sets every color, including its own accent, and keeps text readable. The theme list shows a swatch of each, and the loss chart follows the theme.
