@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>Prima.Publisher</AssemblyName>
+    <RootNamespace>Prima.Publisher</RootNamespace>
+    <Description>Prima's release tool: reads publisher.json and builds the installers and package-manager entries for Windows, macOS and Linux.</Description>
+  </PropertyGroup>
+
+</Project>

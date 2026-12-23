@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "project": {
+    "name": "prima",
+    "displayName": "Prima",
+    "identifier": "ai.latticetech.prima",
+    "tagline": "Your own language models, on your own computer.",
+    "publisher": "Lattice AI, LLC",
+    "publisherUrl": "https://latticetech.ai",
+    "maintainer": "Lattice AI, LLC <hello@latticetech.ai>",
+    "repo": "jchristn/Prima",
+    "homepage": "https://github.com/jchristn/Prima",
+    "description": "Train, fine-tune and run small GPT-style language models on your own computer, with no cloud account and no Python. Includes the Prima desktop app, the prima terminal app, and the Prima.Training, Prima.FineTuning and Prima.Inference command-line tools.",
+    "license": "MIT"
+  },
+  "build": {
+    "artifacts": [
+      {
+        "id": "desktop",
+        "csproj": "src/Prima.Desktop/Prima.Desktop.csproj",
+        "kind": "Gui",
+        "singleFile": false,
+        "archiveName": "prima",
+        "bundle": [
+          { "csproj": "src/Prima.Tui/Prima.Tui.csproj", "role": "cli", "command": "prima" },
+          { "csproj": "src/Prima.Training/Prima.Training.csproj", "role": "cli" },
+          { "csproj": "src/Prima.FineTuning/Prima.FineTuning.csproj", "role": "cli" },
+          { "csproj": "src/Prima.Inference/Prima.Inference.csproj", "role": "cli" }
+        ]
+      }
+    ],
+    "frameworks": [
+      "net10.0"
+    ],
+    "runtimes": [
+      "win-x64",
+      "win-arm64",
+      "osx-arm64",
+      "linux-x64",
+      "linux-arm64"
+    ],
+    "publishProperties": {
+      "win-x64": [ "PrimaTorchBackend=cpu-win-x64" ],
+      "linux-x64": [ "PrimaTorchBackend=cpu-linux-x64" ]
+    }
+  },
+  "channels": {
+    "inno": {
+      "enabled": true,
+      "artifact": "desktop",
+      "runtimes": [ "win-x64", "win-arm64" ]
+    },
+    "wix": {
+      "enabled": false,
+      "artifact": "desktop",
+      "runtimes": [ "win-x64" ]
+    },
+    "pkg": {
+      "enabled": true,
+      "artifact": "desktop",
+      "runtimes": [ "osx-arm64" ]
+    },
+    "dmg": {
+      "enabled": true,
+      "artifact": "desktop",
+      "runtimes": [ "osx-arm64" ]
+    },
+    "debrpm": {
+      "enabled": true,
+      "artifact": "desktop",
+      "runtimes": [ "linux-x64", "linux-arm64" ]
+    },
+    "appimage": {
+      "enabled": true,
+      "artifact": "desktop",
+      "runtimes": [ "linux-x64", "linux-arm64" ]
+    },
+    "winget": {
+      "enabled": false,
+      "artifact": "desktop",
+      "runtimes": [ "win-x64" ],
+      "options": { "packageId": "LatticeAI.Prima", "vaultRef": "WINGET_TOKEN" }
+    },
+    "chocolatey": {
+      "enabled": false,
+      "artifact": "desktop",
+      "runtimes": [ "win-x64" ],
+      "options": { "vaultRef": "CHOCO_API_KEY" }
+    },
+    "homebrew-cask": {
+      "enabled": false,
+      "driver": "homebrew",
+      "artifact": "desktop",
+      "os": "macos",
+      "runtimes": [ "osx-arm64" ],
+      "options": { "tap": "jchristn/Prima" }
+    },
+    "apt": {
+      "enabled": false,
+      "artifact": "desktop",
+      "runtimes": [ "linux-x64", "linux-arm64" ],
+      "options": { "vaultRef": "GPG_PRIVATE_KEY" }
+    },
+    "yum": {
+      "enabled": false,
+      "artifact": "desktop",
+      "runtimes": [ "linux-x64", "linux-arm64" ],
+      "options": { "vaultRef": "GPG_PRIVATE_KEY" }
+    }
+  },
+  "signing": {
+    "macOs": { "vaultRef": "", "notarize": false },
+    "windows": { "vaultRef": "" },
+    "linux": { "vaultRef": "" }
+  },
+  "releaseNotes": {
+    "source": "CHANGELOG.md",
+    "section": "## [{version}]"
+  }
+}

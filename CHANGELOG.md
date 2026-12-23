@@ -1,8 +1,18 @@
 # Changelog
 
-All notable changes to Prima are recorded here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Prima has no numbered releases yet, so changes are grouped by date. The first tagged release will take over the **Unreleased** section.
+All notable changes to Prima are recorded here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases are numbered from 0.1.0; the changes before it are grouped by date. Installers for each release are on the [Releases page](https://github.com/jchristn/Prima/releases).
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-22
+
+The first numbered release, and the first with installers.
+
+### Installers
+- **Download and install, no .NET SDK or build needed.** Each release has a Windows installer (x64 and ARM64), a macOS `.pkg` and `.dmg` (Apple silicon), Linux `.deb`, `.rpm` and AppImage packages (x64 and ARM64), and portable `.zip` and `.tar.gz` archives, with one `SHA256SUMS`. Each holds the desktop app, the `prima` terminal app and the `Prima.Training`, `Prima.FineTuning` and `Prima.Inference` commands, which share one copy of the .NET runtime and libtorch. The Windows installer, the `.pkg` and the Linux packages put the commands on your PATH. See [INSTALL.md](INSTALL.md).
+- **The macOS build trains on the GPU (Metal).** The Windows and Linux installers use the CPU build of libtorch, because the CUDA build is larger than a release download can be. For NVIDIA GPUs, build from source or use the scripts in `scripts/`. There is no Intel Mac build.
+- **Builds are not code-signed.** The app is ad-hoc signed on macOS. [INSTALL.md](INSTALL.md) and the release notes show how to get past the first-launch prompts.
+- **`build-installers.sh` and `build-installers.bat`** build the installers. On a Mac, `./build-installers.sh --all` also builds the Linux packages and the Windows installers in Docker. Tagging `v<version>` runs `.github/workflows/release.yml`, which builds and tests them on all three systems and publishes the release. See [BUILDING_INSTALLERS.md](BUILDING_INSTALLERS.md).
 
 ### Desktop app
 - **A macOS menu bar.** The app menu is called Prima (it said "Avalonia Application") and has About and Settings. File, Edit, View, Window and Help follow, with the usual Cmd shortcuts. View lists every screen and every theme; Help links to the documentation, the changelog, GitHub, Discord and the issue tracker.

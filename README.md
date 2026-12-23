@@ -13,6 +13,7 @@
 </p>
 
 <p align="center">
+  <a href="#download">Download</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#why-prima">Why Prima</a> ·
   <a href="#documentation">Documentation</a> ·
@@ -96,9 +97,15 @@ AMD, Intel and Qualcomm GPUs are not used. The full OS × CPU × GPU matrix, and
 
 **Requirements:** the [.NET 10 SDK](https://dotnet.microsoft.com/download) (projects target `net8.0` and `net10.0`). For GPU training, an NVIDIA GPU with a recent driver on Windows or Linux x64, or any Apple silicon Mac.
 
+## Download
+
+**[Get the latest release](https://github.com/jchristn/Prima/releases/latest)**: a Windows installer (x64 and ARM64), a macOS `.pkg` or `.dmg` (Apple silicon), Linux `.deb`, `.rpm` and AppImage packages (x64 and ARM64), or a portable `.zip` / `.tar.gz`. Nothing else to install: each includes the desktop app, the `prima` terminal app and the three command-line tools.
+
+The builds are not code-signed, so Windows and macOS ask before the first launch; [INSTALL.md](INSTALL.md) shows the two clicks that get past it. The macOS build trains on the Apple GPU. The Windows and Linux installers train on the CPU; for an NVIDIA GPU, build from source as below.
+
 ## Quick Start
 
-Get the code and build it. The first build downloads libtorch for your platform, which takes a few minutes: several GB with CUDA on Windows and Linux x64, a few hundred MB elsewhere.
+To build from source instead, get the code and build it. The first build downloads libtorch for your platform, which takes a few minutes: several GB with CUDA on Windows and Linux x64, a few hundred MB elsewhere.
 
 ```bash
 git clone https://github.com/jchristn/Prima.git
@@ -245,6 +252,7 @@ The [Developer Guide](DEVELOPER_GUIDE.md) covers JSONL data, fine-tuning, safety
 
 | Guide | Read it when you want to… |
 |---|---|
+| [Installing Prima](INSTALL.md) | Pick the right download, get past the unsigned-app prompts, and uninstall |
 | [Desktop App](src/Prima.Desktop/README.md) | Use Prima without a terminal: every screen, setting and shortcut |
 | [Terminal App](TUI.md) | Install `prima`, find your way around it, and look up its keys and options |
 | [Command-Line Reference](CLI.md) | Look up an option, default, exit code or scripting recipe for the three CLIs and the test console |
@@ -257,6 +265,7 @@ The [Developer Guide](DEVELOPER_GUIDE.md) covers JSONL data, fine-tuning, safety
 | [Platform Compatibility](COMPATIBILITY.md) | Check OS / CPU / GPU support today and what's possible next |
 | [Troubleshooting](TROUBLESHOOTING.md) | Fix errors, slow training, out-of-memory and poor output |
 | [Developer Guide](DEVELOPER_GUIDE.md) | Build from source, embed `Prima.Core` in your own app, browse the API, and run the tests |
+| [Building the Installers](BUILDING_INSTALLERS.md) | Build the installers yourself, or publish a release |
 | [TorchSharp in Prima](eng/torchsharp/README.md) | Change the bundled TorchSharp, rebuild its package, and send patches upstream |
 | [Roadmap](ROADMAP.md) | See what's planned for the engine and for platform support |
 | [Changelog](CHANGELOG.md) | See what changed and when |

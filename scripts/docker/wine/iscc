@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Stands in for Inno Setup's iscc on macOS and Linux (scripts/docker/build-windows.sh puts it on PATH): compiles
+# the script with Inno Setup under Wine in a container. Wine sees this machine's files on drive Z:, so the
+# script's absolute paths become Z:\... paths first.
+#
+# Usage: iscc /path/to/script.iss
+set -euo pipefail
+[ "$#" -eq 1 ] || { echo "Usage: iscc /path/to/script.iss" >&2; exit 2; }
+ISS="$1"
+ROOT="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
+IMAGE="${PRIMA_INNO_IMAGE:-amake/innosetup:latest}"
+WINE_ISS="${ISS%.iss}.wine.iss"
+
+ROOT="$ROOT" perl -pe 's{\Q$ENV{ROOT}\E([^",\r\n]*)}{my $p = $ENV{ROOT} . $1; $p =~ s|/|\\|g; "Z:" . $p}ge' "$ISS" > "$WINE_ISS"
+exec docker run --rm --platform linux/amd64 -v "$ROOT:$ROOT" -w "$(dirname -- "$ISS")" "$IMAGE" "$(basename -- "$WINE_ISS")"

@@ -1,0 +1,4 @@
+# Shell scripts and the files packaged into installers keep LF, also in clones made on Windows; batch files keep CRLF.
+*.sh text eol=lf
+*.bat text eol=crlf
+*.Dockerfile text eol=lf

@@ -187,3 +187,7 @@ third_party/TorchSharp/bin/
 # ...but the in-repo TorchSharp package feed is committed
 !eng/packages/
 !eng/packages/*.nupkg
+
+# Release builds: installers (build-installers.sh) and their staging folders
+installers/
+dist/

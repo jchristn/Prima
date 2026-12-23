@@ -1,0 +1,23 @@
+name: Release check
+
+# Runs the release workflow as a dry run on all three runners: every channel builds with the real tools (pkgbuild,
+# hdiutil, appimagetool, fpm, Inno Setup) and every installer is installed and run, but no secrets are passed and
+# nothing is published (release.yml publishes only for a pushed v* tag).
+#
+# Started by hand only (Actions tab, or: gh workflow run release-check.yml --ref main). The installer standard runs
+# it on every push to main that touches packaging, but Prima's included Actions minutes run out, and a macOS runner
+# counts ten times. Run it before tagging a release, or build the installers on a Mac with ./build-installers.sh --all.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release-check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    uses: ./.github/workflows/release.yml

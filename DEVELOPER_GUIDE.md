@@ -137,6 +137,7 @@ Prima/
     │   ├── Shell/, Pages/, Dialogs/  # Frame, scrolling form pages, dialogs
     │   ├── Screens/                  # One class per screen
     │   └── Locales/en.json           # All text the terminal app owns
+    ├── Prima.Publisher/          # Builds the installers from publisher.json (see BUILDING_INSTALLERS.md)
     ├── Test/                     # Interactive test console (REPL)
     ├── Test.Shared/              # Touchstone test descriptors (all automated tests)
     ├── Test.Automated/           # Touchstone console runner
@@ -563,7 +564,7 @@ public static class GgufConstants
 
 ## Automated Tests
 
-All automated coverage lives in `src/Test.Shared` as Touchstone descriptors (294 cases) and runs through three front ends:
+All automated coverage lives in `src/Test.Shared` as Touchstone descriptors (306 cases) and runs through three front ends:
 
 ```bash
 dotnet run  --project src/Test.Automated -f net10.0   # console runner, one framework
@@ -571,7 +572,7 @@ dotnet test src/Test.Xunit                            # xUnit adapter, net8.0 an
 dotnet test src/Test.Nunit                            # NUnit adapter, net8.0 and net10.0
 ```
 
-Each front end runs the same 294 cases per target framework. The suite trains and exports tiny models on whatever device is available; checks that need a particular GPU (such as Apple Metal seeding) return early on machines without one.
+Each front end runs the same 306 cases per target framework. The suite trains and exports tiny models on whatever device is available; checks that need a particular GPU (such as Apple Metal seeding) return early on machines without one.
 
 The shared descriptors cover:
 

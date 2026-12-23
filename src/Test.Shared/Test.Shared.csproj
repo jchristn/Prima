@@ -12,6 +12,7 @@
     <ProjectReference Include="..\Prima.Workbench\Prima.Workbench.csproj" />
     <ProjectReference Include="..\Prima.Desktop\Prima.Desktop.csproj" />
     <ProjectReference Include="..\Prima.Tui\Prima.Tui.csproj" />
+    <ProjectReference Include="..\Prima.Publisher\Prima.Publisher.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -25,6 +26,7 @@
     <EmbeddedResource Include="..\Prima.Desktop\Controls\TrainingDataPanel.axaml" LogicalName="desktop/%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\Prima.Tui\**\*.cs" Exclude="..\Prima.Tui\obj\**;..\Prima.Tui\bin\**" LogicalName="tui/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="parity.json" LogicalName="parity.json" />
+    <EmbeddedResource Include="../../publisher.json" LogicalName="publisher.json" />
   </ItemGroup>
 
 </Project>

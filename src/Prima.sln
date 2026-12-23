@@ -27,6 +27,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Prima.Workbench", "Prima.Wo
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Prima.Tui", "Prima.Tui\Prima.Tui.csproj", "{EA0DB478-0CB8-4FA2-B5B8-68907942403C}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Prima.Publisher", "Prima.Publisher\Prima.Publisher.csproj", "{C933C795-47B6-4CAF-99C8-E488F2CDD928}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -181,6 +183,18 @@ Global
 		{EA0DB478-0CB8-4FA2-B5B8-68907942403C}.Release|x64.Build.0 = Release|Any CPU
 		{EA0DB478-0CB8-4FA2-B5B8-68907942403C}.Release|x86.ActiveCfg = Release|Any CPU
 		{EA0DB478-0CB8-4FA2-B5B8-68907942403C}.Release|x86.Build.0 = Release|Any CPU
+		{C933C795-47B6-4CAF-99C8-E488F2CDD928}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C933C795-47B6-4CAF-99C8-E488F2CDD928}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C933C795-47B6-4CAF-99C8-E488F2CDD928}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C933C795-47B6-4CAF-99C8-E488F2CDD928}.Debug|x64.Build.0 = Debug|Any CPU
+		{C933C795-47B6-4CAF-99C8-E488F2CDD928}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C933C795-47B6-4CAF-99C8-E488F2CDD928}.Debug|x86.Build.0 = Debug|Any CPU
+		{C933C795-47B6-4CAF-99C8-E488F2CDD928}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C933C795-47B6-4CAF-99C8-E488F2CDD928}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C933C795-47B6-4CAF-99C8-E488F2CDD928}.Release|x64.ActiveCfg = Release|Any CPU
+		{C933C795-47B6-4CAF-99C8-E488F2CDD928}.Release|x64.Build.0 = Release|Any CPU
+		{C933C795-47B6-4CAF-99C8-E488F2CDD928}.Release|x86.ActiveCfg = Release|Any CPU
+		{C933C795-47B6-4CAF-99C8-E488F2CDD928}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
