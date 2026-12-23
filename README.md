@@ -5,8 +5,6 @@
   </picture>
 </p>
 
-<h1 align="center">Prima</h1>
-
 <p align="center">
   <strong>Train, fine-tune and run your own language models, entirely on your own computer.</strong><br>
   No cloud account. No Python. No GPU required. Your data never leaves your machine.
@@ -24,7 +22,7 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-Prima turns a folder of text into a working language model. Point it at your documents, press **Start training**, and a few minutes later you have a GPT-style model that writes in the style of what it read: one you own outright, can fine-tune, chat with, and export to the standard GGUF and ONNX formats.
+Prima turns a folder of text into a working language model. Point it at your documents, press **Start training**, and later you have a GPT-style model that writes in the style of what it read: one you own outright, can fine-tune, chat with, and export to the standard GGUF and ONNX formats.
 
 It comes four ways, all built on the same engine:
 
@@ -321,3 +319,5 @@ Issues and pull requests are welcome. Start with the [Developer Guide](DEVELOPER
 ## License
 
 Prima is licensed under the MIT License; see [LICENSE.md](LICENSE.md). `third_party/TorchSharp` is TorchSharp's source, MIT licensed under its own license (`third_party/TorchSharp/LICENSE.txt`).
+
+**Why TorchSharp is in this repository.** Prima runs on [TorchSharp](https://github.com/dotnet/TorchSharp), the .NET bindings for PyTorch's libtorch. Prima needs changes to TorchSharp that are not in a TorchSharp release yet: Linux ARM64 support, Apple Metal fixes, a fix for a crash during training, and loading the NVIDIA GPU support download. Each one has been sent to the TorchSharp project as a pull request. Until they are merged and released, Prima keeps a copy of TorchSharp's source in `third_party/TorchSharp`, so one clone of this repository builds everything, with no second repository to fetch and build first. When the changes ship in a TorchSharp release, Prima can go back to the regular package. [eng/torchsharp/README.md](eng/torchsharp/README.md) lists each change and its pull request.
