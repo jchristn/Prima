@@ -1,7 +1,9 @@
 namespace Prima.Workbench.Hosting
 {
     using System;
+    using System.Diagnostics;
     using System.IO;
+    using System.Threading.Tasks;
     using Microsoft.Extensions.DependencyInjection;
     using Prima.Workbench.Data;
     using Prima.Workbench.Services;
@@ -99,6 +101,53 @@ namespace Prima.Workbench.Hosting
             {
                 AppLog.Problem("Migration check failed", ex);
             }
+        }
+
+        /// <summary>
+        /// Whether a training, fine-tuning, conversion or generation is running.
+        /// </summary>
+        /// <param name="services">The app's services.</param>
+        /// <returns>True while any of them runs.</returns>
+        public static bool IsWorking(IServiceProvider services)
+        {
+            ArgumentNullException.ThrowIfNull(services);
+            return IsWorking(
+                services.GetRequiredService<ITrainingService>(),
+                services.GetRequiredService<IConversionService>(),
+                services.GetRequiredService<IInferenceService>());
+        }
+
+        /// <summary>
+        /// Stops a running training, conversion or generation and waits for it, so a checkpoint is complete before the
+        /// program ends. Ending the process while training still uses libtorch crashes it on macOS and Linux, because
+        /// libtorch's own shutdown runs while the training thread is still working.
+        /// </summary>
+        /// <param name="services">The app's services.</param>
+        /// <param name="limit">How long to wait at most.</param>
+        /// <returns>True when nothing runs any more; false when the work was still running at the limit.</returns>
+        public static async Task<bool> StopWorkAsync(IServiceProvider services, TimeSpan limit)
+        {
+            ArgumentNullException.ThrowIfNull(services);
+            ITrainingService training = services.GetRequiredService<ITrainingService>();
+            IInferenceService inference = services.GetRequiredService<IInferenceService>();
+            IConversionService conversion = services.GetRequiredService<IConversionService>();
+            if (inference.IsGenerating) inference.StopGeneration();
+            if (conversion.IsConverting) conversion.CancelConversion();
+            if (training.IsTraining) training.CancelTraining();
+
+            // The services are resolved once: the provider may be disposed while this waits.
+            Stopwatch waited = Stopwatch.StartNew();
+            while (IsWorking(training, conversion, inference) && waited.Elapsed < limit)
+            {
+                await Task.Delay(50).ConfigureAwait(false);
+            }
+
+            return !IsWorking(training, conversion, inference);
+        }
+
+        private static bool IsWorking(ITrainingService training, IConversionService conversion, IInferenceService inference)
+        {
+            return training.IsTraining || conversion.IsConverting || inference.IsGenerating;
         }
 
         /// <summary>

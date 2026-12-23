@@ -237,29 +237,7 @@ namespace Prima.Tui.Hosting
                 return;
             }
 
-            ITrainingService training = _Services.GetRequiredService<ITrainingService>();
-            IInferenceService inference = _Services.GetRequiredService<IInferenceService>();
-            IConversionService conversion = _Services.GetRequiredService<IConversionService>();
-            if (inference.IsGenerating)
-            {
-                inference.StopGeneration();
-            }
-
-            if (conversion.IsConverting)
-            {
-                conversion.CancelConversion();
-            }
-
-            if (training.IsTraining)
-            {
-                training.CancelTraining();
-            }
-
-            Stopwatch waited = Stopwatch.StartNew();
-            while ((training.IsTraining || conversion.IsConverting || inference.IsGenerating) && waited.Elapsed < TimeSpan.FromSeconds(30))
-            {
-                await Task.Delay(50).ConfigureAwait(false);
-            }
+            await WorkbenchHost.StopWorkAsync(_Services, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         }
 
         /// <inheritdoc/>

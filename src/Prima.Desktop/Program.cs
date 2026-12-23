@@ -23,6 +23,9 @@ sealed class Program
         {
             BuildAvaloniaApp()
                 .StartWithClassicDesktopLifetime(args);
+
+            // Normally nothing runs any more here. If something does, stop it before the process ends under it.
+            App.StopWorkBeforeExit();
         }
         catch (Exception ex)
         {

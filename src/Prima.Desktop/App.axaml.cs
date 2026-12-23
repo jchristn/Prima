@@ -335,6 +335,7 @@ public partial class App : Application
                 AppLog.Detail("MainWindow created");
 
                 AttachMenu(mainWindow);
+                GuardQuit(desktop, mainWindow);
 
                 // Restore window position and size
                 RestoreWindowState(mainWindow);

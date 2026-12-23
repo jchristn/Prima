@@ -11,6 +11,9 @@ All notable changes to Prima are recorded here, newest first. The format follows
 - `PRIMA_GPU_DIR` installs GPU support in another folder, `PRIMA_GPU_PACK_URL` installs it from a mirror or a copy on disk, and `PRIMA_GPU_SUPPORT=0` leaves it installed but unused.
 - Tested on Linux x64 without a GPU: the CUDA build installs, loads in place of the CPU build, trains, and removes cleanly. Training on an actual NVIDIA GPU through it, and the Windows side, have not been run yet.
 
+### Desktop app
+- **Quitting during training no longer crashes the app.** Closing the window or pressing Cmd+Q while a model trained ended the app under the running training, which lost the progress and, on macOS and Linux, crashed with "Prima quit unexpectedly". Now Prima asks first, as the terminal app does, then stops the training, which saves a checkpoint, and waits for it before closing.
+
 ### Developers
 - Prima's TorchSharp gains `NativeLibraryLocation.LibTorchDirectory`, which loads libtorch from a given folder; the package is now `0.107.1-prima.4`. `eng/torchsharp/build.sh` builds the managed assembly on Linux again without trying the native build.
 - The Windows installer can offer optional steps: the `inno` channel's `optionalSteps` option in `publisher.json` adds a checkbox that runs a bundled command after setup (and optionally on uninstall), shown only when a given file exists.
