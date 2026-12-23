@@ -78,9 +78,10 @@ In the desktop app, the sidebar footer always shows the active device (on an App
 
 1. **Hardware and OS:** an NVIDIA GPU on **x64** Linux or Windows.
 2. **Driver:** a recent NVIDIA driver (R570 or later for CUDA 12.8; see [COMPATIBILITY.md](COMPATIBILITY.md#linux-x64-and-windows-x64-nvidia)). You do not need to install the CUDA toolkit separately; the CUDA runtime comes with the libtorch CUDA package.
-3. **Build or publish for the target platform.** `src/Prima.Core/Prima.Core.csproj` picks the libtorch package for the platform being built for: `libtorch-cuda-12.8-win-x64` for `win-x64` and `libtorch-cuda-12.8-linux-x64` for `linux-x64`. Without `-r`, that is the machine doing the build; to build for another machine, publish with its runtime identifier (for example `dotnet publish src/Prima.Training -f net10.0 -r linux-x64`). See [Package selection by target platform](COMPATIBILITY.md#package-selection-by-target-platform).
-4. **`nvidia-smi` on the `PATH`.** It is used for the memory check and for temperature monitoring. It ships with the driver.
-5. Run `--device-info`. If it still says CPU, see [Troubleshooting → GPU not detected](TROUBLESHOOTING.md#gpu-not-detected).
+3. **With the installers, add GPU support.** The Windows and Linux x64 installers carry the CPU build of libtorch. Add PyTorch's CUDA build with the Windows installer's *Download NVIDIA GPU support* box, **Settings → Compute device → Download GPU support**, or `prima gpu install`, then start Prima again; `prima gpu status` shows whether it is in use and CUDA works. See [INSTALL.md](INSTALL.md#nvidia-gpu-support-windows-and-linux-x64).
+4. **From source, build or publish for the target platform.** `src/Prima.Core/Prima.Core.csproj` picks the libtorch package for the platform being built for: `libtorch-cuda-12.8-win-x64` for `win-x64` and `libtorch-cuda-12.8-linux-x64` for `linux-x64`. Without `-r`, that is the machine doing the build; to build for another machine, publish with its runtime identifier (for example `dotnet publish src/Prima.Training -f net10.0 -r linux-x64`). See [Package selection by target platform](COMPATIBILITY.md#package-selection-by-target-platform).
+5. **`nvidia-smi` on the `PATH`.** It is used for the memory check and for temperature monitoring. It ships with the driver.
+6. Run `--device-info`. If it still says CPU, see [Troubleshooting → GPU not detected](TROUBLESHOOTING.md#gpu-not-detected).
 
 > [!NOTE]
 > The CUDA packages are large (several GB once restored). The first `dotnet build` on Linux or Windows takes a while.

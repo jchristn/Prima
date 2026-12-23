@@ -54,10 +54,11 @@ Every installer includes the Prima desktop app, the `prima` terminal app, and th
 `Prima.FineTuning` and `Prima.Inference` command-line tools. The `.pkg`, the Windows installer and the `.deb`/`.rpm`
 put the commands on your PATH; open a new terminal and run `prima`.
 
-**GPUs.** The macOS build trains on the Apple silicon GPU (Metal). The Windows and Linux installers use the CPU build
-of libtorch: the CUDA build is several gigabytes, too large for a release download. Small models train fine on the
-CPU. To train on an NVIDIA GPU, build Prima from source, or install the terminal app with the scripts in `scripts/`,
-which build it for your GPU. There is no build for Intel Macs, because PyTorch no longer makes libtorch for them.
+**GPUs.** The macOS build trains on the Apple silicon GPU (Metal). The Windows and Linux x64 installers carry the CPU
+build of libtorch and train on the CPU until you add NVIDIA GPU support, PyTorch's own CUDA build (a 2.9 GB download
+on Windows, 3.9 GB on Linux). On a computer with an NVIDIA driver the Windows installer offers it as a checked box;
+otherwise use Settings > Compute device > Download GPU support, or run `prima gpu install`, then start Prima again.
+There is no build for Intel Macs, because PyTorch no longer makes libtorch for them.
 
 Not sure which Mac you have? Apple menu > **About This Mac**: "Chip: Apple M..." is Apple silicon, "Processor: Intel"
 is Intel.

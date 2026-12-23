@@ -229,6 +229,36 @@
                         </Panel>
                     </Border>
 
+                    <!-- NVIDIA GPU support: the Windows and Linux x64 installers carry the CPU build of libtorch -->
+                    <Border Classes="Inset" IsVisible="{Binding IsGpuSupportOffered}">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                            <mi:MaterialIcon Kind="ExpansionCardVariant" Width="28" Height="28" VerticalAlignment="Center"
+                                             Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock Text="NVIDIA GPU support" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding GpuSupportStatus}" Classes="Helper" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding GpuSupportSize}" Classes="Caption"
+                                           IsVisible="{Binding CanInstallGpuSupport}" />
+                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding GpuSupportProgress}" Margin="0,4,0,0"
+                                             IsVisible="{Binding IsGpuSupportInstalling}" AutomationProperties.Name="GPU support download progress" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button Classes="accent" Command="{Binding InstallGpuSupportCommand}" IsVisible="{Binding CanInstallGpuSupport}"
+                                        ToolTip.Tip="Download PyTorch's CUDA build of libtorch, so Prima can train on an NVIDIA GPU">
+                                    <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="Download" /><TextBlock Text="{Binding GpuSupportInstallLabel}" /></StackPanel>
+                                </Button>
+                                <Button Command="{Binding CancelGpuSupportCommand}" IsVisible="{Binding IsGpuSupportInstalling}"
+                                        ToolTip.Tip="Stop now; downloading again resumes where it stopped">
+                                    <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="Stop" /><TextBlock Text="Stop" /></StackPanel>
+                                </Button>
+                                <Button Classes="subtle" Command="{Binding RemoveGpuSupportCommand}" IsVisible="{Binding CanRemoveGpuSupport}"
+                                        ToolTip.Tip="Delete GPU support and free its disk space">
+                                    <StackPanel Classes="BtnContent"><mi:MaterialIcon Kind="DeleteOutline" /><TextBlock Text="Remove" /></StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
                     <Border Classes="Banner" IsVisible="{Binding DeviceTestResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                             <mi:MaterialIcon Classes="BannerIcon" Kind="TestTube" />

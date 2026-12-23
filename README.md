@@ -101,7 +101,7 @@ AMD, Intel and Qualcomm GPUs are not used. The full OS × CPU × GPU matrix, and
 
 **[Get the latest release](https://github.com/jchristn/Prima/releases/latest)**: a Windows installer (x64 and ARM64), a macOS `.pkg` or `.dmg` (Apple silicon), Linux `.deb`, `.rpm` and AppImage packages (x64 and ARM64), or a portable `.zip` / `.tar.gz`. Nothing else to install: each includes the desktop app, the `prima` terminal app and the three command-line tools.
 
-The builds are not code-signed, so Windows and macOS ask before the first launch; [INSTALL.md](INSTALL.md) shows the two clicks that get past it. The macOS build trains on the Apple GPU. The Windows and Linux installers train on the CPU; for an NVIDIA GPU, build from source as below.
+The builds are not code-signed, so Windows and macOS ask before the first launch; [INSTALL.md](INSTALL.md) shows the two clicks that get past it. The macOS build trains on the Apple GPU. On Windows and Linux x64, NVIDIA GPU support is an optional download from PyTorch that the Windows installer offers when it finds an NVIDIA driver; you can also add it later from Settings or with `prima gpu install` ([INSTALL.md](INSTALL.md#nvidia-gpu-support-windows-and-linux-x64)).
 
 ## Quick Start
 

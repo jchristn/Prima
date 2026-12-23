@@ -28,6 +28,7 @@ The libtorch binaries themselves (70 MB to several GB per platform) are not rebu
 | `torch.manual_seed` also seeds the Apple Metal (MPS) generator, as in PyTorch | Seeded training on Apple silicon GPUs is reproducible | [dotnet/TorchSharp#1588](https://github.com/dotnet/TorchSharp/pull/1588) (open) |
 | A `Scalar` stays alive until the native call that uses it is over (`Scalar.cs`) | The garbage collector could free a number while libtorch still read it, which crashed training in Release builds | [dotnet/TorchSharp#1589](https://github.com/dotnet/TorchSharp/pull/1589) (open) |
 | On macOS, load the `libomp` from the libtorch package before libtorch (`Torch.cs`) | libtorch refers to it by its Homebrew path, so without `brew install libomp` nothing worked | [dotnet/TorchSharp#1590](https://github.com/dotnet/TorchSharp/pull/1590) (open) |
+| `NativeLibraryLocation.LibTorchDirectory`: load libtorch from a given folder (`NativeLibraryLocation.cs`, `Torch.cs`) | The Windows and Linux x64 installers ship CPU libtorch and load PyTorch's CUDA build from the folder `prima gpu install` puts it in. Managed code only, so the carried-over native layers are unchanged | Not sent yet |
 
 `git log -- third_party/TorchSharp` lists them.
 

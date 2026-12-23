@@ -6,6 +6,7 @@ namespace Test.Shared
     using System.Linq;
     using System.Reflection;
     using System.Text;
+    using System.Text.RegularExpressions;
     using Prima.Publisher.Channels;
     using Prima.Publisher.Channels.Drivers;
     using Prima.Publisher.Manifest;
@@ -139,12 +140,32 @@ namespace Test.Shared
                         TestAssertion.True(x64.Contains("CurUninstallStepChanged", StringComparison.Ordinal) && x64.Contains("usPostUninstall", StringComparison.Ordinal), "Uninstalling does not take the folder off PATH.");
                         TestAssertion.True(x64.IndexOf("function RemovePathEntry", StringComparison.Ordinal) < x64.IndexOf("function NeedsAddPath", StringComparison.Ordinal), "Pascal needs RemovePathEntry declared before NeedsAddPath uses it.");
                         TestAssertion.True(x64.Contains("AppPublisher=Lattice AI, LLC", StringComparison.Ordinal), "The publisher is missing.");
+                        TestAssertion.True(x64.Contains("Name: \"gpusupport\"", StringComparison.Ordinal), "The x64 installer does not offer GPU support.");
+                        TestAssertion.True(x64.Contains("Check: FileExistsExpanded('{sys}\\nvidia-smi.exe')", StringComparison.Ordinal) && x64.Contains("function FileExistsExpanded", StringComparison.Ordinal), "GPU support should be offered only with an NVIDIA driver.");
+                        TestAssertion.True(x64.Contains("Parameters: \"gpu install --pause-on-error\"; StatusMsg:", StringComparison.Ordinal) && x64.Contains("Tasks: gpusupport; Flags: runasoriginaluser waituntilterminated", StringComparison.Ordinal), "GPU support must download as the signed-in user, who it is installed for.");
+                        TestAssertion.True(x64.Contains("Parameters: \"gpu remove\"; Flags: runhidden; RunOnceId: \"Undogpusupport\"", StringComparison.Ordinal), "Uninstalling leaves GPU support on the disk.");
+                        TestAssertion.True(x64.IndexOf("[Run]", StringComparison.Ordinal) < x64.IndexOf("gpu install", StringComparison.Ordinal) && x64.IndexOf("gpu install", StringComparison.Ordinal) < x64.IndexOf("postinstall", StringComparison.Ordinal), "GPU support should download before the app is launched.");
+                        TestAssertion.Equal(1, Regex.Matches(x64, "^\\[Code\\]", RegexOptions.Multiline).Count, "The script needs exactly one [Code] section.");
+                        TestAssertion.False(arm64.Contains("gpusupport", StringComparison.Ordinal), "There is no CUDA libtorch for Windows on ARM.");
                         TestAssertion.True(x64.Contains("icon.ico", StringComparison.Ordinal), "The installer icon is missing.");
                         TestAssertion.True(x64.Contains("AppId={{" + StableGuid.FromString("inno:ai.latticetech.prima") + "}", StringComparison.Ordinal), "The AppId must stay the same so upgrades replace the old version.");
                         foreach (string command in _Commands)
                         {
                             TestAssertion.True(x64.Contains(command, StringComparison.Ordinal), "The welcome page does not mention " + command + ".");
                         }
+                    }),
+
+                    TuiCase.Plain(_SuiteId, "OptionalStepChecks", "An optional installer step must have a usable name, text and program", () =>
+                    {
+                        ChannelConfig config = Manifest().Channels["inno"];
+                        TestAssertion.Equal(1, InnoOptionalStep.For(config, "win-x64").Count, "win-x64 should have the GPU step.");
+                        TestAssertion.Equal(0, InnoOptionalStep.For(config, "win-arm64").Count, "win-arm64 should have no GPU step.");
+                        ChannelConfig bad = new ChannelConfig();
+                        bad.Options["optionalSteps"] = System.Text.Json.JsonDocument.Parse("[{ \"name\": \"gpu support\", \"description\": \"x\", \"file\": \"prima.exe\" }]").RootElement.Clone();
+                        TestAssertion.Throws<ManifestValidationException>(() => InnoOptionalStep.For(bad, "win-x64"), "A name with a space was accepted.");
+                        bad.Options["optionalSteps"] = System.Text.Json.JsonDocument.Parse("[{ \"name\": \"gpu\", \"description\": \"x\" }]").RootElement.Clone();
+                        TestAssertion.Throws<ManifestValidationException>(() => InnoOptionalStep.For(bad, "win-x64"), "A step without a program was accepted.");
+                        TestAssertion.Equal(0, InnoOptionalStep.For(new ChannelConfig(), "win-x64").Count, "No option should mean no steps.");
                     }),
 
                     TuiCase.Plain(_SuiteId, "MacPackage", "The .pkg links every command into /usr/local/bin and signs the app ad hoc", () =>

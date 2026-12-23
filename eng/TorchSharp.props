@@ -5,7 +5,7 @@
     Rebuild the package with eng/torchsharp/build.sh after changing third_party/TorchSharp.
   -->
   <PropertyGroup>
-    <PrimaTorchSharpVersion>0.107.1-prima.3</PrimaTorchSharpVersion>
+    <PrimaTorchSharpVersion>0.107.1-prima.4</PrimaTorchSharpVersion>
     <LibTorchVersion>2.10.0</LibTorchVersion>
 
     <!-- Linux ARM64: no libtorch package exists on nuget.org, so the libraries come from PyTorch's official CPU wheel.

@@ -27,6 +27,7 @@
     <EmbeddedResource Include="..\Prima.Tui\**\*.cs" Exclude="..\Prima.Tui\obj\**;..\Prima.Tui\bin\**" LogicalName="tui/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="parity.json" LogicalName="parity.json" />
     <EmbeddedResource Include="../../publisher.json" LogicalName="publisher.json" />
+    <EmbeddedResource Include="../../eng/TorchSharp.props" LogicalName="TorchSharp.props" />
   </ItemGroup>
 
 </Project>

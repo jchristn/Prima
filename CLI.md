@@ -409,6 +409,8 @@ Prima.Training --device-info --device=gpu || echo "GPU not usable (exit $?)"
 | `TERM=dumb` | Disables color and live progress redraws |
 | `PRIMA_DEBUG=1` | Print the full stack trace after an unexpected error |
 | `FORCE_CPU=1` (or `true`) | Always use the CPU, whatever `--device` says |
+| `PRIMA_GPU_DIR` | Where NVIDIA GPU support is installed and loaded from (installer builds on Windows and Linux x64; see [INSTALL.md](INSTALL.md#nvidia-gpu-support-windows-and-linux-x64)) |
+| `PRIMA_GPU_SUPPORT=0` | Do not use installed NVIDIA GPU support; train on the bundled CPU build |
 | `PRIMA_FAKE_TELEMETRY` | Replace real temperature readings with a scripted sequence, to rehearse safety actions without heating anything (see [Trying It Without Overheating Anything](GPU_DETECTION.md#trying-it-without-overheating-anything)) |
 
 ## Interactive Test Console

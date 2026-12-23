@@ -97,6 +97,9 @@ namespace Prima.Core
                 if (_initialized)
                     return IsGpu;
 
+                // Programs call this first thing in Main; calling it again here does nothing, and covers hosts that did not.
+                Prima.Core.Gpu.GpuSupport.Activate();
+
                 _preference = preference;
                 _minMemoryMb = minMemoryMb;
 

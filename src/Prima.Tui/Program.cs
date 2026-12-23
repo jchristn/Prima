@@ -2,9 +2,11 @@ namespace Prima.Tui
 {
     using System;
     using System.IO;
+    using System.Linq;
     using System.Runtime.InteropServices;
     using System.Threading;
     using System.Threading.Tasks;
+    using Prima.Core.Gpu;
     using Prima.Tui.Hosting;
     using Prima.Tui.Text;
     using TUIKit.Terminal;
@@ -31,6 +33,13 @@ namespace Prima.Tui
         public static async Task<int> Main(string[] args)
         {
             ArgumentNullException.ThrowIfNull(args);
+
+            // Before anything touches libtorch: use the NVIDIA GPU support pack when it is installed.
+            GpuSupport.Activate();
+            if (args.Length > 0 && string.Equals(args[0], "gpu", StringComparison.Ordinal))
+            {
+                return await GpuCommand.RunAsync(args.Skip(1).ToList(), Console.Out, Console.Error).ConfigureAwait(false);
+            }
             TuiOptions options = CommandLine.Parse(args, new Localizer(), out string? problem);
             Localizer text = new Localizer(options.Locale);
             if (problem != null)

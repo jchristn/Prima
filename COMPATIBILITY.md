@@ -56,7 +56,7 @@ Prima picks the package for the **target** platform; see [Package selection](#pa
 
 ### Package selection by target platform
 
-`src/Prima.Core/Prima.Core.csproj` always references Prima's `TorchSharp` build (version `PrimaTorchSharpVersion` in `eng/TorchSharp.props`, currently `0.107.1-prima.3`; it contains the LibTorchSharp shim for every supported platform) and adds one libtorch backend chosen for the platform being **built for**: `$(RuntimeIdentifier)` when one is given (`dotnet publish -r <rid>`), otherwise the build machine's own runtime identifier (`$(NETCoreSdkRuntimeIdentifier)`). Override it with `-p:PrimaTorchRid=<rid>`.
+`src/Prima.Core/Prima.Core.csproj` always references Prima's `TorchSharp` build (version `PrimaTorchSharpVersion` in `eng/TorchSharp.props`, currently `0.107.1-prima.4`; it contains the LibTorchSharp shim for every supported platform) and adds one libtorch backend chosen for the platform being **built for**: `$(RuntimeIdentifier)` when one is given (`dotnet publish -r <rid>`), otherwise the build machine's own runtime identifier (`$(NETCoreSdkRuntimeIdentifier)`). Override it with `-p:PrimaTorchRid=<rid>`.
 
 | Target RID | `PrimaTorchBackend` | libtorch | Backends |
 |---|---|---|---|
@@ -100,6 +100,8 @@ Legend:
 ### Linux x64 and Windows x64: NVIDIA
 
 Supported today through `libtorch-cuda-12.8-linux-x64` / `libtorch-cuda-12.8-win-x64` (libtorch 2.10.0, CUDA 12.8). CUDA 12.8 covers GPUs up to the Blackwell generation and requires a recent NVIDIA driver (R570 or later). Very old GPU generations may not be covered by the PyTorch CUDA 12.8 builds; check PyTorch's supported compute capabilities if you use older hardware.
+
+The Windows and Linux x64 **installers** are built with `PrimaTorchBackend=cpu-win-x64` / `cpu-linux-x64` (set in `publisher.json`) so the download stays a few hundred MB. Their CUDA support is an optional, separate download: `prima gpu install` (or the Settings card, or the Windows installer's checkbox) fetches PyTorch's official `libtorch-*-shared-with-deps-2.10.0+cu128.zip`, checks it against the SHA-256 pinned in `src/Prima.Core/Gpu/GpuPackCatalog.cs`, keeps only the shared libraries in `libtorch/lib`, and installs them for the user. At startup every Prima program points TorchSharp at that folder (`TorchSharp.NativeLibraryLocation.LibTorchDirectory`, one of Prima's TorchSharp patches) before libtorch loads, so `torch_cpu`, `torch_cuda` and the CUDA libraries come from the CUDA build while the LibTorchSharp layer from the installer links against them. This was verified on Linux x64 without a GPU (the CUDA build loaded, CPU training ran through it, and removing it went back to the bundled CPU build); training on an NVIDIA GPU through it, and the Windows side, have not been run yet.
 
 ### macOS on Apple silicon: Metal
 

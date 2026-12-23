@@ -173,6 +173,7 @@ namespace Test.Shared
                         PrimaTrainingSuites.TrainingWorkflowSuite(),
                         PrimaScriptSuites.ScriptSuite(),
                         PrimaPublisherSuites.PublisherSuite(),
+                        PrimaGpuSupportSuites.GpuSupportSuite(),
                         PrimaMemorySuites.MemorySuite(),
                         PrimaExportSuites.ExportSuite(),
                         PrimaDesktopSuites.BackgroundTaskSuite(),

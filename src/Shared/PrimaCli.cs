@@ -5,6 +5,7 @@ namespace Prima.Cli
     using System.IO;
     using System.Linq;
     using Prima.Core;
+    using Prima.Core.Gpu;
 
     /// <summary>
     /// Pieces shared by Prima.Training, Prima.FineTuning and Prima.Inference.
@@ -18,6 +19,8 @@ namespace Prima.Cli
 
         public static int Run(string[] args, CliSpec spec, Func<ParsedArgs, int> body)
         {
+            // Before anything touches libtorch: use the NVIDIA GPU support pack when it is installed.
+            Prima.Core.Gpu.GpuSupport.Activate();
             Ui.Initialize(args);
             _spec = spec;
 
@@ -470,6 +473,22 @@ namespace Prima.Cli
                             : "none (needs an NVIDIA GPU and a recent driver)",
                         _ => "none",
                     }));
+            }
+
+            // The Windows and Linux x64 installers carry CPU libtorch; GPU support is a separate download.
+            GpuSupportState support = GpuSupport.Check();
+            if (GpuSupport.Pack != null && support != GpuSupportState.BuiltIn)
+            {
+                bool nvidiaHere = monitor != null && monitor.IsSupported;
+                if (detailed || (nvidiaHere && !onGpu && support == GpuSupportState.NotInstalled))
+                {
+                    string value = support == GpuSupportState.NotInstalled
+                        ? nvidiaHere
+                            ? Ui.Yellow("not installed") + Ui.Dim($"  (run '{GpuSupport.InstallCommand}' to train on this GPU)")
+                            : Ui.Dim("not installed (needed only with an NVIDIA GPU)")
+                        : GpuSupport.Describe(GpuSupport.VerifyLoaded());
+                    rows.Add(("GPU support", value));
+                }
             }
 
             rows.Add(("System", $"{DeviceManager.OperatingSystem} {DeviceManager.Architecture} {Ui.Dot} {Versions.Runtime} {Ui.Dot} TorchSharp {Versions.TorchSharp}"));

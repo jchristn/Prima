@@ -11,6 +11,8 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // Before anything touches libtorch: use the NVIDIA GPU support pack when it is installed.
+        Prima.Core.Gpu.GpuSupport.Activate();
         AppLog.Verbose = args.Contains("--verbose");
         if (!AppLog.Verbose)
         {

@@ -95,6 +95,21 @@ In a file dialog, type or paste a path. `Tab` completes it, and `/` or `~` after
 | `--lang CODE` | Language. English (`en`) is the only one so far |
 | `--version`, `--help` | Print and exit |
 
+### NVIDIA GPU support
+
+On Windows and Linux x64, `prima gpu` manages NVIDIA GPU support, PyTorch's CUDA build of libtorch, which the
+installers leave out to stay small. The Settings screen's Device section has the same buttons.
+
+| Command | What it does |
+| --- | --- |
+| `prima gpu` or `prima gpu status` | Show the NVIDIA GPU, whether GPU support is installed and in use, and whether CUDA works |
+| `prima gpu install` | Download GPU support from PyTorch (2.9 GB on Windows, 3.9 GB on Linux), check it and install it. Ctrl+C stops it; running it again resumes the download |
+| `prima gpu remove` | Delete GPU support and free its disk space |
+
+`PRIMA_GPU_DIR`, `PRIMA_GPU_PACK_URL` and `PRIMA_GPU_SUPPORT=0` change where it goes, where it comes from, and whether
+it is used; see [INSTALL.md](INSTALL.md#nvidia-gpu-support-windows-and-linux-x64). On macOS and on ARM64 there is
+nothing to install, and `prima gpu` says so.
+
 Prima needs a real terminal. In scripts and pipelines, use the command line programs `Prima.Training`, `Prima.FineTuning` and `Prima.Inference`.
 
 The exit code is 0 after a normal end, 1 after an error and 2 for a wrong option. Closing the terminal window or sending SIGTERM also saves a checkpoint first; the exit code is then 128 plus the signal number.

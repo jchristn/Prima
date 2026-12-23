@@ -73,7 +73,7 @@ if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
   SOURCE_osx_arm64="rebuilt from source"
 else
   echo "==> Building managed TorchSharp"
-  (cd "$TS" && dotnet build src/TorchSharp/TorchSharp.csproj -c Release /p:NuGetAudit=false -v:minimal -nologo)
+  (cd "$TS" && dotnet build src/TorchSharp/TorchSharp.csproj -c Release /p:SkipNative=true /p:NuGetAudit=false -v:minimal -nologo)
 fi
 for tfm in net8.0 netstandard2.0; do
   FILES+=("lib/$tfm/TorchSharp.dll=$TS/bin/AnyCPU.Release/TorchSharp/$tfm/TorchSharp.dll")

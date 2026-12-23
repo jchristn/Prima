@@ -106,7 +106,7 @@ namespace Prima.Tui
 
             help.Append("Prima ").AppendLine(Version);
             help.AppendLine(text["splash.tagline"]).AppendLine();
-            help.AppendLine(text["cli.usage"]).AppendLine("  prima [options]").AppendLine();
+            help.AppendLine(text["cli.usage"]).AppendLine("  prima [options]").AppendLine("  prima gpu [status | install | remove]   " + text["cli.gpu"]).AppendLine();
             help.AppendLine(text["cli.options"]);
             Option("--screen NAME", text["cli.screen"]);
             Option(string.Empty, string.Join(", ", ScreenNames.Take(5)) + ",");

@@ -4,6 +4,17 @@ All notable changes to Prima are recorded here, newest first. The format follows
 
 ## [Unreleased]
 
+### NVIDIA GPU support for the installers
+- **Train on an NVIDIA GPU with the Windows and Linux x64 installers.** The installers still carry the CPU build of libtorch, so they stay a few hundred MB. GPU support, PyTorch's own CUDA 12.8 build of the same libtorch 2.10.0, is a separate download (2.9 GB on Windows, 3.9 GB on Linux) installed for your user. Get it with the Windows installer's *Download NVIDIA GPU support* box, which is shown and checked when an NVIDIA driver is present, from **Settings > Compute device > Download GPU support** in the desktop app, from Settings > Device in the terminal app, or with `prima gpu install`. Then start Prima again. See [INSTALL.md](INSTALL.md#nvidia-gpu-support-windows-and-linux-x64).
+- **`prima gpu status`, `install` and `remove`.** Status shows the NVIDIA GPU, whether GPU support is installed and in use, whether CUDA works, and which libtorch was loaded. Downloads resume after an interruption or Ctrl+C, are checked against a pinned SHA-256 before anything is installed, and check for free disk space first. Uninstalling Prima on Windows removes GPU support too.
+- **`--device-info` says when GPU support would help:** on an NVIDIA computer without it, the Hardware block says to run `prima gpu install`.
+- `PRIMA_GPU_DIR` installs GPU support in another folder, `PRIMA_GPU_PACK_URL` installs it from a mirror or a copy on disk, and `PRIMA_GPU_SUPPORT=0` leaves it installed but unused.
+- Tested on Linux x64 without a GPU: the CUDA build installs, loads in place of the CPU build, trains, and removes cleanly. Training on an actual NVIDIA GPU through it, and the Windows side, have not been run yet.
+
+### Developers
+- Prima's TorchSharp gains `NativeLibraryLocation.LibTorchDirectory`, which loads libtorch from a given folder; the package is now `0.107.1-prima.4`. `eng/torchsharp/build.sh` builds the managed assembly on Linux again without trying the native build.
+- The Windows installer can offer optional steps: the `inno` channel's `optionalSteps` option in `publisher.json` adds a checkbox that runs a bundled command after setup (and optionally on uninstall), shown only when a given file exists.
+
 ## [0.1.0] - 2026-12-22
 
 The first numbered release, and the first with installers.

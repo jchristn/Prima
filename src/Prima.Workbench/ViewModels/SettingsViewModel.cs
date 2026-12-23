@@ -155,8 +155,10 @@ public partial class SettingsViewModel : WorkspaceViewModel
         IDialogService dialogService,
         IPrimaDatabase database,
         IGpuMonitorService gpuMonitorService,
-        IAppearanceService? appearance = null)
+        IAppearanceService? appearance = null,
+        IUiDispatcher? dispatcher = null)
     {
+        _dispatcher = dispatcher ?? ImmediateUiDispatcher.Instance;
         _appearance = appearance;
         _settingsRepository = settingsRepository;
         _dialogService = dialogService;
@@ -167,6 +169,7 @@ public partial class SettingsViewModel : WorkspaceViewModel
     public override async void OnNavigatedTo()
     {
         await LoadSettings();
+        RefreshGpuSupport();
         await DetectDevices();
     }
 

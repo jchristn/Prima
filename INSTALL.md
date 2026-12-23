@@ -34,14 +34,44 @@ To check a download, compare it with `SHA256SUMS` from the same release:
 | Installer | Trains on |
 | --- | --- |
 | macOS | The Apple silicon GPU (Metal), or the CPU |
-| Windows x64, Linux x64 | The CPU |
+| Windows x64, Linux x64 | An NVIDIA GPU once you add GPU support (below), or the CPU |
 | Windows ARM64, Linux ARM64 | The CPU |
 
-The Windows and Linux x64 installers use the CPU build of libtorch because the CUDA build is several gigabytes, larger
-than a release download can be. The small models Prima trains still train on the CPU, just more slowly. To train on an
-NVIDIA GPU, build Prima from source (`dotnet build` picks the CUDA build on Windows and Linux x64), or install the
-terminal app with the script for your system in `scripts/`, which builds it for your GPU (see [TUI.md](TUI.md)).
-[COMPATIBILITY.md](COMPATIBILITY.md) has the full list.
+### NVIDIA GPU support (Windows and Linux x64)
+
+The installers carry the CPU version of libtorch, the library Prima trains with, so every download stays a few hundred
+MB. GPU support is PyTorch's own CUDA version of the same libtorch, a separate download of 2.9 GB on Windows (4.4 GB
+once installed) and 3.9 GB on Linux (6.1 GB). Add it in any of these ways:
+
+- **Windows installer:** on a computer with an NVIDIA driver, setup shows a checked box, *Download NVIDIA GPU support*.
+  Leave it checked and setup downloads it in a console window before it finishes.
+- **Desktop app:** Settings > Compute device > **Download GPU support**. The progress shows on the card, and **Stop**
+  pauses it.
+- **Terminal app:** Settings > Device, or from any terminal:
+
+  ```
+  prima gpu install
+  ```
+
+Then start Prima again. `prima gpu status` shows the GPU, whether GPU support is installed and in use, and whether
+CUDA works; `prima gpu remove` deletes it. Interrupted downloads resume where they stopped, and the download is checked
+against the SHA-256 Prima was built with before anything is installed.
+
+What it needs: an NVIDIA GPU that PyTorch's CUDA 12.8 build supports (GeForce RTX 20 series and newer, and data
+center GPUs from V100 on, are safe; PyTorch has been dropping the oldest GPUs from its newer CUDA builds), a recent
+NVIDIA driver (570 or later is safest; `nvidia-smi` shows yours), and the disk space above. Nothing else: no CUDA toolkit and no Python. GPU support is installed for your
+user, in `%LOCALAPPDATA%\Prima\gpu` on Windows and `~/.local/share/prima/gpu` on Linux, and uninstalling Prima on
+Windows removes it too.
+
+| Variable | What it does |
+| --- | --- |
+| `PRIMA_GPU_DIR` | Install GPU support in this folder instead, for example on a larger drive |
+| `PRIMA_GPU_PACK_URL` | Download it from a mirror, or install it from a copy of PyTorch's zip already on disk (the checksum must still match) |
+| `PRIMA_GPU_SUPPORT=0` | Leave GPU support installed but train on the CPU build |
+
+The Windows installer's silent mode (`/VERYSILENT`) also downloads GPU support on computers with an NVIDIA driver; add
+`/MERGETASKS="!gpusupport"` to skip it. Building Prima from source on Windows or Linux x64 uses the CUDA build of
+libtorch directly and needs none of this. [COMPATIBILITY.md](COMPATIBILITY.md) has the full list.
 
 ## Windows
 

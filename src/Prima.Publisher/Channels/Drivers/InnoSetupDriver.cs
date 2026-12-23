@@ -82,7 +82,8 @@ namespace Prima.Publisher.Channels.Drivers
                     IconFile = System.IO.Path.Combine(installerAssets, "icon.ico"),
                     LicenseFile = System.IO.Path.Combine(context.StagingRoot, licenseName),
                     // When the desktop payload bundles commands, put the install dir on PATH so they work in a terminal.
-                    AddToPath = cliExes.Count > 0
+                    AddToPath = cliExes.Count > 0,
+                    OptionalSteps = InnoOptionalStep.For(config, rid)
                 });
                 plan.AddFile(issName, script);
 
@@ -188,6 +189,9 @@ namespace Prima.Publisher.Channels.Drivers
 
             /// <summary>Whether to add the install directory to the system PATH (so the bundled CLI is on PATH).</summary>
             public bool AddToPath { get; set; }
+
+            /// <summary>Optional steps offered as checkboxes, run when setup finishes.</summary>
+            public List<InnoOptionalStep> OptionalSteps { get; set; } = new List<InnoOptionalStep>();
         }
 
         /// <summary>
@@ -303,8 +307,26 @@ namespace Prima.Publisher.Channels.Drivers
             builder.AppendLine();
             builder.AppendLine("[Tasks]");
             builder.AppendLine("Name: \"desktopicon\"; Description: \"Create a desktop shortcut\"; GroupDescription: \"Additional icons:\"; Flags: unchecked");
+            foreach (InnoOptionalStep step in inputs.OptionalSteps)
+            {
+                string task = "Name: \"" + step.Name + "\"; Description: \"" + Quote(step.Description) + "\"; GroupDescription: \"" + Quote(step.Group) + "\"";
+                if (step.Unchecked) task += "; Flags: unchecked";
+                if (!string.IsNullOrWhiteSpace(step.ShowWhenFileExists)) task += "; Check: FileExistsExpanded('" + step.ShowWhenFileExists.Replace("'", "''") + "')";
+                builder.AppendLine(task);
+            }
+
             builder.AppendLine();
             builder.AppendLine("[Run]");
+            foreach (InnoOptionalStep step in inputs.OptionalSteps)
+            {
+                // Runs as the signed-in user, not the elevated installer, so what it saves lands in their own folders.
+                // Its console window stays visible so the progress shows; setup waits for it to finish.
+                string run = "Filename: \"{app}\\" + step.File + "\"";
+                if (!string.IsNullOrWhiteSpace(step.Parameters)) run += "; Parameters: \"" + Quote(step.Parameters) + "\"";
+                if (!string.IsNullOrWhiteSpace(step.StatusMessage)) run += "; StatusMsg: \"" + Quote(step.StatusMessage) + "\"";
+                run += "; Tasks: " + step.Name + "; Flags: runasoriginaluser waituntilterminated";
+                builder.AppendLine(run);
+            }
             if (!string.IsNullOrWhiteSpace(inputs.AgentExe))
             {
                 // Start the tray agent as the signed-in user (not the elevated installer); on its first run it
@@ -315,13 +337,24 @@ namespace Prima.Publisher.Channels.Drivers
             builder.AppendLine("; Optionally launch the desktop app when setup finishes.");
             builder.AppendLine("Filename: \"{app}\\" + inputs.AppExe + "\"; Description: \"Launch " + inputs.AppName + "\"; Flags: nowait postinstall skipifsilent");
 
+            List<InnoOptionalStep> uninstallSteps = inputs.OptionalSteps.FindAll(step => !string.IsNullOrWhiteSpace(step.UninstallParameters));
+            if (!string.IsNullOrWhiteSpace(inputs.AgentExe) || uninstallSteps.Count > 0)
+            {
+                builder.AppendLine();
+                builder.AppendLine("[UninstallRun]");
+            }
+
             if (!string.IsNullOrWhiteSpace(inputs.AgentExe))
             {
                 // Stop the running app and agent so their files can be removed.
-                builder.AppendLine();
-                builder.AppendLine("[UninstallRun]");
                 builder.AppendLine("Filename: \"{sys}\\taskkill.exe\"; Parameters: \"/F /IM " + inputs.AgentExe + "\"; Flags: runhidden; RunOnceId: \"StopAgent\"");
                 builder.AppendLine("Filename: \"{sys}\\taskkill.exe\"; Parameters: \"/F /IM " + inputs.AppExe + "\"; Flags: runhidden; RunOnceId: \"StopApp\"");
+            }
+
+            foreach (InnoOptionalStep step in uninstallSteps)
+            {
+                // Runs whether or not the step was chosen at install time: it may have been done later from the app.
+                builder.AppendLine("Filename: \"{app}\\" + step.File + "\"; Parameters: \"" + Quote(step.UninstallParameters) + "\"; Flags: runhidden; RunOnceId: \"Undo" + step.Name + "\"");
             }
 
             if (inputs.AddToPath)
@@ -330,8 +363,27 @@ namespace Prima.Publisher.Channels.Drivers
                 builder.AppendLine();
                 builder.AppendLine("[Registry]");
                 builder.AppendLine("Root: HKLM; Subkey: \"System\\CurrentControlSet\\Control\\Session Manager\\Environment\"; ValueType: expandsz; ValueName: \"Path\"; ValueData: \"{olddata};{app}\"; Check: NeedsAddPath('{app}')");
+            }
+
+            bool fileChecks = inputs.OptionalSteps.Exists(step => !string.IsNullOrWhiteSpace(step.ShowWhenFileExists));
+            if (inputs.AddToPath || fileChecks)
+            {
                 builder.AppendLine();
                 builder.AppendLine("[Code]");
+            }
+
+            if (fileChecks)
+            {
+                builder.AppendLine("// Whether a file exists, with Inno constants such as {sys} expanded. Shows an optional step's checkbox.");
+                builder.AppendLine("function FileExistsExpanded(Path: string): Boolean;");
+                builder.AppendLine("begin");
+                builder.AppendLine("  Result := FileExists(ExpandConstant(Path));");
+                builder.AppendLine("end;");
+                builder.AppendLine();
+            }
+
+            if (inputs.AddToPath)
+            {
                 builder.AppendLine("// Removes the install dir from the system PATH. Every other entry, empty ones included, is kept");
                 builder.AppendLine("// as it was, so the value is rewritten only when the install dir was on it.");
                 builder.AppendLine("function RemovePathEntry(Path, Dir: string): string;");
@@ -383,6 +435,16 @@ namespace Prima.Publisher.Channels.Drivers
             }
 
             return builder.ToString();
+        }
+
+        /// <summary>
+        /// Escapes text for an Inno Setup parameter value in double quotes, where a quote is written twice.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <returns>The escaped text.</returns>
+        private static string Quote(string text)
+        {
+            return text.Replace("\"", "\"\"");
         }
     }
 }

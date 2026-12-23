@@ -48,7 +48,22 @@
     "inno": {
       "enabled": true,
       "artifact": "desktop",
-      "runtimes": [ "win-x64", "win-arm64" ]
+      "runtimes": [ "win-x64", "win-arm64" ],
+      "options": {
+        "optionalSteps": [
+          {
+            "name": "gpusupport",
+            "description": "Download NVIDIA GPU support from PyTorch (2.9 GB; you can also do this later in Settings)",
+            "group": "NVIDIA GPU:",
+            "runtimes": [ "win-x64" ],
+            "file": "prima.exe",
+            "parameters": "gpu install --pause-on-error",
+            "statusMessage": "Downloading NVIDIA GPU support. This can take a few minutes...",
+            "showWhenFileExists": "{sys}\\nvidia-smi.exe",
+            "uninstallParameters": "gpu remove"
+          }
+        ]
+      }
     },
     "wix": {
       "enabled": false,

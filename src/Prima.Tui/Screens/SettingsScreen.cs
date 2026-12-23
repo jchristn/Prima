@@ -103,6 +103,13 @@ namespace Prima.Tui.Screens
             Buttons(
                 Command("training.checkdevices", vm.DetectDevicesCommand),
                 Command("settings.test", vm.TestDeviceCommand));
+            Facts(
+                () => new LabeledValue[] { Fact("settings.gpupack", vm.GpuSupportStatus) },
+                () => vm.IsGpuSupportOffered);
+            Buttons(
+                Command("settings.gpupack.install", vm.InstallGpuSupportCommand),
+                Command("settings.gpupack.cancel", vm.CancelGpuSupportCommand),
+                Command("settings.gpupack.remove", vm.RemoveGpuSupportCommand)).Visible = () => vm.IsGpuSupportOffered;
             Pick("settings.preferred", () => vm.DeviceOptions, () => vm.DefaultDevice, value => vm.DefaultDevice = value);
             Number("settings.gpumemory", () => vm.MinimumGpuMemoryMb, value => vm.MinimumGpuMemoryMb = (int)value, 256, 32768, 256);
             Toggle("settings.forcecpu", () => vm.ForceCpu, on => vm.ForceCpu = on);
