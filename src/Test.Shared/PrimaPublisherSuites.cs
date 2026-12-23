@@ -126,7 +126,7 @@ namespace Test.Shared
                         TestAssertion.Equal("Prima-0.1.0-aarch64.AppImage", Naming.AppImage("Prima", _Version, "linux-arm64"), "The AppImage name is wrong.");
                     }),
 
-                    TuiCase.Plain(_SuiteId, "WindowsInstaller", "The Windows installer targets its CPU, shows the license and puts the commands on PATH", () =>
+                    TuiCase.Plain(_SuiteId, "WindowsInstaller", "The Windows installer targets its CPU, shows the license, and puts the commands on PATH and takes them off on uninstall", () =>
                     {
                         string x64 = Find(Plan(new InnoSetupDriver(), "inno", "win-x64"), "win-x64.iss");
                         string arm64 = Find(Plan(new InnoSetupDriver(), "inno", "win-arm64"), "win-arm64.iss");
@@ -135,6 +135,9 @@ namespace Test.Shared
                         TestAssertion.True(x64.Contains("AppVersion=" + _Version, StringComparison.Ordinal), "The version is missing.");
                         TestAssertion.True(x64.Contains("LicenseFile=", StringComparison.Ordinal), "The license page is missing.");
                         TestAssertion.True(x64.Contains("NeedsAddPath", StringComparison.Ordinal), "The commands are not put on PATH.");
+                        TestAssertion.True(x64.Contains("NeedsAddPath(Param: string)", StringComparison.Ordinal) && x64.Contains("ExpandConstant(Param)", StringComparison.Ordinal), "A reinstall would add the folder to PATH again.");
+                        TestAssertion.True(x64.Contains("CurUninstallStepChanged", StringComparison.Ordinal) && x64.Contains("usPostUninstall", StringComparison.Ordinal), "Uninstalling does not take the folder off PATH.");
+                        TestAssertion.True(x64.IndexOf("function RemovePathEntry", StringComparison.Ordinal) < x64.IndexOf("function NeedsAddPath", StringComparison.Ordinal), "Pascal needs RemovePathEntry declared before NeedsAddPath uses it.");
                         TestAssertion.True(x64.Contains("AppPublisher=Lattice AI, LLC", StringComparison.Ordinal), "The publisher is missing.");
                         TestAssertion.True(x64.Contains("icon.ico", StringComparison.Ordinal), "The installer icon is missing.");
                         TestAssertion.True(x64.Contains("AppId={{" + StableGuid.FromString("inno:ai.latticetech.prima") + "}", StringComparison.Ordinal), "The AppId must stay the same so upgrades replace the old version.");
